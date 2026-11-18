@@ -1,9 +1,9 @@
 # Build status
 
-**Updated:** 2026-11-17
-**Current phase:** Phase 6: Contacts and consent, ready for its PR. Phase 5 merged to `main` 2026-11-16 (PR #8, merge `a12ed94`). Phase 4's "real Daraja sandbox top-up on staging" box stays open until staging (Phase 8), and 4.7 (Airtel) is deferred. Phase 3's finance review and v3 dry-run boxes, Phase 2's dry-run box and Phase 0's clean-machine `make up` check are still open too (see Blockers).
-**Current task:** Phase 6 done but for the v3 dry-run gate box, which waits for a v3 export (as Phases 2 and 3's do). Committed on `p6/phase-6` as one commit; not pushed. Next: push the branch and open Phase 6's PR (your go-ahead), then the servers for Phases 5 and 6 together.
-**Branch:** `p6/phase-6`, from `origin/main`, one branch for the phase. Its first commit is this STATUS update and the design update; it reaches `main` with Phase 6's PR. Delete `p5/phase-5` when this branch is first pushed.
+**Updated:** 2026-11-18
+**Current phase:** Phase 7 (not started). Phase 6 merged to `main` 2026-11-18 (PR #9, merge `2767420`), with its v3 dry-run exit-gate box open until a v3 export exists. Phase 4's "real Daraja sandbox top-up on staging" box stays open until staging (Phase 8), and 4.7 (Airtel) is deferred. Phase 3's finance review and v3 dry-run boxes, Phase 2's dry-run box and Phase 0's clean-machine `make up` check are still open too (see Blockers).
+**Current task:** none yet. Phase 7's plan comes first. Before it: the dev server and release for Phases 5 and 6 together (Next up 1).
+**Branch:** `p7/phase-7`, from `origin/main`. Its first commit is this STATUS update; it reaches `main` with Phase 7's PR. Delete `p6/phase-6` when this branch is first pushed.
 
 ## Phase 6 plan (agreed 2026-11-17)
 Data model Part 3 (contacts) isn't written, so the phase starts by drafting it, as 5.0 did for webhooks; your answers are OQ-26 (contacts) and OQ-25 (uploads). The uploads and retention update of 16 Nov (D-23, data model §8, ADR 0012) adds 6.2a before imports. Order: 6.1, 6.2a, 6.2, then 6.3–6.6.
@@ -35,6 +35,7 @@ Data model Part 3 (contacts) isn't written, so the phase starts by drafting it, 
 12. Events: `contact_import.finished` and `consent.withdrawn` sent to clients without phone numbers. ~~`consent.changed` internal~~: dropped while drafting 6.0, since every event lands in ClickHouse; messaging asks `CheckConsent`.
 
 ## Done in Phase 6
+- **Merged to `main`** (2026-11-18): PR #9 `p6/phase-6` (merge `2767420`), after its CI was green, with your confirmation. The servers are updated for Phases 5 and 6 together, next.
 - 6.2a `platform/uploads` (D-23, data model §8, ADR 0012). Your answers of 16 Nov, all as recommended, are OQ-25: downloads through the service, the streaming encryption format, the size cap as a POST policy, a new `platform/clamav`, and a public storage endpoint with CORS. Mechanism only: no table, no statuses, no service code.
   - **`crypto`:** streaming envelope encryption, `Envelope.NewStreamSealer` (`SealedSize`, `Writer`) and `Envelope.OpenStream`.
     - A data key per file, wrapped by the KMS as `Seal` does.
@@ -2975,7 +2976,7 @@ Order changed from ROADMAP: 2.5 moves up to second, since 2.4 and 2.6 both need 
 - **Merged to `main`** (2026-10-29), each PR's own CI green (End to end included) before merging, merge commits throughout: #1 `p1/identity-schema` (Phase 0 + Phase 1, merge `531d2fe`), #2 `p1/totp-replay` (merge `7484ee6`), #3 `p1/pr-policy` (CLAUDE.md's GitHub PR policy, merge `db95bb3`). Every task branch, including the old local `p0/skeleton` (all 44 commits already on `main` under rebased IDs), is deleted. `main` has no branch protection: GitHub doesn't offer it for private repos on the free plan.
 
 ## Next up
-1. Phase 6's PR: push `p6/phase-6`, open the PR, merge after its CI is green and you confirm; then delete `p5/phase-5`. Then the dev server and release for Phases 5 and 6 together (`env.example` for `GATEWAY_WEBHOOKS_BASE_URL`, `WEBHOOKS_*`, `CLICKHOUSE_URL`, `GATEWAY_CONTACTS_BASE_URL`, `CONTACTS_*` including `CONTACTS_GRPC_ADDR`; object storage's public endpoint and CORS; `make migrate` with `CLICKHOUSE_URL`; `API.md` regenerated).
+1. The dev server and release for Phases 5 and 6 together (`env.example` for `GATEWAY_WEBHOOKS_BASE_URL`, `WEBHOOKS_*`, `CLICKHOUSE_URL`, `GATEWAY_CONTACTS_BASE_URL`, `CONTACTS_*` including `CONTACTS_GRPC_ADDR`; object storage's public endpoint and CORS; `make migrate` with `CLICKHOUSE_URL`; `API.md` regenerated).
 2. Add the `DARAJA_SANDBOX_*` repository secrets so the nightly sandbox job runs (you); the exit gate's sandbox-on-staging box waits for staging (Phase 8).
 3. On the dev server, for M-Pesa top-ups: set up VASPRO's paybill with sandbox credentials (runbook "Payments") and set `PAYMENTS_DARAJA_CALLBACK_CIDRS` to Safaricom's published ranges.
 4. Keep `ops/dev-environment` current after each merge to `main`: `env.example` and the compose file for new settings, `API.md` regenerated.
