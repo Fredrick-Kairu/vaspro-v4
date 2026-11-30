@@ -76,6 +76,7 @@ func newGateGateway(t *testing.T, b gateBackends, logger *slog.Logger) http.Hand
 		PaymentsBaseURL: b.payments, PaymentsOpenAPIPath: filepath.Join(root, "docs/api/payments.yaml"),
 		WebhooksBaseURL: b.webhooks, WebhooksOpenAPIPath: filepath.Join(root, "docs/api/webhooks.yaml"),
 		ContactsBaseURL: "http://127.0.0.1:1", ContactsOpenAPIPath: filepath.Join(root, "docs/api/contacts.yaml"),
+		MessagingBaseURL: "http://127.0.0.1:1", MessagingOpenAPIPath: filepath.Join(root, "docs/api/messaging.yaml"),
 	}, testkit.StartRedis(t), clock.Real{}, logger, nil, sessions)
 	if err != nil {
 		t.Fatalf("gateway.New: %v", err)

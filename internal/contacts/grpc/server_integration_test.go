@@ -377,6 +377,55 @@ func TestExpandAudience(t *testing.T) {
 			}
 		}
 	})
+	t.Run("a stream resumed from a page's cursor carries on after it", func(t *testing.T) {
+		req := &contactsv1.ExpandAudienceRequest{TenantId: tenant.String(), Audience: &contactsv1.ExpandAudienceRequest_GroupId{GroupId: g.ID.String()},
+			Channel: "sms", Purpose: "transactional", PageSize: 2}
+		stream, err := h.client.ExpandAudience(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, err := stream.Recv()
+		if err != nil || first.GetLast() || first.GetNextCursor() == "" {
+			t.Fatalf("first page %+v, %v", first, err)
+		}
+		req.Cursor = first.GetNextCursor()
+		rest, blocked, _, err := expand(t, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var seen []string
+		for _, r := range first.GetRecipients() {
+			seen = append(seen, strings.TrimPrefix(r.GetNumber(), "+254700000"))
+		}
+		for k, v := range first.GetBlocked() {
+			blocked[k] += v
+		}
+		all := append(seen, rest...)
+		sort.Strings(all)
+		if fmt.Sprint(all) != "[801 803 804 805 806]" || blocked["suppressed"] != 1 {
+			t.Fatalf("first %v, then %v (blocked %v)", seen, rest, blocked)
+		}
+		req.Cursor = "not-a-cursor"
+		_, _, _, err = expand(t, req)
+		wantCode(t, err, codes.InvalidArgument)
+	})
+	t.Run("counting agrees with expanding", func(t *testing.T) {
+		n, err := h.client.CountAudience(ctx, &contactsv1.CountAudienceRequest{TenantId: tenant.String(), Audience: &contactsv1.CountAudienceRequest_GroupId{GroupId: g.ID.String()},
+			Channel: "sms", Purpose: "promotional"})
+		if err != nil || n.GetAllowed() != 3 || n.GetBlocked()["opted_out"] != 2 || n.GetBlocked()["suppressed"] != 1 {
+			t.Fatalf("%+v %v", n, err)
+		}
+		n, err = h.client.CountAudience(ctx, &contactsv1.CountAudienceRequest{TenantId: tenant.String(), Audience: &contactsv1.CountAudienceRequest_SegmentId{SegmentId: seg.ID.String()},
+			Channel: "sms", Purpose: "promotional"})
+		if err != nil || n.GetAllowed() != 2 {
+			t.Fatalf("segment %+v %v", n, err)
+		}
+		_, err = h.client.CountAudience(ctx, &contactsv1.CountAudienceRequest{TenantId: otherTenant.String(), Audience: &contactsv1.CountAudienceRequest_GroupId{GroupId: g.ID.String()},
+			Channel: "sms", Purpose: "promotional"})
+		wantCode(t, err, codes.NotFound)
+		_, err = h.client.CountAudience(ctx, &contactsv1.CountAudienceRequest{TenantId: tenant.String(), Channel: "sms", Purpose: "promotional"})
+		wantCode(t, err, codes.InvalidArgument)
+	})
 	t.Run("a segment whose attribute was deleted", func(t *testing.T) {
 		if err := h.svc.DeleteAttribute(ctx, user, tenant, "county"); err != nil {
 			t.Fatal(err)
@@ -414,67 +463,4 @@ func TestRecordReplyKeywordAndPreferenceLinks(t *testing.T) {
 	}
 	_, err = h.client.IssuePreferenceLink(ctx, &contactsv1.IssuePreferenceLinkRequest{TenantId: "x", Number: "+254700000901"})
 	wantCode(t, err, codes.InvalidArgument)
-}
-
-// TestCheckConsent_Latency is the phase's exit-gate check: 10,000
-// numbers answered with p95 under 200ms (data model §10, OQ-26), in an
-// account with 200,000 recorded consents and 20,000 suppressions.
-func TestCheckConsent_Latency(t *testing.T) {
-	if testing.Short() {
-		t.Skip("200,000 consents")
-	}
-	ctx := context.Background()
-	h := newHarness(t)
-	_, tenant := h.manager()
-	// Numbers under country code 999, which no country has.
-	if _, err := h.super.Exec(ctx, `
-		INSERT INTO consents (tenant_id, phone_e164, channel, purpose, status, actor, source, recorded_by, recorded_at)
-		SELECT $1, '+999' || lpad(i::text, 9, '0'), 'sms', p,
-		       CASE WHEN i % 3 = 0 THEN 'withdrawn' ELSE 'granted' END, 'client', 'api', gen_random_uuid(), now()
-		FROM generate_series(1, 100000) i, unnest(ARRAY['transactional', 'promotional']::contacts.purpose[]) p`, tenant); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.super.Exec(ctx, `
-		INSERT INTO suppressions (tenant_id, phone_e164, channel, reason, created_by)
-		SELECT $1, '+999' || lpad((i * 5)::text, 9, '0'), CASE WHEN i % 2 = 0 THEN NULL ELSE 'sms'::contacts.channel END, 'other', gen_random_uuid()
-		FROM generate_series(1, 20000) i`, tenant); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.super.Exec(ctx, `ANALYZE consents; ANALYZE suppressions`); err != nil {
-		t.Fatal(err)
-	}
-	numbers := make([]string, 10000)
-	for i := range numbers {
-		numbers[i] = fmt.Sprintf("+999%09d", i*7+1) // spread over the consents
-	}
-	req := &contactsv1.CheckConsentRequest{TenantId: tenant.String(), Channel: "sms", Purpose: "promotional", Numbers: numbers}
-	for range 3 { // warm up
-		if _, err := h.client.CheckConsent(ctx, req); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var took []time.Duration
-	var res *contactsv1.CheckConsentResponse
-	for range 50 {
-		start := time.Now()
-		var err error
-		res, err = h.client.CheckConsent(ctx, req)
-		took = append(took, time.Since(start))
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	sort.Slice(took, func(i, j int) bool { return took[i] < took[j] })
-	p50, p95 := took[24], took[47]
-	reasons := map[string]int{}
-	for _, a := range res.GetAnswers() {
-		reasons[a.GetReason()]++
-	}
-	t.Logf("10,000 numbers over gRPC, 50 calls: p50 %v, p95 %v, max %v; answers %v", p50, p95, took[49], reasons)
-	if reasons[""] == 0 || reasons["opted_out"] == 0 || reasons["suppressed"] == 0 {
-		t.Fatalf("the data didn't reach every outcome: %v", reasons)
-	}
-	if p95 > 200*time.Millisecond {
-		t.Fatalf("p95 %v, over 200ms", p95)
-	}
 }

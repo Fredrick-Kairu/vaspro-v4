@@ -127,3 +127,32 @@ func TestCheckTenantAccess(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// TestDescribeTenant_OverGRPC: the user-free description (task 7.4).
+func TestDescribeTenant_OverGRPC(t *testing.T) {
+	client, svc, _ := newClient(t)
+	ctx := context.Background()
+	owner := uuid.New()
+	tenant, err := svc.CreateTenant(ctx, owner, domain.NewTenantInput{DisplayName: "Agency", CountryCode: "KE"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ChangeTier(ctx, app.ChangeTierRequest{TenantID: tenant.ID, To: domain.TierStarter, Reason: "kyc", ChangedBy: &owner}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := client.DescribeTenant(ctx, &accountsv1.DescribeTenantRequest{TenantId: tenant.ID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.GetCountryCode() != "KE" || got.GetCurrency() != "KES" || got.GetTimezone() != "Africa/Nairobi" ||
+		got.GetStatus() != "active" || got.GetTier() != "starter" || len(got.GetTierCaps()) != 2 ||
+		got.GetTierCaps()[0].GetPeriod() != "day" || got.GetTierCaps()[0].GetValue() != 500 {
+		t.Fatalf("DescribeTenant = %+v", got)
+	}
+	if _, err := client.DescribeTenant(ctx, &accountsv1.DescribeTenantRequest{TenantId: uuid.NewString()}); status.Code(err) != codes.NotFound {
+		t.Fatalf("an unknown account: %v", err)
+	}
+	if _, err := client.DescribeTenant(ctx, &accountsv1.DescribeTenantRequest{TenantId: "nope"}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("a malformed ID: %v", err)
+	}
+}

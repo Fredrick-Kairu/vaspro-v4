@@ -4,7 +4,7 @@ SHELL := /bin/bash
 COMPOSE := docker compose -f deploy/compose/docker-compose.yml
 GO_PKGS := $(shell go list ./... 2>/dev/null)
 
-.PHONY: up down reset gen gen-check migrate lint test test-int test-contract test-e2e check load run new-service
+.PHONY: up down reset gen gen-check migrate lint test test-int test-contract test-contract-provisional test-perf test-e2e check load run new-service
 
 up:
 	$(COMPOSE) up -d --wait
@@ -84,11 +84,30 @@ test-contract:
 	@if [ -z "$$(go list ./test/contract/... 2>/dev/null)" ]; then echo "test-contract: no packages under test/contract yet, skipping"; \
 	else go test -tags=contract ./test/contract/...; fi
 
+# Tests that read a v3 contract sample not yet captured from production
+# (test/contract/v3/MANIFEST.md) carry the build tag contract_provisional,
+# so `make test` never compiles them (ADR 0014). They run here: first the
+# ones without containers, then those that also carry the integration
+# tag, which are named TestContract_* so the second run skips the rest of
+# the integration suite (test-int's job).
+test-contract-provisional:
+	go test -tags=contract_provisional ./internal/... ./test/contract/...
+	go test -tags=contract_provisional,integration -run '^TestContract_' -p $(INTEGRATION_PARALLELISM) -timeout $(INTEGRATION_TIMEOUT) ./internal/...
+
+# Timing checks (build tag perf, with integration for their harnesses)
+# run alone, one package at a time, so they measure the code rather than
+# the machine's other load; never part of check (decided 24 Nov). CI runs
+# them nightly; run them before a milestone.
+test-perf:
+	go test -tags=integration,perf -run 'Latency|Perf' -p 1 -count=1 -timeout $(INTEGRATION_TIMEOUT) ./internal/...
+
 test-e2e:
 	@if [ -z "$$(go list ./test/e2e/... 2>/dev/null)" ]; then echo "test-e2e: no packages under test/e2e yet, skipping"; \
 	else go test -tags=e2e ./test/e2e/...; fi
 
-check: gen-check lint test test-int test-contract
+# test-contract-provisional is in check until every v3 sample it reads is
+# captured (ADR 0014); then its tests drop the tag and it leaves.
+check: gen-check lint test test-int test-contract test-contract-provisional
 
 load:
 	k6 run test/load/$(SCENARIO)

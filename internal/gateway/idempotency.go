@@ -42,6 +42,12 @@ const kycWebhookPrefix = "/v1/accounts/kyc/webhooks/"
 // import.
 const railCallbackPrefix = "/v1/payments/callbacks/"
 
+// smsReportPrefix is where the SMS engine sends delivery reports to
+// messaging (task 7.9). The engine sends no Idempotency-Key; its source
+// address and path token authenticate it, and messaging stores a repeated
+// report once.
+const smsReportPrefix = "/v1/messaging/dlr/"
+
 func requireIdempotencyKeyHeader(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -49,7 +55,8 @@ func requireIdempotencyKeyHeader(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if idempotencyExemptPaths[r.URL.Path] || strings.HasPrefix(r.URL.Path, kycWebhookPrefix) || strings.HasPrefix(r.URL.Path, railCallbackPrefix) {
+		if idempotencyExemptPaths[r.URL.Path] || strings.HasPrefix(r.URL.Path, kycWebhookPrefix) || strings.HasPrefix(r.URL.Path, railCallbackPrefix) ||
+			strings.HasPrefix(r.URL.Path, smsReportPrefix) {
 			next.ServeHTTP(w, r)
 			return
 		}

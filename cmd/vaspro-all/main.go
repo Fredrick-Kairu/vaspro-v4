@@ -19,6 +19,7 @@ import (
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/gateway"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/identity"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/ledger"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/messaging"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/webhooks"
 	// vaspro-all:imports-end
@@ -69,6 +70,12 @@ func main() {
 	}
 	if svc, err := contacts.Bootstrap(ctx); err != nil {
 		logger.Error("vaspro-all: contacts: bootstrap", "error", err)
+		os.Exit(1)
+	} else {
+		services = append(services, svc)
+	}
+	if svc, err := messaging.Bootstrap(ctx); err != nil {
+		logger.Error("vaspro-all: messaging: bootstrap", "error", err)
 		os.Exit(1)
 	} else {
 		services = append(services, svc)

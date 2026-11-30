@@ -1,0 +1,41 @@
+{
+  "_provenance": "v4 target mapping (ADR rec. 5); v3 behaviour noted for negative tests",
+  "kannel_type": {
+    "1": {
+      "v4": "delivered",
+      "v3_callback_create": 2002,
+      "v3_kannelDLR": 2002,
+      "v3_kannelBulkDLR": 2002
+    },
+    "2": {
+      "v4": "failed",
+      "v3_callback_create": "2002 (BUG)",
+      "v3_kannelDLR": "200 (BUG)",
+      "v3_kannelBulkDLR": "2002 (BUG)"
+    },
+    "4": {
+      "v4": "pending",
+      "v3_callback_create": "2002 (BUG)",
+      "v3_kannelDLR": "200 (BUG)",
+      "v3_kannelBulkDLR": 200
+    },
+    "8": {
+      "v4": "accepted",
+      "v3_callback_create": "2002 (BUG)",
+      "v3_kannelDLR": "200 (BUG)",
+      "v3_kannelBulkDLR": 200
+    },
+    "16": {
+      "v4": "failed",
+      "v3_callback_create": 2001,
+      "v3_kannelDLR": "200 (BUG)",
+      "v3_kannelBulkDLR": 200
+    }
+  },
+  "v3_status_codes": {
+    "2000": "submitted/queued",
+    "2001": "failed/rejected",
+    "2002": "delivered",
+    "2003": "failed to queue/submit"
+  }
+}

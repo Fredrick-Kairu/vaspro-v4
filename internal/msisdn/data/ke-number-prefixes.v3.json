@@ -1,0 +1,116 @@
+{
+  "_provenance": "derived-from-code: vaspro-api-v3-2/app/controllers/ControllerBase.php getMobileNetwork 1681-1760, validateMobile 740-765, formatMobileNumber 700-735",
+  "_status": "v3 behaviour, copied as-is for Phase 7. NOT checked against the Communications Authority numbering plan. Ported numbers will be misdetected, as in v3.",
+  "match": "Normalise to 12-digit 254XXXXXXXXX, then take the longest matching prefix. Rules are listed longest first.",
+  "valid_kenyan_msisdn": {
+    "length": 12,
+    "allowed_starts": [
+      "2547",
+      "2541",
+      "2542"
+    ],
+    "note": "validateMobile accepts 2541/2542 + 8 digits and 2547 + 8 digits; anything else with 254 is invalid"
+  },
+  "rules": [
+    {
+      "prefix": "254757",
+      "network": "SAFARICOM",
+      "v3_note": "overrides 25475 (Airtel)"
+    },
+    {
+      "prefix": "254758",
+      "network": "SAFARICOM",
+      "v3_note": "overrides 25475 (Airtel)"
+    },
+    {
+      "prefix": "254759",
+      "network": "SAFARICOM",
+      "v3_note": "overrides 25475 (Airtel)"
+    },
+    {
+      "prefix": "254768",
+      "network": "SAFARICOM",
+      "v3_note": "overrides 25476 (Equitel)"
+    },
+    {
+      "prefix": "254769",
+      "network": "SAFARICOM",
+      "v3_note": "overrides 25476 (Equitel)"
+    },
+    {
+      "prefix": "254762",
+      "network": "AIRTEL_KE",
+      "v3_note": "overrides 25476 (Equitel)"
+    },
+    {
+      "prefix": "25470",
+      "network": "SAFARICOM"
+    },
+    {
+      "prefix": "25471",
+      "network": "SAFARICOM"
+    },
+    {
+      "prefix": "25472",
+      "network": "SAFARICOM"
+    },
+    {
+      "prefix": "25474",
+      "network": "SAFARICOM"
+    },
+    {
+      "prefix": "25479",
+      "network": "SAFARICOM"
+    },
+    {
+      "prefix": "25411",
+      "network": "SAFARICOM"
+    },
+    {
+      "prefix": "25412",
+      "network": "SAFARICOM"
+    },
+    {
+      "prefix": "25473",
+      "network": "AIRTEL_KE"
+    },
+    {
+      "prefix": "25475",
+      "network": "AIRTEL_KE"
+    },
+    {
+      "prefix": "25478",
+      "network": "AIRTEL_KE"
+    },
+    {
+      "prefix": "25410",
+      "network": "AIRTEL_KE"
+    },
+    {
+      "prefix": "25477",
+      "network": "TELKOM_KE"
+    },
+    {
+      "prefix": "25420",
+      "network": "TELKOM_KE"
+    },
+    {
+      "prefix": "25476",
+      "network": "EQUITEL"
+    }
+  ],
+  "fallback": "UNKNOWN",
+  "verify_against_CA_numbering_plan": [
+    "25474x: v3 maps all of 074x to Safaricom. We believe 0747 belongs to JTL (Faiba); check the rest of 074x as well.",
+    "2541x: v3 decides on two digits only, so 0100-0109 are all Airtel, 0110-0129 are all Safaricom, and 0130-0199 are UNKNOWN. Check the actual 01xx blocks.",
+    "25476x: apart from 0762, 0768 and 0769, every 076x is Equitel in v3. Check 0760, 0761 and 0763-0767.",
+    "25475x: apart from 0757-0759, every 075x is Airtel in v3. Check 0750-0756.",
+    "25420: this is the Nairobi fixed-line area code, which v3 labels Telkom. Decide whether v4 should reject it for SMS.",
+    "There is no rule for 077x beyond Telkom, or for MVNOs. Add them if the plan lists any."
+  ],
+  "v3_normalisation_bugs_not_to_copy": [
+    "formatMobileNumber's '2' branch tests strlen of one character == 9, so it never fires",
+    "the 12-digit branch returns only the first character ($input) instead of the number",
+    "the switch compares two-digit strings such as '07' as integers, so it relies on PHP loose comparison"
+  ]
+}

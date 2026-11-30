@@ -65,6 +65,27 @@ service LedgerService {
   // client postings' lines too. A page holds at most 1000; pass
   // next_after_entry_id back as after_entry_id for the next.
   rpc ListClearingEntries(ListClearingEntriesRequest) returns (ListClearingEntriesResponse);
+  // RateFor is the rate card in force for a client (task 7.6): how many
+  // tokens one event of a service uses, for an operator and variant if
+  // the caller has them. The client's own card wins over the standard, a
+  // named operator and variant over any, then the latest start. No card
+  // is NOT_FOUND with BAL-4008.
+  rpc RateFor(RateForRequest) returns (RateForResponse);
+}
+
+message RateForRequest {
+  string tenant_id = 1;
+  string service_code = 2;   // sms
+  string country_code = 3;   // KE
+  string operator_code = 4;  // optional: v3's network name, e.g. SAFARICOM
+  string variant = 5;        // optional: transactional, promotional, international
+  int64 at_unix = 6;         // seconds since the epoch
+}
+
+message RateForResponse {
+  string rate_card_id = 1;
+  string tokens_per_event = 2;  // decimal
+  bool prices_include_tax = 3;
 }
 
 // AccountRef names a ledger account by its key (data model §5's unique

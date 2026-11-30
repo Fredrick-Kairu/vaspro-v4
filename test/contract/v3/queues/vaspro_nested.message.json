@@ -1,0 +1,26 @@
+{
+  "campaignId": "1000004",
+  "callbackUrl": "https://client.example.test/dlr",
+  "message_data": [
+    {
+      "recipient": "254700000001",
+      "network": "SAFARICOM",
+      "valid": true,
+      "smsPages": 1,
+      "uniqueId": "CLIENTREF0001",
+      "message": "Hi Test0001 {and} team\nBy [254700000099]\n"
+    },
+    {
+      "recipient": "254700000002",
+      "network": "TELKOM_KE",
+      "valid": true,
+      "smsPages": 1,
+      "uniqueId": "CLIENTREF0002",
+      "message": "Hi Test0002 {and} team\nBy [254700000099]\n"
+    }
+  ],
+  "rate": "0.80",
+  "short_code": "TESTSENDER",
+  "user_mapId": "3001",
+  "send_time": "2026-11-23 10:15:00"
+}

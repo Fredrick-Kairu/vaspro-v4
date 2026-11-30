@@ -1,0 +1,42 @@
+# Kenya's reserved test numbers (ROADMAP §8.4, task 7.4). Sandbox
+# credentials may send only to these, and the sandbox simulator (7.13)
+# and the fakes answer each with its scripted outcome. Use them in tests;
+# never a real number.
+country_code: KE
+# Sandbox messages an account may send a day (task 7.13, OQ-32).
+daily_cap: 1000
+numbers:
+  - from: "+254700000001"
+    to: "+254700000049"
+    outcome: delivered
+  - from: "+254700000050"
+    to: "+254700000059"
+    outcome: absent_subscriber
+  - from: "+254700000060"
+    to: "+254700000069"
+    outcome: unknown_number
+  - from: "+254700000070"
+    to: "+254700000079"
+    outcome: rejected
+  - from: "+254700000080"
+    to: "+254700000089"
+    outcome: delivered
+    delay_seconds: 60
+  - from: "+254700000090"
+    to: "+254700000099"
+    outcome: no_report
+# What the simulator reports for each failing outcome (task 7.13): the
+# stat and err a Kannel report carries, and the reason the sandbox gives
+# them. Made-up values: KE's own dlr_reasons are still empty.
+failures:
+  absent_subscriber:
+    stat: UNDELIV
+    err: "001"
+    code: DLR-7003
+  unknown_number:
+    stat: UNDELIV
+    err: "002"
+    code: DLR-7001
+  rejected:
+    stat: REJECTD
+    err: "088"

@@ -435,3 +435,45 @@ func TestLedgerService_ListClearingEntries(t *testing.T) {
 		}
 	}
 }
+
+// TestLedgerService_RateFor: messaging's rate lookup (task 7.6).
+func TestLedgerService_RateFor(t *testing.T) {
+	client, super := newClientWithDB(t)
+	ctx := context.Background()
+	if _, err := super.Exec(ctx, `
+		INSERT INTO ledger.rate_cards (id, service_code, country_code, tokens_per_event, prices_include_tax, effective_from)
+		VALUES ($1, 'sms', 'KE', 1, true, '2026-01-01'),
+		       ($2, 'sms', 'KE', 1.5, true, '2026-01-01')`, uuid.New(), uuid.New()); err == nil {
+		t.Fatal("two standard cards with one key were accepted (rate_cards_key)")
+	}
+	if _, err := super.Exec(ctx, `
+		INSERT INTO ledger.rate_cards (id, service_code, country_code, operator_code, tokens_per_event, prices_include_tax, effective_from)
+		VALUES ($1, 'sms', 'KE', NULL, 1, true, '2026-01-01'),
+		       ($2, 'sms', 'KE', 'TELKOM_KE', 1.5, true, '2026-01-01')`, uuid.New(), uuid.New()); err != nil {
+		t.Fatal(err)
+	}
+	tenant := uuid.NewString()
+	at := now.Unix()
+
+	r, err := client.RateFor(ctx, &ledgerv1.RateForRequest{TenantId: tenant, ServiceCode: "sms", CountryCode: "KE", OperatorCode: "SAFARICOM", Variant: "promotional", AtUnix: at})
+	if err != nil || r.GetTokensPerEvent() != "1" || !r.GetPricesIncludeTax() || r.GetRateCardId() == "" {
+		t.Fatalf("RateFor = %+v, %v", r, err)
+	}
+	r, err = client.RateFor(ctx, &ledgerv1.RateForRequest{TenantId: tenant, ServiceCode: "sms", CountryCode: "KE", OperatorCode: "TELKOM_KE", AtUnix: at})
+	if err != nil || r.GetTokensPerEvent() != "1.5" {
+		t.Fatalf("RateFor Telkom = %+v, %v", r, err)
+	}
+
+	_, err = client.RateFor(ctx, &ledgerv1.RateForRequest{TenantId: tenant, ServiceCode: "ussd", CountryCode: "KE", AtUnix: at})
+	wantStatus(t, err, codes.NotFound, "BAL-4008")
+	for name, req := range map[string]*ledgerv1.RateForRequest{
+		"no tenant":     {ServiceCode: "sms", CountryCode: "KE", AtUnix: at},
+		"no time":       {TenantId: tenant, ServiceCode: "sms", CountryCode: "KE"},
+		"a bad variant": {TenantId: tenant, ServiceCode: "sms", CountryCode: "KE", Variant: "bulk", AtUnix: at},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := client.RateFor(ctx, req)
+			wantStatus(t, err, codes.InvalidArgument, "VAL-4000")
+		})
+	}
+}

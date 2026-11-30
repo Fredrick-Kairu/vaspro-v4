@@ -1,0 +1,15 @@
+{
+  "timeStamp": "2026112391500",
+  "dataSet": [
+    {
+      "userName": "XXXXXXXXXX",
+      "channel": "sms",
+      "packageId": "0000",
+      "oa": "TESTSENDER",
+      "message": "Test message 0001 for contract samples.",
+      "uniqueId": "5000000010",
+      "msisdn": "254700000001,254700000002",
+      "actionResponseURL": "https://dlr.example.test/mno_sys/dlr.php"
+    }
+  ]
+}

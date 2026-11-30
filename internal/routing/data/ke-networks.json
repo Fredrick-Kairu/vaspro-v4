@@ -1,0 +1,9 @@
+{
+  "_provenance": "docs/reference/v3/ke-routes/ke-routes.v3.json. SAFARICOM's network_regex and alert_type are hard-coded in v3's quick send (MessagingController.php 2674). AIRTEL_KE, TELKOM_KE and EQUITEL come from v3's networks table (number_regex, is_local): placeholders until that query's result arrives (the reference README's query 1). Replace this file then; no code changes.",
+  "networks": [
+    { "network": "SAFARICOM", "v3_network": "SAFARICOM", "network_regex": 1, "alert_type": "TRANSACTIONAL", "placeholder": false },
+    { "network": "AIRTEL_KE", "v3_network": "AIRTEL_KE", "network_regex": 0, "alert_type": "", "placeholder": true },
+    { "network": "TELKOM_KE", "v3_network": "TELKOM_KE", "network_regex": 0, "alert_type": "", "placeholder": true },
+    { "network": "EQUITEL", "v3_network": "EQUITEL", "network_regex": 0, "alert_type": "", "placeholder": true }
+  ]
+}

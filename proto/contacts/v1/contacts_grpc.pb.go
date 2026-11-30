@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	ContactsService_CheckConsent_FullMethodName        = "/contacts.v1.ContactsService/CheckConsent"
 	ContactsService_ExpandAudience_FullMethodName      = "/contacts.v1.ContactsService/ExpandAudience"
+	ContactsService_CountAudience_FullMethodName       = "/contacts.v1.ContactsService/CountAudience"
 	ContactsService_RecordReplyKeyword_FullMethodName  = "/contacts.v1.ContactsService/RecordReplyKeyword"
 	ContactsService_IssuePreferenceLink_FullMethodName = "/contacts.v1.ContactsService/IssuePreferenceLink"
 )
@@ -50,6 +51,10 @@ type ContactsServiceClient interface {
 	// segment naming an attribute or group deleted since is
 	// FAILED_PRECONDITION.
 	ExpandAudience(ctx context.Context, in *ExpandAudienceRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ExpandAudienceResponse], error)
+	// CountAudience counts a group's or segment's contacts with consent
+	// applied: how many may be messaged and how many are blocked, by
+	// reason (task 7.11's up-front check). Errors as ExpandAudience's.
+	CountAudience(ctx context.Context, in *CountAudienceRequest, opts ...grpc.CallOption) (*CountAudienceResponse, error)
 	// RecordReplyKeyword records a reply that is only one of the pack's
 	// stop or start words as the person's own choice for promotional
 	// messages on the reply's channel. Messaging decides which client a
@@ -97,6 +102,16 @@ func (c *contactsServiceClient) ExpandAudience(ctx context.Context, in *ExpandAu
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type ContactsService_ExpandAudienceClient = grpc.ServerStreamingClient[ExpandAudienceResponse]
 
+func (c *contactsServiceClient) CountAudience(ctx context.Context, in *CountAudienceRequest, opts ...grpc.CallOption) (*CountAudienceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CountAudienceResponse)
+	err := c.cc.Invoke(ctx, ContactsService_CountAudience_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *contactsServiceClient) RecordReplyKeyword(ctx context.Context, in *RecordReplyKeywordRequest, opts ...grpc.CallOption) (*RecordReplyKeywordResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RecordReplyKeywordResponse)
@@ -142,6 +157,10 @@ type ContactsServiceServer interface {
 	// segment naming an attribute or group deleted since is
 	// FAILED_PRECONDITION.
 	ExpandAudience(*ExpandAudienceRequest, grpc.ServerStreamingServer[ExpandAudienceResponse]) error
+	// CountAudience counts a group's or segment's contacts with consent
+	// applied: how many may be messaged and how many are blocked, by
+	// reason (task 7.11's up-front check). Errors as ExpandAudience's.
+	CountAudience(context.Context, *CountAudienceRequest) (*CountAudienceResponse, error)
 	// RecordReplyKeyword records a reply that is only one of the pack's
 	// stop or start words as the person's own choice for promotional
 	// messages on the reply's channel. Messaging decides which client a
@@ -165,6 +184,9 @@ func (UnimplementedContactsServiceServer) CheckConsent(context.Context, *CheckCo
 }
 func (UnimplementedContactsServiceServer) ExpandAudience(*ExpandAudienceRequest, grpc.ServerStreamingServer[ExpandAudienceResponse]) error {
 	return status.Error(codes.Unimplemented, "method ExpandAudience not implemented")
+}
+func (UnimplementedContactsServiceServer) CountAudience(context.Context, *CountAudienceRequest) (*CountAudienceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CountAudience not implemented")
 }
 func (UnimplementedContactsServiceServer) RecordReplyKeyword(context.Context, *RecordReplyKeywordRequest) (*RecordReplyKeywordResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RecordReplyKeyword not implemented")
@@ -222,6 +244,24 @@ func _ContactsService_ExpandAudience_Handler(srv interface{}, stream grpc.Server
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type ContactsService_ExpandAudienceServer = grpc.ServerStreamingServer[ExpandAudienceResponse]
 
+func _ContactsService_CountAudience_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CountAudienceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ContactsServiceServer).CountAudience(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ContactsService_CountAudience_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ContactsServiceServer).CountAudience(ctx, req.(*CountAudienceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ContactsService_RecordReplyKeyword_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RecordReplyKeywordRequest)
 	if err := dec(in); err != nil {
@@ -268,6 +308,10 @@ var ContactsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckConsent",
 			Handler:    _ContactsService_CheckConsent_Handler,
+		},
+		{
+			MethodName: "CountAudience",
+			Handler:    _ContactsService_CountAudience_Handler,
 		},
 		{
 			MethodName: "RecordReplyKeyword",

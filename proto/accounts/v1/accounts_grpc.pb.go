@@ -20,6 +20,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	AccountsService_CheckTenantAccess_FullMethodName = "/accounts.v1.AccountsService/CheckTenantAccess"
+	AccountsService_DescribeTenant_FullMethodName    = "/accounts.v1.AccountsService/DescribeTenant"
 )
 
 // AccountsServiceClient is the client API for AccountsService service.
@@ -38,6 +39,13 @@ type AccountsServiceClient interface {
 	// (task 2.3a), a member whose role lacks it is PERMISSION_DENIED; a
 	// name outside accounts' catalogue is INVALID_ARGUMENT.
 	CheckTenantAccess(ctx context.Context, in *CheckTenantAccessRequest, opts ...grpc.CallOption) (*CheckTenantAccessResponse, error)
+	// DescribeTenant answers for an account with no user in hand (task
+	// 7.4, answered 24 Nov): its country, currency, time zone, status,
+	// tier, each selected service's status, and VASPRO's caps on its tier
+	// there (OD-04). It trusts the tenant, as the ledger's API does, so it
+	// must be reachable only from VASPRO services. An unknown account is
+	// NOT_FOUND; a malformed ID INVALID_ARGUMENT.
+	DescribeTenant(ctx context.Context, in *DescribeTenantRequest, opts ...grpc.CallOption) (*DescribeTenantResponse, error)
 }
 
 type accountsServiceClient struct {
@@ -52,6 +60,16 @@ func (c *accountsServiceClient) CheckTenantAccess(ctx context.Context, in *Check
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CheckTenantAccessResponse)
 	err := c.cc.Invoke(ctx, AccountsService_CheckTenantAccess_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountsServiceClient) DescribeTenant(ctx context.Context, in *DescribeTenantRequest, opts ...grpc.CallOption) (*DescribeTenantResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DescribeTenantResponse)
+	err := c.cc.Invoke(ctx, AccountsService_DescribeTenant_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -74,6 +92,13 @@ type AccountsServiceServer interface {
 	// (task 2.3a), a member whose role lacks it is PERMISSION_DENIED; a
 	// name outside accounts' catalogue is INVALID_ARGUMENT.
 	CheckTenantAccess(context.Context, *CheckTenantAccessRequest) (*CheckTenantAccessResponse, error)
+	// DescribeTenant answers for an account with no user in hand (task
+	// 7.4, answered 24 Nov): its country, currency, time zone, status,
+	// tier, each selected service's status, and VASPRO's caps on its tier
+	// there (OD-04). It trusts the tenant, as the ledger's API does, so it
+	// must be reachable only from VASPRO services. An unknown account is
+	// NOT_FOUND; a malformed ID INVALID_ARGUMENT.
+	DescribeTenant(context.Context, *DescribeTenantRequest) (*DescribeTenantResponse, error)
 	mustEmbedUnimplementedAccountsServiceServer()
 }
 
@@ -86,6 +111,9 @@ type UnimplementedAccountsServiceServer struct{}
 
 func (UnimplementedAccountsServiceServer) CheckTenantAccess(context.Context, *CheckTenantAccessRequest) (*CheckTenantAccessResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckTenantAccess not implemented")
+}
+func (UnimplementedAccountsServiceServer) DescribeTenant(context.Context, *DescribeTenantRequest) (*DescribeTenantResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DescribeTenant not implemented")
 }
 func (UnimplementedAccountsServiceServer) mustEmbedUnimplementedAccountsServiceServer() {}
 func (UnimplementedAccountsServiceServer) testEmbeddedByValue()                         {}
@@ -126,6 +154,24 @@ func _AccountsService_CheckTenantAccess_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccountsService_DescribeTenant_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DescribeTenantRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountsServiceServer).DescribeTenant(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountsService_DescribeTenant_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountsServiceServer).DescribeTenant(ctx, req.(*DescribeTenantRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AccountsService_ServiceDesc is the grpc.ServiceDesc for AccountsService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -136,6 +182,10 @@ var AccountsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckTenantAccess",
 			Handler:    _AccountsService_CheckTenantAccess_Handler,
+		},
+		{
+			MethodName: "DescribeTenant",
+			Handler:    _AccountsService_DescribeTenant_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

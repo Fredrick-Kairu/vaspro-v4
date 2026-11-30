@@ -1,0 +1,52 @@
+{
+  "Result": {
+    "ResultType": 0,
+    "ResultCode": 0,
+    "ResultDesc": "The service request is processed successfully.",
+    "OriginatorConversationID": "00000-00000000-1",
+    "ConversationID": "AG_20261123_000000000000000001",
+    "TransactionID": "TKN0000004",
+    "ResultParameters": {
+      "ResultParameter": [
+        {
+          "Key": "TransactionAmount",
+          "Value": 10
+        },
+        {
+          "Key": "TransactionReceipt",
+          "Value": "TKN0000004"
+        },
+        {
+          "Key": "B2CRecipientIsRegisteredCustomer",
+          "Value": "Y"
+        },
+        {
+          "Key": "B2CChargesPaidAccountAvailableFunds",
+          "Value": 0.0
+        },
+        {
+          "Key": "ReceiverPartyPublicName",
+          "Value": "254700000001 - TEST USER"
+        },
+        {
+          "Key": "TransactionCompletedDateTime",
+          "Value": "23.11.2026 10:15:00"
+        },
+        {
+          "Key": "B2CUtilityAccountAvailableFunds",
+          "Value": 1000.0
+        },
+        {
+          "Key": "B2CWorkingAccountAvailableFunds",
+          "Value": 0.0
+        }
+      ]
+    },
+    "ReferenceData": {
+      "ReferenceItem": {
+        "Key": "QueueTimeoutURL",
+        "Value": "https://api.example.test/b2c/timeout"
+      }
+    }
+  }
+}

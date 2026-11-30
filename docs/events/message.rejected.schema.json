@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/message.rejected.schema.json",
+  "title": "message.rejected",
+  "x-vaspro-webhook": true,
+  "description": "Published by messaging when a message in a batch or campaign is refused before acceptance: nothing held or charged. (A refused single send is answered with its problem and stores nothing, so it has no event.) Final. No number or text appears here (data model §11): read the message through the API by its ID. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "message_id",
+    "status",
+    "sender_id",
+    "segments",
+    "tokens",
+    "billable",
+    "reason_code",
+    "environment"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "message_id": {
+      "type": "string",
+      "pattern": "^msg_[0-9a-f-]{36}$",
+      "description": "The message's public ID."
+    },
+    "client_ref": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "The client's own reference, when it gave one."
+    },
+    "campaign_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Its campaign, for a campaign's message."
+    },
+    "sender_id": {
+      "type": "string"
+    },
+    "network": {
+      "type": "string",
+      "description": "The operator, as v3 names it (SAFARICOM, AIRTEL_KE, TELKOM_KE, EQUITEL); absent when the number wasn't valid."
+    },
+    "segments": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 15
+    },
+    "tokens": {
+      "type": "string",
+      "enum": [
+        "0"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "rejected"
+      ]
+    },
+    "billable": {
+      "type": "boolean",
+      "description": "Whether its tokens are charged."
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^(VAL|CMP|LIM|RTE|DLR|BAL|KYC)-[0-9]{4}$",
+      "description": "The refusal's catalogue code."
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "live",
+        "sandbox"
+      ],
+      "description": "sandbox: a sandbox credential's, answered by the simulator, never sent or charged (task 7.13)."
+    }
+  },
+  "additionalProperties": false
+}

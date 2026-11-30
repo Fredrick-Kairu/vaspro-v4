@@ -197,3 +197,32 @@ func (s *Service) groupPage(ctx context.Context, q *store.Queries, group uuid.UU
 	}
 	return q.ListContacts(ctx, params)
 }
+
+// AudienceCount is CountAudience's answer.
+type AudienceCount struct {
+	Allowed int64
+	Blocked map[string]int64
+}
+
+// CountAudience counts a group's or segment's contacts with consent
+// applied, page by page as ExpandAudience reads them (task 7.11's
+// up-front check). Contacts added or changed while it counts may or may
+// not be counted.
+func (s *Service) CountAudience(ctx context.Context, tenant uuid.UUID, req AudienceRequest) (AudienceCount, error) {
+	req.PageSize, req.Cursor = 5000, ""
+	out := AudienceCount{Blocked: map[string]int64{}}
+	for {
+		page, err := s.ExpandAudience(ctx, tenant, req)
+		if err != nil {
+			return AudienceCount{}, err
+		}
+		out.Allowed += int64(len(page.Recipients))
+		for k, v := range page.Blocked {
+			out.Blocked[k] += v
+		}
+		if page.Next == "" {
+			return out, nil
+		}
+		req.Cursor = page.Next
+	}
+}

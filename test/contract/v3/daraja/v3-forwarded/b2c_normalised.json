@@ -1,0 +1,9 @@
+{
+  "id": "VSP7000004",
+  "transaction_id": "TKN0000007",
+  "response_code": "0",
+  "response_status": "Success",
+  "response_description": "The service request is processed successfully.",
+  "b2c_balance": "1000.00",
+  "transaction_amount": "10.00"
+}

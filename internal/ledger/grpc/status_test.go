@@ -32,6 +32,7 @@ func TestToStatus(t *testing.T) {
 		{domain.ErrHoldState, codes.FailedPrecondition, "BAL-4003"},
 		{domain.ErrAllocationFinal, codes.InvalidArgument, "BAL-4004"},
 		{app.ErrNoPrice, codes.FailedPrecondition, "BAL-4005"},
+		{app.ErrNoRate, codes.NotFound, "BAL-4008"},
 		{app.ErrAccountNotOpen, codes.FailedPrecondition, "BAL-4006"},
 		{domain.ErrReversalNotCovered, codes.FailedPrecondition, "BAL-4007"},
 		{domain.ErrNotAwaitingPayback, codes.FailedPrecondition, "VAL-4016"},

@@ -341,7 +341,7 @@ If a decision isn't made by its **needed by** phase, the build uses the default 
 | OD-07 | Settlement window length | Phase 3 | 5 minutes, configurable |
 | OD-08 | eTIMS: one usage invoice per month or per batch | Phase 9 | Monthly |
 | OD-09 | Billing day and proration | Phase 9 | Billing day per client, default the 1st; daily proration |
-| OD-10 | SMS engine questions: correlator format and length; single sends through direct gateway calls or engine queues; how Safaricom bulk DLRs reach v4; contact-group campaigns without `VASPRO_BULK_COMPOSE` | Phase 7 (ask in Stage A) | **No default. Phase 7 cannot start until answered** |
+| OD-10 | SMS engine questions: correlator format and length; single sends through direct gateway calls or engine queues; how Safaricom bulk DLRs reach v4; contact-group campaigns without `VASPRO_BULK_COMPOSE` | Phase 7 (ask in Stage A) | **Answered from code; ADR proposed; waiting on engine owners Q1–Q10** (23 Nov 2026: `docs/decisions/OD-10-v3-engine-contract-findings.md`, `docs/decisions/0014-sms-engine-handoff.md`) |
 | OD-11 | How shortcode MO reaches v4 today (queue, engine or gateway callback) | Phase 12 | No default; confirm from v3 and the engine owners |
 | OD-12 | Confirm payouts leave from the client's own shortcode; who sends v3 payouts today | Phase 13 | Client's own shortcode (as modelled) |
 | OD-13 | Bank payouts: which banks' APIs, or an aggregator account in the client's name | Phase 13 | Defer bank payouts to after parity |
@@ -644,7 +644,7 @@ Sizes are relative: **S** under a week, **M** 2–3 weeks, **L** 4–6 weeks, **
 
 Stage A runs alongside Phases 0–2. Each item must be done before the first phase that needs it.
 
-- [ ] **A1. Data model Part 3:** messaging, USSD, contacts and consent, applications, including the ClickHouse tables and the hand-off log for the SMS engine. *Needed by Phase 6.* *Contacts and consent drafted 2026-11-17, ahead of the rest (data model §10, OQ-26). Messaging, USSD and applications are still open.*
+- [ ] **A1. Data model Part 3:** messaging, USSD, contacts and consent, applications, including the ClickHouse tables and the hand-off log for the SMS engine. *Needed by Phase 6.* *Contacts and consent drafted 2026-11-17, ahead of the rest (data model §10, OQ-26). Messaging drafted 2026-11-23 for Phase 7 (§11). USSD and applications are still open.*
 - [ ] **A2. Data model Part 4:** verify, journeys, surveys and rewards, webhooks, monitoring, sales and referrals. *Webhooks needed by Phase 5.* *Webhooks done 2026-11-12, ahead of the rest (data model §9, numbered §8 until 16 Nov; OQ-23); every schema in `docs/events/` now says whether clients receive it. The other services are still open.*
 - [ ] **A3. Event catalogue:** every event type with a JSON Schema, its producer and consumers, in `docs/events/`. *Needed by Phase 0 for the envelope; per service before its phase.*
 - [ ] **A4. Error-code catalogue:** every code with HTTP status, title, cause, fix, and `retryable` and `billable` flags, in `docs/errors/catalogue.yaml`. *Needed by Phase 0.*
@@ -966,26 +966,26 @@ Each phase lists its goal, what to read first, the tasks, the tests specific to 
 
 **Goal.** v4 accepts, checks, charges, routes and hands off SMS to the existing engine exactly as v3 does, then reads delivery reports, settles and reports. **This phase ends at M1.**
 
-**Blocked until** OD-10 is answered and the v3 golden samples (section 8.5) are in `test/contract/v3/`.
+**Blocked until** OD-10 is answered and the v3 golden samples (section 8.5) are in `test/contract/v3/`. *(23 Nov 2026: OD-10 answered from the v3 code, ADR 0014 proposed and waiting on the engine owners' Q1–Q10; provisional samples, derived from the code, are in `test/contract/v3/`. Phase 7 builds against them; tests reading a sample that isn't `captured` are tagged `contract_provisional`.)*
 
 **Read first.** System design §5, §5.1 and **§5.2 (SMS engine interface)**, §8; data model Part 3 (messaging); KE pack routes.
 
 **Tasks**
 
-- [ ] 7.1 `messaging` migrations: message requests, campaigns, routes chosen, hand-off log, DLR mapping, client limits. Per-message events go to ClickHouse.
-- [ ] 7.2 Send API (single and batch) with idempotency keys.
-- [ ] 7.3 Validation: E.164, operator detection, GSM-7 or UCS-2 encoding, segment count, sender ID ownership.
-- [ ] 7.4 Compliance: consent (Phase 6), send windows from the pack in the client's time zone, tier caps, sandbox sending only to verified numbers.
-- [ ] 7.5 Client limits (system design §5.1): hard and soft limits, warning at 80%, `LIM-` errors.
-- [ ] 7.6 Rating and holds through the ledger; settlement through usage batches; release on non-billable failures.
-- [ ] 7.7 Route choice from the country pack: hand-off type, queue or gateway, SMSC, Safaricom package and sender mapping, priority.
-- [ ] 7.8 **SMS engine adapter**: publish to the RabbitMQ queues with the exchange, routing key, persistent delivery and JSON fields v3 uses; make the HTTP gateway calls v3 makes; carry the v4 message ID as the correlator.
-- [ ] 7.9 DLR intake for every format in system design §5.2; mapping raw values to statuses and `DLR-` reasons through the pack's tables; duplicates ignored.
-- [ ] 7.10 Retries on the pack's next route, up to the pack's limit; expiry when no DLR arrives.
-- [ ] 7.11 Campaigns: scheduled sends; recipients expanded by v4 from contacts (not `VASPRO_BULK_COMPOSE`); one up-front balance check; pacing. An uploaded recipient file goes through `platform/uploads` as `transient` and is deleted 2 days after the campaign is expanded.
-- [ ] 7.12 Message timeline in the API and dashboard.
-- [ ] 7.13 Sandbox: the simulator adapter replaces the engine for sandbox credentials.
-- [ ] 7.14 Shadow mode: for a copy of v3 traffic, v4 computes route, price and compliance decisions without sending, and a report compares them with v3.
+- [x] 7.1 `messaging` migrations: message requests, campaigns, routes chosen, hand-off log, DLR mapping, client limits. Per-message events go to ClickHouse. *Done 2026-11-23 from data model §11: requests are messages (a batch's are grouped by their hold), the route chosen is `messages.network` with the hand-off log's queue, and the DLR mapping is the pack's table (7.9); the store tests are `internal/messaging/store/*_integration_test.go`.*
+- [x] 7.2 Send API (single and batch) with idempotency keys. *Done 2026-11-24: `docs/api/messaging.yaml` (7 operations), the gateway's API-client path (`clientauth.go`), the messaging service and its send, read and limits use cases; sandbox credentials wait for 7.13 (AUTH-4016), and handing off is the rest of 7.8.*
+- [x] 7.3 Validation: E.164, operator detection, GSM-7 or UCS-2 encoding, segment count, sender ID ownership. *Done 2026-11-23: `internal/messaging/domain` (`ParseRecipient` through `internal/msisdn`, `Segments`, `SenderID` against the pack's `sms.sender_ids`) and the KE pack's `sms` block; the send API (7.2) maps them to VAL-4020, VAL-4027 and RTE-6020.*
+- [x] 7.4 Compliance: consent (Phase 6), send windows from the pack in the client's time zone, tier caps, sandbox sending only to verified numbers. *Done 2026-11-30: consent, send windows and tier caps on every send (7.2); sandbox sending to the reserved numbers only (7.13, VAL-4029).*
+- [x] 7.5 Client limits (system design §5.1): hard and soft limits, warning at 80%, `LIM-` errors. *Done 2026-11-24: the counting rules, LIM-4502–4506, the Redis store, the limits API (admin and step-up) and warnings recorded once per period; the client alert event joins the events in 7.12.*
+- [x] 7.6 Rating and holds through the ledger; settlement through usage batches; release on non-billable failures. *Done 2026-11-24: rate cards and `RateFor` (7.6), a hold per accepted message (7.2), captured for a delivered or billable failed message and released otherwise when it ends (7.9), with a sweep for captures the ledger missed; the ledger settles captured holds in usage batches (3.5). Expired messages are released or charged per the pack in 7.10.*
+- [x] 7.7 Route choice from the country pack: hand-off type, queue or gateway, SMSC, Safaricom package and sender mapping, priority. *Done 2026-11-24, changed by ADR 0014 and your Q3 answer: the hand-offs carry only v3's network name, `network_regex`/`gateway` and `alert_type`, from `internal/routing` (placeholders refused, RTE-6001); the engine picks the SMSC and Safaricom route; the queue follows the correlator (`adapters.QuickQueueFor`). `domain.PlanSMS` decides it before anything is held.*
+- [x] 7.8 **SMS engine adapter**: publish to the RabbitMQ queues with the exchange, routing key, persistent delivery and JSON fields v3 uses; make the HTTP gateway calls v3 makes; carry the v4 message ID as the correlator. *Done 2026-11-24: the adapter, its fake and the provisional contract tests (ADR 0014, Proposed), and the hand-off worker for single sends with retries and the broker-down behaviour. Campaigns' batches go through the same adapter in 7.11. The direct HTTP gateway calls aren't built: v3 queues single sends (findings §1, ADR 0014). The phase can't close until the MANIFEST rows say `captured`.*
+- [ ] 7.9 DLR intake for every format in system design §5.2; mapping raw values to statuses and `DLR-` reasons through the pack's tables; duplicates ignored. *In progress 2026-11-24 (OQ-28): v3's Kannel callback format (`kannel_v3`) is built end to end, with the pack's reason tables, deduplication, unmatched reports, resubmission of refused submissions and hold capture; Safaricom 6D's format waits for its capture (`safaricom_6d_dlr.MISSING`, ADR 0014 question 4).*
+- [x] 7.10 Retries on the pack's next route, up to the pack's limit; expiry when no DLR arrives. *Done 2026-11-25 (OQ-29): each network has one route (7.7), so retries are on that route: a failed hand-off up to `handoff_attempts` (7.8) and an SMSC refusal with the pack's backoff (7.9). Expiry: `expires_at` from when a message could first go; DLR-7010 if it reached the engine, RTE-6002 if not; charged per the pack.*
+- [x] 7.11 Campaigns: scheduled sends; recipients expanded by v4 from contacts (not `VASPRO_BULK_COMPOSE`); one up-front balance check; pacing. An uploaded recipient file goes through `platform/uploads` as `transient` and is deleted 2 days after the campaign is expanded. *Done 2026-11-26 (OQ-30): contacts' `CountAudience` and a resumable `ExpandAudience`; the up-front check against tokens, limits and tier caps (`cancel` or `send_partial`); pages of 500, each a batch and its hold, handed whole to `VASPRO_OUTBOX_API` with `campaign_id` = `engine_id` (ADR 0014 point 21); recipient uploads; **the load test: 1,000,000 recipients expanded and handed off in 1m49s with 7.9 MB of peak heap growth** (`TestCampaign_MillionRecipients`; targets 10 minutes and 64 MB).*
+- [x] 7.12 Message timeline in the API and dashboard. *Done 2026-11-30 (OQ-31) for the API: `getMessageTimeline`; the six `message.*` events, `campaign.completed` and `messaging_limit.crossed` through the outbox to `MESSAGING_EVENTS`, which webhooks consumes for its fan-out and ClickHouse. The dashboard's screen is frontend track F3.*
+- [x] 7.13 Sandbox: the simulator adapter replaces the engine for sandbox credentials. *Done 2026-11-30 (OQ-32): sandbox API clients send singles, batches and campaigns to the reserved numbers only (VAL-4029), rated but not charged, against a sandbox cap per day; the simulator answers each number's script through the real report intake; the engine refuses sandbox messages and the simulator live ones (`TestSandbox_Outcomes`, `TestEngine_RefusesSandboxMessages`).*
+- [x] 7.14 Shadow mode: for a copy of v3 traffic, v4 computes route, price and compliance decisions without sending, and a report compares them with v3. *Done 2026-11-30 (OQ-33): `domain.CompareShadow`, `app.RunShadow` and `vaspro messaging shadow` (`docs/runbooks/messaging-shadow.md`), tested on recorded inputs and v3's captured quick sample. **The run itself waits for a v3 traffic copy**, so the exit gate's shadow box stays open, like the dry runs.*
 
 **Tests specific to this phase**
 
@@ -1003,8 +1003,9 @@ Each phase lists its goal, what to read first, the tasks, the tests specific to 
 **Exit gate (M1)**
 
 - [ ] Staff accounts send real SMS on Safaricom, Airtel and Telkom through the existing engine, with correct charges, VAT and final statuses.
-- [ ] The shadow-mode report shows v4's decisions match v3's, or every difference is explained and accepted.
-- [ ] Load and resilience results are recorded in `docs/runbooks/messaging.md`.
+- [ ] The shadow-mode report shows v4's decisions match v3's, or every difference is explained and accepted. *Waits for a v3 traffic copy (7.14 built; `docs/runbooks/messaging-shadow.md`).*
+- [x] Load and resilience results are recorded in `docs/runbooks/messaging.md`. *Done 2026-11-30: 1,000,000 recipients in 5m8s to 6m53s with about 10.7 MB of peak heap growth (targets 10 minutes and 64 MB), and the broker-down, ledger-down and concurrency tests; real-engine load waits for staging.*
+- [ ] The `test/contract/v3/MANIFEST.md` rows for `vaspro_quick`, `vaspro_outbox_api`, `safaricom_6d_dlr` and the Kannel DLRs (`v3_callback_create.*`, `kannel_dlr.*`) say `captured`, and the contract tests pass against the captures. **Phase 7 can't be marked done until they do** (ADR 0014).
 
 **Kickoff prompt**
 
@@ -1376,6 +1377,7 @@ Each phase lists its goal, what to read first, the tasks, the tests specific to 
 - [ ] 18.4 For each wave: freeze, import, verify balances, switch traffic, watch, confirm.
 - [ ] 18.5 Rollback procedure tested in staging.
 - [ ] 18.6 Switch v3 off; archive its data under the retention rules.
+- [ ] 18.7 Import v3 sender registrations (CSV files plus the sender_id_network query) into v4 sender-ID data, per operator. *(Backlog, 23 Nov 2026: the CSVs are in `docs/reference/v3/ke-routes/`; the query is in its README; ADR 0014.)*
 
 **Exit gate (M3)**
 
