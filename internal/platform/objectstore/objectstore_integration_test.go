@@ -193,9 +193,16 @@ func TestStore_PresignedUpload(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for k := range form.Fields {
+		// Change the signature's first hex digit to another one. ("00"
+		// over the first two digits left a signature that already began
+		// "00" unchanged, 1 in 256 runs: CI caught it on PR #10.)
+		for k, v := range form.Fields {
 			if strings.Contains(strings.ToLower(k), "signature") {
-				form.Fields[k] = "00" + form.Fields[k][2:]
+				other := "0"
+				if v[0] == '0' {
+					other = "1"
+				}
+				form.Fields[k] = other + v[1:]
 			}
 		}
 		if code := postForm(t, form, []byte("x")); code/100 == 2 {
