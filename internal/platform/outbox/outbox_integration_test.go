@@ -209,3 +209,25 @@ func TestRelayOnce_LeavesAFailedPublishUnmarked(t *testing.T) {
 		t.Fatal("expected the failed row to remain unpublished so a later pass retries it")
 	}
 }
+
+// TestRelayOnce_WithLimit relays at most the limit a pass, oldest first,
+// so a backlog of millions is never read at once.
+func TestRelayOnce_WithLimit(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	base := time.Now().UTC()
+	for i, name := range []string{"a", "b", "c", "d", "e"} {
+		writeCommitted(t, pool, ctx, testEnvelope(t, name, base.Add(time.Duration(i)*time.Second)))
+	}
+	pub := &fakePublisher{}
+	relay := outbox.NewRelay(pool, pub, func(eventType string) string { return "events." + eventType }).WithLimit(2)
+	for i, want := range []int{2, 2, 1, 0} {
+		n, err := relay.RelayOnce(ctx)
+		if err != nil || n != want {
+			t.Fatalf("pass %d: relayed %d, %v; want %d", i, n, err, want)
+		}
+	}
+	if got := pub.published; len(got) != 5 || got[0] != "events.a" || got[4] != "events.e" {
+		t.Fatalf("published %v", got)
+	}
+}

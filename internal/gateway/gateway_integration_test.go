@@ -419,6 +419,7 @@ func newTestGatewayWithAccounts(t *testing.T, identityBaseURL, accountsBaseURL s
 		WebhooksBaseURL:     "http://127.0.0.1:1",
 		WebhooksOpenAPIPath: filepath.Join(root, "docs/api/webhooks.yaml"),
 		ContactsBaseURL:     "http://127.0.0.1:1", ContactsOpenAPIPath: filepath.Join(root, "docs/api/contacts.yaml"),
+		MessagingBaseURL: "http://127.0.0.1:1", MessagingOpenAPIPath: filepath.Join(root, "docs/api/messaging.yaml"),
 	}
 	svc, err := New(cfg, testkit.StartRedis(t), clock.Real{}, logger, protected, sessions)
 	if err != nil {

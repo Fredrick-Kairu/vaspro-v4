@@ -47,12 +47,21 @@ type Relay struct {
 	pool       *db.Pool
 	pub        Publisher
 	subjectFor func(eventType string) string
+	limit      int // rows a pass; 0: every one unpublished
 }
 
 // NewRelay returns a Relay that publishes through pub, mapping each
 // row's event_type to a bus subject via subjectFor.
 func NewRelay(pool *db.Pool, pub Publisher, subjectFor func(eventType string) string) *Relay {
 	return &Relay{pool: pool, pub: pub, subjectFor: subjectFor}
+}
+
+// WithLimit makes each RelayOnce publish at most n rows, oldest first,
+// so a large backlog is read a part at a time; the caller relays again
+// while passes come back full.
+func (r *Relay) WithLimit(n int) *Relay {
+	r.limit = n
+	return r
 }
 
 // RelayOnce publishes every unpublished row, oldest first, marking each
@@ -63,11 +72,16 @@ func NewRelay(pool *db.Pool, pub Publisher, subjectFor func(eventType string) st
 // row failed (joined, if more than one did), but rows before it in the
 // batch may still have succeeded.
 func (r *Relay) RelayOnce(ctx context.Context) (int, error) {
+	limit := any(nil) // LIMIT NULL is no limit
+	if r.limit > 0 {
+		limit = r.limit
+	}
 	rows, err := r.pool.Query(ctx, `
 		SELECT id, event_type, payload
 		FROM outbox_events
 		WHERE published_at IS NULL
-		ORDER BY occurred_at`)
+		ORDER BY occurred_at
+		LIMIT $1`, limit)
 	if err != nil {
 		return 0, fmt.Errorf("outbox: querying unpublished rows: %w", err)
 	}

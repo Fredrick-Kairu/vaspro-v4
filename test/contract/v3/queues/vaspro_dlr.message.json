@@ -1,0 +1,12 @@
+{
+  "network": "SAFARICOM",
+  "correlator": "5000000009",
+  "service_id": "6000000000",
+  "request_id": "REQ0000000001",
+  "delivery_status": "2000",
+  "delivery_description": "SubmitSuccess",
+  "route": "testroute",
+  "gateway": 1,
+  "msisdn": "254700000001",
+  "callbackUrl": "https://client.example.test/dlr"
+}

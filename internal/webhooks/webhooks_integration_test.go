@@ -262,6 +262,37 @@ func TestService_DeliversABusEventEndToEnd(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
+	// And messaging's (task 7.12: its events need its stream consumed).
+	if err := b.EnsureStream(ctx, "MESSAGING_EVENTS", []string{"messaging.>"}); err != nil {
+		t.Fatal(err)
+	}
+	delivered, err := events.New(uuid.New(), "message.delivered", 1, tenant, time.Now().UTC(), "trace", map[string]any{
+		"tenant_id": tenant, "message_id": "msg_" + uuid.NewString(), "status": "delivered", "sender_id": "VASPRO",
+		"segments": 1, "tokens": "1", "billable": true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawDelivered, _ := json.Marshal(delivered)
+	if err := b.Publish(ctx, "messaging.message.delivered", rawDelivered); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(20 * time.Second)
+	for arrived := false; !arrived; {
+		mu.Lock()
+		for _, r := range received {
+			arrived = arrived || r.Header.Get(domain.HeaderID) == delivered.ID.String()
+		}
+		mu.Unlock()
+		var n int64
+		_ = raw2.QueryRowContext(ctx, "SELECT count() FROM events FINAL WHERE id = ? AND source = 'messaging'", delivered.ID).Scan(&n)
+		arrived = arrived && n == 1
+		if !arrived && time.Now().After(deadline) {
+			t.Fatal("message.delivered didn't reach both the endpoint and ClickHouse")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
 	cancel()
 	select {
 	case err := <-done:

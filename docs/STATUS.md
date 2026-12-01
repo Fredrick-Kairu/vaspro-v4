@@ -1,9 +1,599 @@
 # Build status
 
-**Updated:** 2026-11-17
-**Current phase:** Phase 6: Contacts and consent, ready for its PR. Phase 5 merged to `main` 2026-11-16 (PR #8, merge `a12ed94`). Phase 4's "real Daraja sandbox top-up on staging" box stays open until staging (Phase 8), and 4.7 (Airtel) is deferred. Phase 3's finance review and v3 dry-run boxes, Phase 2's dry-run box and Phase 0's clean-machine `make up` check are still open too (see Blockers).
-**Current task:** Phase 6 done but for the v3 dry-run gate box, which waits for a v3 export (as Phases 2 and 3's do). Committed on `p6/phase-6` as one commit; not pushed. Next: push the branch and open Phase 6's PR (your go-ahead), then the servers for Phases 5 and 6 together.
-**Branch:** `p6/phase-6`, from `origin/main`, one branch for the phase. Its first commit is this STATUS update and the design update; it reaches `main` with Phase 6's PR. Delete `p5/phase-5` when this branch is first pushed.
+**Updated:** 2026-11-30
+**Current phase:** Phase 7 in progress: 7.0–7.8 and 7.10–7.14 done, 7.9 built for Kannel; the exit gate to go. Phase 6 merged to `main` 2026-11-18 (PR #9, merge `2767420`), with its v3 dry-run exit-gate box open until a v3 export exists. Phase 4's "real Daraja sandbox top-up on staging" box stays open until staging (Phase 8), and 4.7 (Airtel) is deferred. Phase 3's finance review and v3 dry-run boxes, Phase 2's dry-run box and Phase 0's clean-machine `make up` check are still open too (see Blockers).
+**Current task:** 7.14 done (shadow mode; its run waits for a v3 traffic copy). Next: Phase 7's exit gate, whose boxes wait on staging, the engine owners' captures and the v3 copy. 7.9 stays open in ROADMAP for Safaricom 6D's report format. Not committed (one commit per phase).
+**Branch:** `p7/phase-7`, from `origin/main`. Its first commit is this STATUS update; it reaches `main` with Phase 7's PR. Delete `p6/phase-6` when this branch is first pushed.
+
+## Phase 7 plan (agreed 2026-11-23)
+Data model Part 3's messaging section isn't written, and the KE pack has no operators, routes, DLR tables or test numbers (Stage A item A6), so the phase starts by drafting both, as 5.0 and 6.0 did. Done already: the correlator (part of 7.1) and the hand-off adapter with its fake and contract tests (part of 7.8).
+
+| # | Task | Tests first |
+|---|---|---|
+| 7.0 | **Design:** data model §11 "Messaging" (message requests, messages, campaigns, routes chosen, hand-off log, DLR log, client limits; statuses; events; personal-data columns; retention; v3 mapping; open points). **KE pack v1:** `sms` (validity 48h, expired not billable, VASPRO's sender IDs, retry limit), DLR mapping tables (raw → status and `DLR-` code); `packs/ke/sandbox.yaml` (reserved numbers and scripted outcomes). **Operators and routing fields aren't in the pack:** they're `internal/msisdn` and `internal/routing`'s embedded data, from v3 (your Q2/Q3 answers) | pack schema refusals; KE's values |
+| 7.1 | Complete the `messaging` migration from §11 (the unmerged one with the correlator); RLS; roles (`messaging_service`, a `messaging_system` for the DLR intake and sweeps across clients); outbox, inbox, idempotency keys; sqlc | Down/Up; RLS on every client table; every CHECK and key; grants |
+| 7.3 | **Validation** (domain): the number and operator through `internal/msisdn` (`UNKNOWN` refused); GSM-7 or UCS-2 and segment count; sender ID allowed | the segment golden table (GSM-7 basic and extended, UCS-2 with emoji, 160/153 and 70/67 boundaries); operator table; fuzz |
+| 7.7 | **Route choice:** the operator's routing fields from `internal/routing` (placeholders refused, `ROUTE_NOT_CONFIGURED`, mapped to an `RTE-` code at the API); the queue per ADR 0014; retries per the pack | route table; a placeholder refused before any hold |
+| 7.6 | **Rating and holds:** tokens = segments × the rate card's `tokens_per_event` (a new ledger RPC reads it); a token hold per message (single sends) or per hand-off batch (campaigns); capture only delivered, billable messages; release the rest | the worked example's 400 held, 380 captured; a non-billable failure released; expired per the pack |
+| 7.4 | **Compliance:** consent through contacts' `CheckConsent`; send windows in the client's zone (queued, or refused if the client chose); tier caps from `accounts.tier_caps`; sandbox credentials only to the reserved numbers | windows across midnight and per zone; each refusal's code; nothing held for a refused message |
+| 7.5 | **Client limits** (§5.1): per account, API key, campaign and sender ID; day, month, campaign; hard (`LIM-`) and soft; warning at 80%; Redis counters in the client's zone; changes need admin and step-up | limit table; the 80% warning once; period boundaries; concurrent sends never pass a hard limit |
+| 7.2 | **Send API** (single and batch, up to 1,000 per call) with idempotency: accept → hold → outbox → hand-off worker (the 7.8 adapter) → `sent` on the confirm | a repeated key returns the same `message_id`; refusals before acceptance cost nothing; spec-driven permission test; gateway route |
+| 7.8 | (rest) the hand-off worker: the outbox drains to the adapter; an unconfirmed hand-off retried with the same correlator; RabbitMQ down keeps messages queued | **resilience:** RabbitMQ stopped, messages stay queued, an alert metric rises, nothing charged twice when it returns |
+| 7.9 | **DLR intake:** a public route through the gateway (path token, configured source ranges), Kannel-style query DLRs; correlator lookup (v4's and legacy); raw kept; mapped by the pack's tables; one final status per message; duplicates and DLRs before the hand-off log handled; the fake engine answers with callbacks | correlator round trip; fuzz of Kannel strings; a DLR before the hand-off is logged; a duplicate changes nothing; v3's bugs not repeated |
+| 7.10 | **Retries and expiry:** a rejected or failed hand-off retried on the pack's next route up to its limit; `expired` when no final DLR within validity, billed per the pack | retry walks the routes then stops; expiry at exactly the validity |
+| 7.11 | **Campaigns:** scheduled; recipients from contacts' `ExpandAudience` (groups and segments) or an uploaded file through `platform/uploads` (`transient`); one up-front balance and limit check; batches of 500 to `VASPRO_OUTBOX_API`; pacing | **1,000,000 recipients expanded and handed off within the target with flat memory**; the file gone 2 days after expansion |
+| 7.12 | **Timeline:** a message's statuses, hand-offs, routes and DLRs over the API; events `message.accepted/sent/delivered/failed/expired/rejected` (client events, no number) to webhooks and ClickHouse | timeline order; isolation; events valid; webhooks consumes `MESSAGING_EVENTS` (6.4's gap not repeated) |
+| 7.13 | **Sandbox:** sandbox credentials hand off to a simulator, never the engine (the adapter registry refuses it), which answers with the reserved numbers' scripted DLRs | a sandbox credential can't reach the engine; each scripted outcome |
+| 7.14 | **Shadow mode:** for a copy of v3 traffic, route, price and compliance decisions without sending, and a report comparing them with v3 | the comparator on recorded inputs; **the run waits for a v3 traffic copy**, like the dry runs |
+| Gate | Real SMS on Safaricom, Airtel and Telkom through the real engine (staging); shadow report; load and resilience in `docs/runbooks/messaging.md`; the four MANIFEST rows `captured` | |
+
+**Answered 23 Nov: every recommendation taken.** Q2 and Q3 came from v3's code instead (`docs/reference/v3/ke-routes/`, done below). The questions as asked:
+1. **Order:** 7.0 first, then 7.1, 7.3, 7.7, 7.6, 7.4, 7.5, 7.2, the rest of 7.8, 7.9, 7.10, 7.11, 7.12, 7.13, 7.14, as above. *Recommend: yes.*
+2. **KE operators and prefixes** (7.3): the pack needs each operator's number ranges. I won't invent them: please supply the Communications Authority ranges you use (or v3's table). Numbers ported between operators are detected wrongly by prefix; *recommend accepting that for Phase 7*, as v3 does.
+3. **KE routes** (7.7): per operator, the hand-off (quick family or `OUTBOX_API`), v3's `network` name, `network_regex`, SMSC, and the Safaricom package and sender mapping. Q2 and Q3 come from v3's config, which I can't read. *Recommend: you or the engine owners supply them; the pack carries them, with placeholders marked until then.*
+4. **Sender IDs in Phase 7:** client sender IDs are Phase 12 applications. *Recommend: only the pack's VASPRO sender IDs (Tier 1 sends on VASPRO's), so "ownership" in 7.3 means the sender is one of those.*
+5. **Tier caps (OD-04):** *recommend conservative placeholders seeded into `accounts.tier_caps`: starter 500 SMS a day and 5,000 a month; business and above none (client limits only).* Your numbers, if different.
+6. **Expired messages** (system design open point): *recommend KE treats `expired` as not billable (released) until operator terms say otherwise; a pack flag.*
+7. **Validity:** *recommend 48 hours in the KE pack*, sent to the engine only if a route's hand-off has a field for it (the quick shape doesn't).
+8. **Holds** (7.6): *recommend one token hold per single send, one per hand-off batch for campaigns* (captured when all its messages are final or expired), so a 1,000,000-recipient campaign is about 2,000 holds, not a million.
+9. **Rates:** *recommend a new ledger RPC returning the rate card's `tokens_per_event`* for a client, country, operator and variant, so messaging never reads the ledger's schema.
+10. **Message retention ("decision 9")**: data model §8 refers to it, but nothing defines it. *Recommend: message text and number kept 90 days, then the text blanked and the number hashed; statuses, counts and charges kept.* A legal call to confirm.
+11. **Events to clients and ClickHouse:** *recommend no phone number or text in events* (as 5.0 and 6.0 decided): `message_id`, the client's own reference, status, reason, segments. Clients look a message up by ID through the API.
+12. **DLR route security** (7.9): *recommend a path token (HMAC of the route) and the engine's source ranges in config*, as M-Pesa callbacks do (4.4). The ranges come from the engine owners.
+13. **Direct HTTP gateways** (Safaricom 6D, mno_apps): *recommend out of Phase 7* unless the engine owners' answers say single sends must use them.
+14. **Shadow mode (7.14):** *recommend building the comparator against recorded v3-shaped inputs now, with the real run waiting for a v3 traffic copy*, so the exit gate's shadow box stays open like the dry runs.
+
+## Phase 7 so far (2026-11-23)
+Started from your brief of 23 Nov, after the v3 code review for OD-10 (findings and provisional samples added by you). Not the ROADMAP's 7.x order yet: the plan for 7.1–7.14 comes after review.
+- **1. ADR 0014** `docs/decisions/0014-sms-engine-handoff.md`, `Proposed`: findings §7's recommendations, findings §6's ten questions copied word for word as "Blocked on". ROADMAP: OD-10 "answered from code; ADR proposed; waiting on engine owners Q1–Q10"; Phase 7's "Blocked until" notes the provisional samples; **a new exit-gate box:** the MANIFEST rows for `vaspro_quick`, `vaspro_outbox_api`, `safaricom_6d_dlr` and the Kannel DLRs say `captured`. My earlier draft `docs/decisions/od-10-sms-engine-questions.md` is marked superseded.
+- **2. The correlator.**
+  - Migration `migrations/messaging/20261123090000_init.sql`: schema `messaging`; `messaging.sms_correlator_seq` from 10¹⁴ to 16 digits, `NO CYCLE`; `messaging.messages` with only `id`, `tenant_id`, `correlator bigint NOT NULL UNIQUE DEFAULT nextval(...)` (a CHECK keeps it in that range) and `created_at`; standard RLS; `messaging_service` (SELECT, INSERT, the sequence; no UPDATE). **Data model Part 3's messaging section isn't written,** so 7.1 completes this unmerged migration from it.
+  - `domain.Correlator`: `NewCorrelator` (v4's range only), `ParseCorrelator` (v4's range; v3's ≤ 10¹³ and `PRTAL#<digits>` as `Legacy`, the latter also `PortalBatch`; canonical ASCII digits only), `String()` always decimal (or `PRTAL#…`).
+  - **Tests:** store (Down/Up, RLS, the sequence's first three values as `messaging_app`, 7 range cases, unique, no UPDATE, the sequence refusing to wrap); domain (8 accepted with round trip, 27 refused, `NewCorrelator`'s 7, a fuzz test, 15s, about 10 million inputs). Seen failing: store with no migration (goose found none; the first try had Docker down and was redone); domain against a stub (46 failures). **Mutation-checked:** no range CHECK, UPDATE granted, `CYCLE`, the v3 boundary exclusive, leading zeros allowed. **Survived:** dropping `FORCE ROW LEVEL SECURITY`, as in every service (only the owner is bound by FORCE, and the test connects as the app role).
+- **3. The contract harness** (no adapter).
+  - `internal/contract/v3`: `LoadJSON` (any `.json`, raw bytes kept and numbers as `json.Number`), `LoadRequest` (`.query.txt`, `.form.txt`: method, path, the raw query as written, headers, body, form), `LoadManifest`. **Each loader refuses a sample not in `MANIFEST.md`, and in a build without `contract_provisional` one that isn't `captured`.** `make test-contract-provisional` runs the tagged tests; `make test` never compiles them.
+  - **The guard** (`TestSamples_NoPersonalDataOrCredentials`, in `make test`): every file but `tools/` is scanned for a Kenyan mobile in any form outside `254700000001`–`254700000099`, and for a credential key (anonymise.py's list and more, any spelling) whose value isn't all X; `auth_token_api`/`auth_token` are kept as anonymise.py keeps them. The real folder is clean. Also: the manifest lists exactly the files on disk.
+  - `domain.MapKannelDLR(type, dlrvalue) DLRStatus` (1 delivered; 2, 16 failed; 4 pending; 8 accepted; else unknown; the type alone decides). Its tests (`contract_provisional`) read `dlr/expected-status-mapping.json`: each type, with four dlrvalue texts; **v3's bugs as negative tests** (where v3 stored the wrong outcome, v4 differs; where v3 was right, v4 agrees); the four Kannel DLR samples read as v4 will read them.
+  - **Mutation-checked:** type 2 as delivered (7 failures); v3's "everything but 16 is delivered" (all four DLR tests); the plain build allowed provisional samples; the reserved range widened; the credential check off.
+  - Lint: 0 issues without tags, with `contract_provisional` and with `integration`. gosec's G304 on the readers was fixed by reading through `os.DirFS`, which also keeps a path inside the folder.
+- **`make check`** (after staging): green first time. Lint 0 issues; 16 runs fresh (the new packages: `messaging/store` 10s), 90 from the cache; no container retries. gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+- **Your answers after review (23 Nov):** (1) `messages` stays minimal and 7.1 completes the same unmerged migration; (2) the ADR and the findings moved to `docs/decisions/` (`0014-sms-engine-handoff.md`, `OD-10-v3-engine-contract-findings.md`), every reference updated; (3) `test-contract-provisional` joins `make check` and CI's integration job (actionlint passes) until the samples are captured.
+- **4. The SMS engine adapter** (`internal/messaging/adapters`, ADR 0014 recommendations 2, 3, 4 and 6, findings §2):
+  - **`SMSEngine`:** `HandOffQuick` (one message to the `VASPRO_QUICK` family, returning the queue) and `HandOffBatch` (a campaign to `VASPRO_OUTBOX_API` in messages of `BatchSize`, default 500, returning how many items went out before a failure; every item is checked first).
+  - **Queues:** `_6` for `GHANA_TRX`, then `_7` for `network_regex == 2`, else v3's `rand(0,5)` spread made deterministic: the correlator mod 6, slots 0 and 4 to the base queue, 1, 2, 3 and 5 to the numbered ones (so the base gets a third, as in v3). `<NAME>_QUEUE`, `_EXCHANGE`, `_ROUTE` as v3 names them. **Only those 8 queues can be published to;** any other (`VASPRO_BULK_COMPOSE`, `NESTED`, `OUTBOXTEST`, `DLR`, `TZ_SMS`) is `ErrQueueNotAllowed` before the broker.
+  - **Bodies:** findings §3.1's field order and types (`campaign_id` and `outbox_id` strings; `message_pages`, `network_regex` and `gateway` numbers, `gateway` = `network_regex`; `auth_token` the constant `auth_token_api`; times as `Y-m-d H:i:s` in the pack's zone); §3.2's object (`campaignId`, then `"0"`, `"1"`, …, renumbered per message). **Encoded as PHP's `json_encode` with default flags** (`\/`, `\uXXXX` with surrogate pairs, `<>&` unescaped). The correlator must be v4's (not legacy); numbers E.164, sent without `+`; text non-empty UTF-8.
+  - **`dlr_url` is always `EngineConfig.DLRURL`,** v4's own absolute https endpoint (no credentials): a hand-off has no field for a client's URL. `VASPRO_OUTBOX_API` has no `dlr_url` (ADR 0014 point 14).
+  - **The broker:** one connection, redialled when lost; a pool of `Channels` confirm-mode channels (default 8); **passive declares only**, at startup, refusing to start with `ErrTopologyMissing` naming what's missing; every publish **mandatory, persistent and confirmed**: a return is `ErrNotRouted`, a nack `ErrNacked`, no confirm by `PublishTimeout` (10s) or a closed channel `ErrUnconfirmed`.
+  - **Fake** `tools/fakes/smsengine`: declares v3's topology (durable direct exchange, durable queue, the empty-key binding v3 makes and the `_ROUTE` one), with `WithoutRouteBinding` and `WithQueueArgs`; consumes and records exchange, routing key, delivery mode, headers and body. DLR callbacks come with 7.9.
+  - **`testkit.StartRabbitMQURL`** (new); `StartRabbitMQ` now dials from it.
+  - **Tests:**
+    - **unit:** PHP encoding (9 cases); queue choice (9 cases and the spread over 6,000 correlators: 2,000 base, 1,000 each); queue names, and 8 allowed with no `BULK_COMPOSE`; **the exact bytes** of a quick message (accents, emoji, `<>`, `/`) and of a two-item batch; 14 refused hand-offs; 10 refused configs and the defaults; 1,201 items as 500, 500 and 201, each numbered from 0; a failure at the second message reports 500 handed off; refused batches publish nothing; the queue and DLR URL of a quick hand-off; 6 queues refused before the broker.
+    - **integration** (RabbitMQ 3.12 and the fake): a missing `_7` refuses startup, names its exchange and queue, and creates nothing; a quick hand-off arrives on its exchange and key, persistent, byte for byte; 1,201 items arrive as 3 messages; **with only v3's empty-key binding the publish is `ErrNotRouted`** and the channel still works; a reject-publish queue is `ErrNacked`; **400 hand-offs from 40 goroutines: 1 connection, at most 4 channels**; a dropped connection is redialled once.
+    - **contract** (`integration && contract_provisional`, `TestContract_*`): quick and batch bodies through the broker match `vaspro_quick` and `vaspro_outbox_api` field by field (names, order, JSON types, values; the correlator is checked as v4's and `dlr_url` as v4's endpoint); the queue names follow `amqp-topology.json`'s naming, the exchange is durable direct, delivery mode 2, and `BULK_COMPOSE` is listed there but never allowed.
+    - **Order of work:** the unit tests were written first and failed only on expectations I'd written wrongly (the editor had turned `\u` escapes into characters; rewritten with literal escapes). The integration and contract tests passed on their first run, so the mutations stand in.
+    - **Mutation-checked, all 17 failing their intended tests:** slashes, non-ASCII or HTML escaped Go's way; `campaign_id` as a number (the contract test names the type) and double-quoted; two fields swapped; always the base queue; `_7` before Ghana; no `dlr_url`; v3 correlators allowed; chunks one short; any queue allowed; not mandatory; nacks ignored; a connection per publish; no redial; transient delivery; no topology check. Three first didn't compile and were redone.
+  - **`make test-contract-provisional`** now also runs `TestContract_*` with `integration`.
+  - Lint 0 issues in all four builds (one gosec G101 on the `auth_token_api` constant, marked with its reason).
+  - **ADR 0014 gains points 11–15** for the engine owners: v3's second publish to `_7` (v4 publishes once); the PHP encoding; what `campaign_id` and `sms-id` should be for v4's campaigns; no `dlr_url` on batches; whether the engine ignores a correlator it has already sent (an unconfirmed publish is retried).
+  - **Not built:** the direct HTTP gateways (Safaricom 6D, mno_apps); `VASPRO_DLR` submit records (v4 records `submitted` on the confirm, findings §5.5); the outbox wiring and the resilience test with RabbitMQ stopped (with the send path).
+  - **`make check`** (after staging, now with `test-contract-provisional`): green first time. Lint 0 issues; 25 runs fresh (`messaging/adapters` 207s, each test starting its own RabbitMQ; `ledger/store` 98s), 180 from the cache; no container retries. gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+- **5. Prefixes and routing** (your Q2/Q3 answers from v3's code; ADR 0014's "Kenyan prefixes and routing"):
+  - **`internal/msisdn`:** embeds a copy of `ke-number-prefixes.v3.json` in `data/` (data, not constants); `LookupKE` reads `+254…`, `254…`, `0…` or the nine digits, checks 12 digits and the table's starts (`2547`, `2541`, `2542`), and takes the longest prefix; `UNKNOWN` is `ErrUnknownNetwork`. `KENetworks` for routing's cross-check.
+  - **`internal/routing`:** embeds `data/ke-networks.json`: SAFARICOM `{1, TRANSACTIONAL}`; AIRTEL_KE, TELKOM_KE and EQUITEL `network_regex: 0, placeholder: true`. `For` refuses a placeholder or an absent network with `ErrRouteNotConfigured` (`ROUTE_NOT_CONFIGURED`). `Parse` refuses unknown fields, repeats, a configured entry without `network_regex >= 1` and `TRANSACTIONAL`/`INTERNATIONAL`, and a placeholder with values.
+  - **The adapter** now takes `network_regex`, `gateway` and `alert_type` from the routing table (`EngineConfig.Routes`, Kenya's by default), never from the caller (`QuickHandOff` lost those fields), and refuses a placeholder or unknown network for single sends and every batch item, before anything is published.
+  - **Reference only:** SMSC names, 6D routes, CpIds, PackageIds and the sender CSVs; no payload carries them. **ROADMAP 18.7** (backlog): import v3's sender registrations per operator. ADR 0014 holds the CA-plan checks as a TODO and the engine owners' questions 16–18.
+  - **Tests:**
+    - **msisdn:** the embedded copy equals the reference; one number per rule (the six overrides 757/758/759/768/769 → Safaricom and 762 → Airtel, and each two-digit rule, with 020 Telkom as v3 has it); four spellings; 18 refusals (2542 and 2541 numbers with no rule, lengths 11 and 13 with and without `+`, other countries, `00254`, spaces, signs, other scripts' digits); the networks list; a fuzz test (normalised numbers are stable). 
+    - **routing:** SAFARICOM's entry; the three placeholders and four absent networks refused; every network the prefix table gives has an entry; 9 refused files and a configured international entry.
+    - **adapter:** placeholder and unknown networks refused with nothing published; a batch with one Airtel item refused whole; the table's `network_regex` 2 and `INTERNATIONAL` reach the body (and `_7`). The batch contract test configures AIRTEL_KE in a test table (the sample has an Airtel item; batch items carry no routing values); the quick one checks KE's real SAFARICOM entry against v3's sample.
+    - **Mutation-checked:** rules shortest-first (the six overrides); no length check (**first survived**: no test sent `+254…` of the wrong length; two cases added, then it failed); `UNKNOWN` accepted; the embedded copy edited; placeholders routed; `Has` ignoring placeholders; the route check skipped for quick and for batches; `alert_type` a constant.
+    - **One fuzz run reported FAIL and saved no input;** three runs after it passed, and the cause isn't known.
+  - Lint 0 issues in all four builds; gitleaks finds no leaks.
+  - **`make check`** (after staging): green first time. Lint 0 issues; 16 runs fresh (`messaging/adapters` 81s), 197 from the cache; no container retries. gitleaks 8.30.1 through Docker found no leaks.
+  - **Where these live:** `internal/msisdn` and `internal/routing` are, as you asked, packages outside `internal/platform` and outside any service, and the tables are country data outside `packs/ke`. Only messaging uses them today.
+- **7.0 data model §11 "Messaging"** (approved as drafted 23 Nov; "Next parts" is now §12, and nothing referred to it by number): the rules (nothing before acceptance; one message per recipient with its correlator; operator and routing from `internal/msisdn` and `internal/routing`; VASPRO's sender IDs only; tokens = segments × `tokens_per_event`; a hold per single send or per batch of 500; statuses and their order, a report before the confirm applied; send windows; consent; caps and limits in Redis; hand-off retries up to the pack's 5; sandbox; no numbers or text in events; 90-day retention with a keyed hash), delivery reports (path token and source ranges; matched by correlator; v3's legacy correlators stored and left; repeats once), campaigns, the tables (`campaigns`, `handoff_batches`, `messages`, `handoffs`, `delivery_reports` for `messaging_system` only, `limits`, `limit_warnings`; uploads from §8 later), RLS and roles, the API outline, **new permissions** `messaging:send`/`:read`/`:manage`, **gRPC needed** (ledger `RateFor`; accounts' tier and service enabled in `CheckTenantAccess`), events (`message.*`, `campaign.completed`), **new codes** RTE-6001 and DLR-7099, the v3 mapping and open points. ROADMAP A1 notes it.
+- **7.1 The messaging schema** (data model §11, approved 23 Nov). Like 5.1 and 6.1, no service code: a migration, starter queries and repository tests.
+  - **Migration** `migrations/messaging/20261123090000_init.sql` (the unmerged one that held the correlator): §11's tables **copied from the data model by script**, so they're exact: `campaigns`, `handoff_batches`, `messages` (with the correlator), `handoffs`, `delivery_reports`, `limits`, `limit_warnings`; plus `outbox_events` and `idempotency_keys`; no `processed_events` (nothing consumed yet).
+  - **Changed in §11 while building it** (both found by the constraint and role tests, and written back into §11):
+    - the redaction CHECK allowed the number gone and the text kept; it now requires both gone or both kept;
+    - `messaging_system` needs UPDATE on the number and text to redact them, which would also let it rewrite them, so **a trigger lets them change only to NULL**, for every role.
+  - **Roles:**
+    - **`messaging_service`:** column-limited updates (never a message's tenant, correlator, number, hash, sender, text, segments or tokens; a batch's status only; a limit's value, hardness and warning only); the hand-off log insert-only; deletes only on limits (their warnings go with them) and idempotency keys; **no grant on `delivery_reports`**; the correlator sequence's next value only.
+    - **`messaging_system`** (NOLOGIN, `WITH INHERIT FALSE`, `WithRoleTx` only): `delivery_reports` alone (RLS: only it); across clients, reads and moves messages (status, reason, billable, times, redaction), campaigns (counts, status, redacting the text) and batches (status); writes the outbox. No inserts of messages, no limits, no hand-off log.
+  - **RLS:** the standard policy on the six client tables; the system's reads and updates on messages, campaigns and batches.
+  - **sqlc** (a seventh `sqlc.yaml` entry), the starter set: messages (create, get, `GetMessageByCorrelator` for the system), campaigns, hand-off batches, hand-offs (insert, list), `InsertDeliveryReport` (a repeat of correlator and raw text is `pgx.ErrNoRows`), list reports, `SetLimit` (one per scope, metric and period; setting again replaces), list and delete limits, `InsertLimitWarning` (once per period).
+  - **Tests** (`internal/messaging/store/*_integration_test.go`, as `messaging_app` with only `messaging_service`'s privileges; constraints as the owner in rolled-back transactions), 143 subtests:
+    - Down-to-0-then-Up (schema and both roles gone); RLS on all six tables;
+    - **keys:** a client can't put its message in another's campaign or batch, its batch in another's campaign, or log a hand-off of another's message or batch (23503);
+    - **`messaging_system`:** sees both clients' messages and campaigns; takes a report and moves a message to delivered; redacts; **can't** create a message, change a correlator, **rewrite a number or text (only redact)**, read limits or the hand-off log, delete or rewrite a report; the service can't read or write reports; granted without inheritance (`pg_auth_members`);
+    - **grants:** 23 cases, and deleting a limit removes its warnings;
+    - **constraints:** 92 cases across the seven tables, both ways (every status's columns, reason codes, number shape, segments 1–15, tokens, redaction, the correlator's range and uniqueness, campaign and batch values, the hand-off's one parent, reports matched with their tenant and never for a legacy correlator, a report once per correlator and text, limits' scopes and periods, once per scope even with no reference, warnings once per period);
+    - the correlator from the sequence and never wrapping; the sqlc round trip (correlators in order, a limit set twice is one row, a second warning and a repeated report skipped, another client sees nothing, the system finds a message by correlator).
+    - **Order of work:** all 9 tests seen failing with no migration (goose found none); the constraint and role tests then failed on the two §11 gaps above and on three fixture mistakes (a pre-inserted limit colliding with two cases; two subtests continuing in a transaction an expected error had aborted, now in savepoints); then all passed. The sqlc test came after `make gen`.
+    - **Mutation-checked**, each failing its intended test, then restored: a plain foreign key from messages to campaigns; the system role inherited; a full UPDATE grant on messages; no system read policy on messages; no redaction trigger; §11's first, weaker redaction CHECK; the service allowed to read reports; limits unique with NULLs distinct; the hand-off log updatable.
+  - **`make check`** (after staging): green first time. Lint 0 issues; 6 runs fresh (`messaging/store` 26s), 207 from the cache; no container retries. gitleaks 8.30.1 through Docker found no leaks.
+  - **Deployment notes:** the service's login role is granted `messaging_service` and must not own the tables; it reaches `messaging_system` through it.
+  - **Not in 7.1:** `messaging.uploads` (7.11, from §8); the service skeleton (7.2, where `Run` first has work).
+- **7.3 Validation** (data model §11):
+  - **Pack:** an optional `sms` block in `packs/schema.json` and `Pack.SMS`: `validity` (a duration, more than 0 and at most 168h), `expired_billable`, `sender_ids` (alphanumeric up to 11, listed once ignoring case), `handoff_attempts` (1–10). **KE:** 48h, not billable, `["VASPRO"]` (v3's, from the reference data, **to confirm**), 5.
+  - **Rules** (`internal/messaging/domain/sms.go`):
+    - **`Segments`:** GSM-7 if every character is in GSM 03.38's basic or extension table, else UCS-2 for the whole message. GSM-7: 160 septets in one segment, 153 in each of several, extension characters two septets. UCS-2: 70 UTF-16 units, 67 each, an emoji two units. **An escape pair or a surrogate pair is never split**, so `152 a + € + 152 a` is 3 segments, not 2. Empty, non-UTF-8 or over 15 segments is `ErrInvalidText`.
+    - **`ParseRecipient`:** through `internal/msisdn` to E.164 and the operator; no operator (or no number) is `ErrInvalidRecipient`.
+    - **`SenderID`:** matches the pack's list ignoring case and returns the pack's spelling (sent as written); anything else `ErrSenderNotAllowed`.
+  - **New code VAL-4027** (422, message text not valid); §11's list of new codes gains it. The send API (7.2) maps the three errors to VAL-4020, VAL-4027 and RTE-6020.
+  - **ADR 0014 point 19:** v3 sent `message_pages` as `ceil(characters / 160)`; v4 sends the real segment count. Does the engine use it?
+  - **Tests:**
+    - **pack:** KE's values; a pack without `sms`; 10 refusals (validity not a duration, zero, over 7 days; expired billable as a string; no sender IDs, 12 characters, a symbol, one twice ignoring case; 0 and 11 hand-offs).
+    - **the segment golden table**, 28 cases: 1, 160, 161, 306, 307 septets; the whole basic table and the whole extension table as GSM-7; é as GSM-7; 80 and 81 euro signs; 158 and 159 septets with a brace; an escape at the 153 boundary (3 segments) and one that fits (2); one non-GSM character making 101 characters UCS-2; 70, 71, 134, 135 units; 35 and 36 emoji; an emoji at the 67 boundary (3) and one that fits (2); a curly apostrophe and a tab as UCS-2; 15 segments of each. **5 refusals** (empty, 16 segments of each, not UTF-8, a lone surrogate). A fuzz test (15s): counts within 1–15, and one more character never needs fewer segments.
+    - recipients (4 operators and spellings, 5 refusals); sender IDs (3 matches with the pack's spelling back, 5 refusals, no list).
+    - **Order of work:** the pack test failed to build without the field, then passed; the domain tests failed 40 times against a stub. **My first UCS-2 cases used é, which is in GSM-7** (the code was right); they now use ê, and a case pins é as GSM-7.
+    - **Mutation-checked**, each failing its intended tests: segments by simple division (both never-split cases); an extended character as one septet; an emoji as one unit; 160 per GSM-7 segment; 16 segments allowed; sender IDs matched by case; extension characters making it UCS-2; the pack's case-insensitive duplicate check; validity over 7 days.
+  - Lint 0 issues.
+  - **`make check`, 24 Nov:** `TestCheckConsent_Latency` alone passed at p95 56ms (load average 3.5), so 23 Nov's failure was the machine's load; the full run is below, with 7.7.
+  - **`make check`: not green, on one test 7.3 doesn't touch.** `TestCheckConsent_Latency` (6.5's timing check, contacts) measured p95 205ms against its 200ms limit, under a load average around 7; everything else passed (lint 0 issues). The same test failed this way on 18 Nov under load; moving it out of the everyday `make check` is still to decide. Rerun before the phase's commit.
+- **7.7 Route choice** (data model §11; ADR 0014; your Q3 answer). The hand-offs carry only v3's network name, `network_regex`/`gateway` and `alert_type`; the engine picks the SMSC and Safaricom route, and the queue follows the correlator (step 4's `QuickQueueFor`). What 7.7 adds is deciding it **before anything is held**:
+  - **`domain.PlanSMS(number, sender, text, senders, routes)`** returns the `Plan` (recipient and operator, the operator's route, the sender as the pack writes it, encoding, segments), checking in order: the number, its operator's route, the sender, the text. The first refusal wins, so a client fixes one thing at a time.
+  - **`domain.ErrNoRoute`** wraps `routing.ErrRouteNotConfigured`, for a placeholder or missing network.
+  - **New code RTE-6001** (422, no route for this network; nothing held or charged), as §11 listed.
+  - **Tests:** a Safaricom plan in full and a two-segment UCS-2 one; 10 refusals, including **an Airtel number refused as a placeholder** and the order (a bad number before a bad route, sender and text; a placeholder before a bad sender; a bad sender before bad text). Seen failing against a stub (12 failures). **Mutation-checked:** the route check dropped (3 cases), the sender checked before the route (the order case).
+  - **`make check`** (after staging): green first time, the consent latency test included. Lint 0 issues; 78 runs fresh (VAL-4027 and RTE-6001 reach every package that imports `problem`: `contacts/app` 591s), 135 from the cache; no container retries.
+  - **Retries "on the next route"** become retries of the same route up to the pack's `handoff_attempts` (one route per network now); that's 7.10.
+  - Lint 0 issues.
+- **7.6 Rating and holds, the parts that don't need the service** (data model §11). Your answers of 24 Nov: **standard rate cards come from the packs, synced by the ledger at startup; KE is 1 token per segment for everything.**
+  - **Pack:** an optional `rate_cards` list (service; optional operator and variant; `tokens_per_event`, a decimal more than 0 with at most 6 places; `effective_from`), one per key; `Pack.RateCards`. KE: `sms`, `1`, from `2026-01-01`.
+  - **Ledger:**
+    - migration `20261124090000_rate_card_key.sql`: **a unique key** on rate cards `(tenant, service, country, operator, variant, effective_from) NULLS NOT DISTINCT`, so two replicas' syncs can't insert a card twice (an addition to data model §5; no data changes);
+    - **`SyncRateCards`**, run by `Run` after the tax rates: inserts each pack card as `ledger_system` (prices include VAT as the pack's `vat_inclusive_by_default` says); a card already there with other tokens or tax treatment stops startup;
+    - **`RateFor`**, in the client's transaction: the client's own card before the standard, a named operator and variant before any, the latest start; never one not started, ended, or another client's; none is `ErrNoRate`;
+    - **gRPC `RateFor`** (no card: NOT_FOUND, **BAL-4008**, new: no rate for this service).
+  - **`problem.Code.Billable()`:** the catalogue's billable flag (no code is billable today).
+  - **Messaging rules** (`domain/charge.go`): `Status` and `Final`; **`MessageTokens`** (segments × rate, 1–15 segments, a positive rate); **`Billable`** (delivered yes; failed when its reason is billable in the catalogue; expired per the pack; rejected never; open statuses `ErrNotFinal`); **`Capture`** (the billable messages' tokens and their count as events; zero releases the hold); **`HoldExpiry`** (from the later of now and the send window, plus validity, plus an hour).
+  - **Messaging's ledger adapter** (`adapters/ledger.go`, `GRPCLedger`): `RateFor`, `HoldTokens` (a token hold on the SMS wallet, `message` or `message_batch`), `SettleHold` (a capture, or a release when nothing is billable); the ledger's BAL-4008 and BAL-4002 come back as `ErrNoRate` and `ErrInsufficientTokens`.
+  - **Tests:**
+    - **pack:** KE's card; an operator and variant card; 10 refusals (zero, zero with decimals, seven places, a number, negative, not a date, an unknown variant, a service in capitals, the same card twice, an unknown field).
+    - **ledger app:** the sync twice is one row, inclusive; a changed rate for a date stops it; a new date and an operator's card are new rows. **`RateFor`, 11 cases:** the standard; an ended and a not-yet-started operator card fall back; an operator's before any; an operator's and variant's before the operator's; the client's own first; **the latest start of two in force**; another client's never used, and that client gets its own; before any card, another service and another country `ErrNoRate`; 5 refusals.
+    - **ledger gRPC:** the duplicate standard card refused by the key; Safaricom and Telkom rates; BAL-4008; 3 INVALID_ARGUMENT; `toStatus` maps `ErrNoRate`.
+    - **messaging domain:** tokens (4 cases, 4 refusals); billable (7 outcomes, 4 open statuses); **the worked example: 400 held, 380 delivered, 20 failed → 380 tokens over 380 events**; multi-segment; expired either way; nothing billable; an open message; no messages; hold expiry now, for a window, and a window already open.
+    - **adapter:** the exact rate, hold, capture and release requests; BAL-4008, BAL-4002 and another code.
+    - **Order of work:** the pack, ledger app and messaging domain tests failed first (a build failure, the stub's 2, the stub's 17); the gRPC and adapter tests passed on their first run, so mutations stand in.
+    - **Mutation-checked:** the pack's zero and duplicate checks; the standard before the client's own; any operator before a named one; **the earliest start first (first survived: no case had two cards of one kind in force; the case was added, then it failed)**; ended cards used; future cards used; a changed rate accepted in the sync; the key with NULLs distinct; every failure billable; expired ignoring the pack; rejected charged; events counting every message; open messages as not billable; the window ignored; no margin; 16 segments charged; a zero capture not released; the error codes swapped; another service code.
+    - **A slip while mutation testing:** a mistyped command cut one run short and left the generated `FindRateCard` SQL mutated; `make gen` regenerated it from the query, and the tests were rerun on the restored code.
+  - Lint 0 issues (`--build-tags=integration` also reports an unused field in `ledger/app/dashboard_integration_test.go`, 3.9's, which `make check` doesn't lint).
+  - **`make check`** (after staging): green first time. Lint 0 issues; 87 runs fresh (the new catalogue code and the packs change reach most packages: `contacts/app` 592s), 126 from the cache; no container retries. gitleaks 8.30.1 through Docker found no leaks.
+  - **Not yet:** holding on acceptance and capturing when final (7.2, 7.9). No seed is needed on the dev server: the ledger syncs KE's card when it starts.
+- **7.4 Compliance, the parts that don't need the service.** Your answers of 24 Nov: **a new user-free `DescribeTenant` in accounts** (rather than extending `CheckTenantAccess`, which needs a user an API client's send doesn't have), and **OD-04's caps seeded by an accounts migration**.
+  - **Send windows** (`domain/window.go`): `NextSendTime` (now if inside the window, else its next opening, judged in the given zone; a window whose end is before its start runs across midnight; `HH:MM` only, never empty) and `DecideWindow` (transactional goes now; promotional inside goes now, outside is queued for the opening or refused, as the request chose).
+  - **Sandbox numbers:** `packs/sandbox.schema.json` and **`packs/ke/sandbox.yaml`**: +254700000001–099, 01–49 delivered, 50–59 absent subscriber, 60–69 unknown number, 70–79 refused by the SMSC, 80–89 delivered a minute late, 90–99 no report. `packs.LoadSandbox`/`ParseSandbox` (ranges in order, one length each, never overlapping; a delay only on delivered) and `Sandbox.Lookup`. `Parse`'s schema check is now a shared helper.
+  - **Consent:** messaging's `GRPCContacts.CheckConsent` over contacts' existing call (SMS and the purpose), in calls of at most 10,000 numbers, answers in order; a short answer is an error.
+  - **Accounts:**
+    - migration `20261124100000_seed_tier_caps.sql`: KE starter `sms_messages` 500 a day and 5,000 a month (an addition to data model §4's seed data);
+    - `ListTierCaps`; **`DescribeTenant`** (country, currency, zone, status, tier, each selected service's status, the tier's caps); gRPC `DescribeTenant` (NOT_FOUND, INVALID_ARGUMENT). It trusts the tenant, like the ledger's API: reachable only from VASPRO services. **It also answers contacts' open point** (a user-free lookup of an account's country), not yet used there.
+  - **Messaging's `GRPCAccounts`** and `TenantProfile.SMSEnabled()` (an active account with SMS enabled; KYC-4020 otherwise, at 7.2).
+  - **Tests:**
+    - **windows:** 13 cases (inside; exactly at the opening; a minute before; exactly at the close; late evening; after midnight; one instant in Nairobi and in Los Angeles; across midnight at 23:00, 03:00, 06:00 and noon; **a DST change in Los Angeles**), 4 refused windows; 5 decisions and 2 refusals. Seen failing against a stub (22).
+    - **sandbox:** KE's outcomes, 8 numbers outside it (another length with the same digits among them), all 99 covered; 7 refused files. Seen failing against a stub.
+    - **consent adapter:** batches of 3, 3 and 1 in order with SMS, the tenant and the purpose; the 10,000 default; a short answer refused.
+    - **accounts:** a new account (sandbox, no services or caps); SMS selected; on starter, SMS enabled and the two caps; **on business, no caps**; an unknown account. Over gRPC the same, plus NOT_FOUND and INVALID_ARGUMENT. Seen failing against a stub. My first draft skipped the business check if the tier change failed; it's required now.
+    - **messaging accounts adapter:** the profile and an unknown account; `SMSEnabled` for 5 cases.
+    - **Mutation-checked:** the window's close inclusive; no across-midnight case; judged in UTC; always tomorrow's opening; transactional held to the window; sandbox overlaps, backwards ranges, a delay on any outcome, mixed lengths and lookups ignoring the length (**those two first survived**: the mixed-length case was also an overlap, and no lookup tried another length; both cases added, then they failed); the consent adapter's short answer, channel and batching; caps read for every tier; no seed (my first edit broke the migration's syntax and was redone as an empty insert); `SMSEnabled` ignoring the account's status.
+  - Lint 0 issues (gosec G115 on a test helper's rune arithmetic, rewritten with `fmt`).
+  - **`make check`, first run:** stopped at `test-int` on `TestCheckConsent_Latency` again (p95 212ms, load average about 10; 48–56ms alone), so `test-contract` and `test-contract-provisional` didn't run.
+- **Timing checks out of `make check`** (your call, 24 Nov; STATUS's open decision of 18 Nov): `TestCheckConsent_Latency` moved unchanged (the 200ms limit stays) to `internal/contacts/grpc/latency_perf_test.go`, tagged `integration && perf`. **`make test-perf`** runs every `Latency`/`Perf` test alone, one package at a time; CI's nightly job runs it; run it before a milestone. `make test-int` no longer compiles it (checked: "no tests to run" there; p95 48ms under `perf`). actionlint passes.
+  - **`make check`** (after staging): green. Lint 0 issues; 40 runs fresh, 173 from the cache; no container retries.
+- **7.2 The send API** (spec reviewed and approved 24 Nov; data model §11). Also finishes 7.5 and applies 7.3, 7.4, 7.6 and 7.7 to every send.
+  - **Contract:** `docs/api/messaging.yaml`, 7 operations under `/v1/messaging/tenants/{tenantId}/` (`sendMessage` and `sendMessageBatch` 202; `getMessage`, `listMessages` with a cursor and filters by status, campaign and client reference, never by number; `listLimits`, `setLimit` 201/200, `deleteLimit` 204), every example checked against its schema. Public IDs `msg_<uuid>`. Its `Limit` page-size component is `PageLimit` (it collided with the `Limit` schema in generated code).
+  - **Accounts:** `messaging:read` (all four built-in roles), `messaging:send` and `messaging:manage` (Developer; Admin by `*`), migration `20261124110000_messaging_permissions.sql`; the role × permission matrix gains the three columns. **§11's wording ("send and read for all four roles") read as letting a Viewer send; implemented and reworded as read for all four, send and manage for Admin and Developer.**
+  - **Gateway** (`clientauth.go`): `/v1/messaging` takes a dashboard session or, where the spec allows (security `clientToken`), an API client's token. A JWT goes through the protected-route checks (signature, issuer, audience, expiry; a per-client rate limit; **the scopes the operation's spec lists**, `sms:send` or `sms:read`; the IP allowlist), then the client, its account and its environment are forwarded as **`X-Vaspro-Client-Id`, `-Tenant-Id`, `-Environment`**, stripped from every incoming request first. A token on a session-only operation (limits) is AUTH-4014. **New config `GATEWAY_MESSAGING_BASE_URL`** (required) and `_OPENAPI_PATH`; a message batch gets the 11 MB body limit.
+  - **Messaging:**
+    - **adapters:** `CheckAccess` (accounts' `CheckTenantAccess`) and `GRPCIdentity.IsStepUpFresh`; **fakes** `tools/fakes/messagingdeps` (access, profile, consent, the ledger's rates and holds); identity's step-up reuses `staffcheck`.
+    - **app** (`internal/messaging/app`): `SendMessage` runs, in order, the account (an active account with SMS enabled, KYC-4020), the plan (VAL-4020, RTE-6001, RTE-6020, VAL-4027), consent (CMP-4030 with contacts' reason), the send window (queued, or CMP-4030 if refusal was chosen), the rate (BAL-4008), the limits and tier caps (LIM-4501–4506), the hold (BAL-4002; for the validity plus an hour from the window), and the stored message (`accepted` or `queued`), **giving back what it counted or held when a later step fails**. A refusal stores nothing. `SendBatch` checks the sender once, asks contacts once for every number, and stores each refused message `rejected` with its code, in the order sent. `GetMessage`, `ListMessages` (newest first, a `(created_at, id)` cursor). `ListLimits` (with the tier's caps), `SetLimit` (one per scope, metric and period; replacing is 200), `DeleteLimit`, **dashboard only, `messaging:manage` and a fresh step-up**. Warnings are recorded in `limit_warnings`, once per limit and period.
+    - **Who:** a dashboard user by permission (accounts asked on every call, failing closed); an API client only in its own account, and **only live: sandbox credentials are AUTH-4016 until 7.13** (messages have no sandbox column yet, and a sandbox send mustn't hold real tokens).
+    - **api:** the gateway's headers read into a caller (user and session, or client, account and environment; neither is AUTH-4010), which also scopes Idempotency-Keys; problems mapped to their codes.
+    - **Service:** `internal/messaging/messaging.go`, `cmd/messaging`, registered in `vaspro-all`. **Config:** `MESSAGING_DATABASE_URL`, `_HTTP_ADDR` (`:8087`), `_REDIS_URL`, `_ACCOUNTS_GRPC_ADDR`, `_CONTACTS_GRPC_ADDR`, `_LEDGER_GRPC_ADDR`, `_IDENTITY_GRPC_ADDR`, `_PACKS_DIR`, `_RECIPIENT_HASH_KEY` (base64 of 32 bytes). `Run` serves HTTP; the hand-off worker (7.8) and the outbox relay (7.12) join it later.
+  - **Schema change** (the migration isn't on main): a batch's recipient that isn't a valid number is stored `rejected` VAL-4020 with no `recipient` (its hash is of what was sent); the redaction CHECK allows exactly that. Written into §11.
+  - **Tests:**
+    - **accounts:** the matrix (13 permissions); the seeded roles match (failed without the migration).
+    - **gateway:** `TestSessionOrClient` (unit): a client with `sms:send` sends and its identity is forwarded with spoofed copies replaced and no token; a sandbox client's environment forwarded; `sms:read` can't send but reads; an address outside the allowlist AUTH-4015; a forged token 401; **a client on a session-only operation AUTH-4014**; a session as before, with spoofed client headers stripped; an unknown session and none 401. `TestClientScopes`. `TestGatewayBackends_Messaging`: the user forwarded, 4 invalid bodies refused by the spec, **a 1,000-message batch of about 2 MB through**, no credential 401, no fall-through to identity. Seen failing against a stub (11).
+    - **app** (real Postgres and Redis, the fakes): accepted (E.164, network, sender in the pack's spelling, the hold's tokens, currency and expiry, a correlator in v4's range, a 32-byte hash), a 2-segment UCS-2 message, an API client; **queued at 22:00 Nairobi for 08:00 with its hold from then**, refused when refusal is chosen, transactional going at once; **12 refusals each with its code, nothing stored or held**; **not enough tokens, with the limit's count given back (a cap of 1 still lets the next send through)**; who (a reader, a stranger, another account's client, a sandbox client, nobody, accounts down); **20 concurrent sends against a tier cap of 10: 10 accepted, 10 LIM-4506, 10 stored and held**; a client limit of 5 refusing the 6th with LIM-4501 and its warning once; a batch of 6 (2 accepted; VAL-4020 with no number, CMP-4030, RTE-6001, VAL-4027 rejected, in order, one consent call), a sender refusing the whole batch, sizes; reading, paging newest first across pages, filters, 3 bad filters, a stranger; limits set, replaced, a second, listed with the caps, 12 refused, no step-up (set and delete), no permission, an API client, a stranger, deleted, deleted again.
+    - **api:** **spec-driven `TestOperations_WhoMayCall`**: all 7 operations with nobody (AUTH-4010), a stranger and another account's client (VAL-4003), a sandbox client (AUTH-4016) or the account's own client on limits (AUTH-4024), a reader on writes (AUTH-4024) and reads (allowed); it fails if an operation has no case. `TestFlow`: send 202, **the same key again returns the same message and stores one**, VAL-4020 422, a batch, read, a page with a cursor, a malformed ID, limits 201, 200, list, AUTH-4012 without step-up, VAL-4000, delete 204.
+    - **service:** `Run` as production wires it: `/readyz`, a send over HTTP holding the message's tokens, a clean shutdown; 3 bad settings.
+    - **Found by the tests:**
+      - a batch's message refused for its route or text lost its number, because `PlanSMS` returns an empty plan; storing a rejected message now reads the number again;
+      - **another account's API client got AUTH-4024 on the limits operations, telling it the account exists**; the account is now checked first (VAL-4003).
+      - My first "no rate" subtest was tangled (a helper that didn't exist); rewritten with a fake that removes the rate.
+    - **Order of work:** the accounts, gateway and app tests' failures were seen (the matrix before the permission, the middleware against a stub; the app tests ran against the finished code, so mutations stand in).
+    - **Mutation-checked**, each failing its intended tests: another account's client allowed; sandbox clients allowed; consent ignored; the window's refusal ignored; SMS needn't be enabled; counts kept after a failed hold; the hold not counting the window; a batch's refusals not stored; no step-up; API clients managing limits; pages oldest first; no caller required; refusals as SYS-9000; no idempotency; sandbox mapped as not found; no batch body limit; no messaging route; scopes not checked; no IP allowlist; a token on a session-only operation; spoofed client headers kept; the token forwarded. **One equivalent mutant survived:** recording a warning for every crossing rather than only warnings writes the same row, which the table's key makes a no-op. Several first didn't compile and were redone.
+  - Lint 0 issues (staticcheck ST1023 fixed; the integration-tag-only gosec findings are older tests'). `tools/fakes/objectstore` is reported by gofmt and isn't this phase's.
+  - **`make check`** (after staging): the first run stopped at `gen-check`, since I'd changed the spec's description after generating; regenerated and staged, the second was green. Lint 0 issues; 36 runs fresh (`gateway` 136s, `accounts/app` 131s, `messaging/adapters` 121s), 183 from the cache; no container retries. gitleaks 8.30.1 through Docker found no leaks.
+  - **Deployment notes:**
+    - **the gateway needs `GATEWAY_MESSAGING_BASE_URL`**;
+    - messaging needs the `MESSAGING_*` settings above, a `messaging_service` grant for its login role, its HTTP port reachable only from the gateway, Redis, and gRPC reach to accounts, contacts, the ledger and identity;
+    - accounts' new migration (permissions); the ledger's rate-card sync (7.6) gives KE's card at startup;
+    - `vaspro-all` and `env.example` gain the variables; `docs/api/API.md` is regenerated on `ops/dev-environment`.
+  - **Test numbers:** KE's reserved block (+254700000001–099) is all Safaricom, so tests about other operators (an Airtel number refused as a placeholder; the prefix table) use made-up numbers in those operators' ranges (e.g. 0733000001). They may belong to real people; a reserved block per operator in `sandbox.yaml` would remove them.
+- **7.8 (rest) The hand-off worker** (data model §11, ADR 0014). With the adapter, its fake and the contract tests built earlier, this finishes 7.8.
+  - **The queue is the messages table.** `HandOff` runs as `messaging_system` in one transaction:
+    1. claims up to a batch of single sends (accepted, or queued with the window open), oldest first, `FOR UPDATE SKIP LOCKED`;
+    2. publishes them through the adapter, up to 8 at once, each with its correlator, `sms-id` `VASPRO_V4` and `campaign_id` 0 (ADR 0014 question 13);
+    3. logs each attempt in `handoffs` with its queue and outcome, and moves the message: `sent` on the confirm; another attempt after a return, a refusal or an unconfirmed publish (retried with the same correlator); `failed` RTE-6002, not billable, after the pack's 5 attempts, with its hold released after commit (a missed release happens at the hold's expiry). One the adapter can never send fails at once (RTE-6001 with no route, else RTE-6002, outcome `refused`).
+  - **The broker down:** the adapter now says **`ErrBrokerUnavailable`** when nothing was published (no connection, no channel, a closed channel refusing the write, no free channel in time). The worker then stops the pass, records and counts nothing, and **logs an alert once** (`alert=sms_engine_unreachable`), and once more when it's back. **That's a log line, not a metric:** no metrics pipeline exists yet, and monitoring (Phase 16) pages on it.
+  - **New code RTE-6002** (502, retryable, not billable): couldn't hand the message to the engine.
+  - **Migration change** (not on main): `messaging_system` may insert into `handoffs` (never read or change it) and update `handoff_attempts`; an index on accepted messages for the claim. Store queries `ClaimDueMessages`, `MarkMessageSent` (a report that arrived first keeps its status), `CountHandoffAttempt`, `FailHandoff`, and `LogHandoff` (`InsertHandoff`'s `RETURNING` needs a SELECT the worker doesn't have).
+  - **Service:** `Run` connects to the engine's broker in the background, retrying every `MESSAGING_ENGINE_RETRY` and logging an alert (`sms_engine_topology_missing` when v3's exchanges or queues are missing), so **the API serves and accepts while the broker is down**; then hands off every `MESSAGING_HANDOFF_POLL`, back to back while passes come back full. **New config:** `MESSAGING_ENGINE_AMQP_URL` and `MESSAGING_DLR_URL` (required), `_ENGINE_CHANNELS` (8), `_ENGINE_BATCH_SIZE` (500), `_ENGINE_PUBLISH_TIMEOUT` (10s), `_ENGINE_RETRY` (5s), `_HANDOFF_BATCH` (100), `_HANDOFF_POLL` (500ms). Attempts and the engine's time zone come from the KE pack, since the routes are Kenya's. `EngineConfig.Validate` is exported so bad settings are refused at startup without dialling.
+  - **testkit:** `NewProxy`, a TCP proxy a test can cut and restore, so a dependency becomes unreachable and comes back on the same address (a stopped container can come back on another port).
+  - **Fake:** `messagingdeps.Engine` scripts failures per correlator, counts attempts and can stall a hand-off.
+  - **Tests:**
+    - **store:** `messaging_system` logs a hand-off and counts an attempt; it can't read, rewrite or delete the log.
+    - **adapter:** `TestHandOff_BrokerUnreachable`: through a cut proxy, a single and a batch hand-off are `ErrBrokerUnavailable`, never `ErrUnconfirmed`; restored, the next goes through.
+    - **testkit:** the proxy passes traffic, a cut drops open connections and refuses new ones, a restore lets them through (`-race`).
+    - **app** (real Postgres; the real adapter on RabbitMQ where it matters):
+      - **through the broker:** the message on the engine's queue with its correlator, number without `+`, sender and text; `sent`, one attempt, logged `confirmed` with its `VASPRO_QUICK` queue; the hold kept for the report; a second pass claims nothing and nothing is published twice; no number or text in the logs;
+      - **what's claimed:** a transactional message at 22:00 Nairobi at once; a promotional one not a second before 08:00, then at 08:00; a rejected one never;
+      - **retries:** one message recovering after a return and an unconfirmed publish (3 attempts, logged `not_routed,unconfirmed,confirmed`, its hold kept); another failing all 5 (`failed` RTE-6002, not billable, logged in order, its hold released once, never claimed again);
+      - **refused outright:** an invalid hand-off fails at the first attempt, logged `refused`, hold released;
+      - **the resilience test:** with the broker cut, three passes leave three messages `accepted` with 0 attempts and nothing logged, **one alert**; restored, each delivered once (3 deliveries, a later pass claims nothing), the recovery logged, **3 holds, none settled or released**;
+      - **4 workers over 40 messages in batches of 7:** each handed off exactly once;
+      - **a stalled pass doesn't hold up another:** while one pass waits on the engine, a second takes the next two messages and finishes.
+      - Seen failing against a stub (all six then written); passing, and with `-race`.
+    - **service:** `Run` started with the broker unreachable serves `/readyz` and accepts a send (nothing delivered); once the broker is back its own loop connects and delivers it. 4 new bad settings.
+  - **Found by the tests:** the worker first logged through `InsertHandoff ... RETURNING *`, which needs SELECT; a non-returning insert keeps the worker write-only.
+  - **Mutation-checked**, each failing its intended tests: no row lock; queued messages claimed regardless of the window; a broker that's down counted as an attempt; an alert every pass; retries never ending; an attempt too many; a failed message's hold kept; an invalid hand-off retried; sent on a failure; no reconnect at startup (service). **`SKIP LOCKED` removed first survived**: a second worker waits and then finds the rows already sent, so nothing goes twice. `TestHandOff_AStalledPassDoesNotHoldUpAnother` was added, and that mutant now fails it.
+  - **Not in 7.8:** campaigns' batches (7.11, through `HandOffBatch`); a metric for the alert (Phase 16); spacing retries out (a failing message is retried on the next pass, about every 500ms); whether the engine ignores a repeated correlator (ADR 0014 question 15).
+  - **`make check`** (after staging): green first time. Lint 0 issues; 125 runs fresh (RTE-6002 reaches every package that imports `problem`, and testkit changed: `contacts/app` 677s, `identity/app` 411s, `identity/api` 269s), 94 from the cache; no container retries. gitleaks 8.30.1 through Docker found no leaks.
+  - **Deployment notes:** messaging needs `MESSAGING_ENGINE_AMQP_URL` (the engine's broker, from the secrets store; never v3 production from dev or CI) and `MESSAGING_DLR_URL`; each replica hands off.
+- **7.9 Delivery-report intake** (data model §11; your answers of 24 Nov are OQ-28). Also finishes 7.6.
+  - **Your answers, as built:**
+    - v3's /v3/callback/create query as the format (`kannel_v3`), GET or form POST, the raw body stored with every report, a parser per source;
+    - always 2xx once the token and address pass, with unmatched reports kept apart;
+    - deduplicated on (correlator, type, hash of dlrvalue); a final status sticky;
+    - `dlr_reasons` per operator, KE's empty, with `stat` and `err` stored on every report;
+    - `bill_unknown_failure` (KE true): DLR-7099 charged when the SMSC had accepted the message; a refusal that runs out of retries never;
+    - a type 16 handed off again after a backoff, KE **1m, 5m, 15m, 45m** (45m is my reading of your "1m, 5m, 15m…"), within the 5 attempts; `permanent_errors` (KE empty) skip retries; never after a final report.
+  - **Contracts:**
+    - **pack:** `sms.bill_unknown_failure`, `resubmit_backoff` (1–10 waits, each up to 24h), `dlr_reasons` (network, stat, err, `DLR-` code; stat or err required; once each), `permanent_errors`; all required in an `sms` block;
+    - **code DLR-7099** (failed, reason not given; not billable in the catalogue, the pack's rule decides);
+    - **API:** `receiveDeliveryReport` (GET) and `receiveDeliveryReportForm` (POST) at `/v1/messaging/dlr/{source}/{token}`, `security: []`, left out of code generation so a plain handler sees the raw query or body; 200 `OK`, AUTH-4013, VAL-4003 for an unknown source, SYS-9000 when storing fails (so the engine retries);
+    - **schema** (the migration isn't on main): `delivery_reports` is matched reports only (source, bigint correlator, type, outcome, stat, err, reason, effect, value hash, raw), unique on (correlator, type, value hash); **new `unmatched_reports`** (missing, legacy, unknown, unparseable); `messages` gains `next_handoff_at`, `smsc_accepted_at` and `hold_settled_at`, with CHECKs (waiting only while accepted; settled only when final and not rejected) and an index of holds to settle; `messaging_system` may write both report tables (raw only updatable, for retention) and the three columns. The worker skips a message until its `next_handoff_at`, and clears it when it sends or fails one.
+  - **Rules** (`domain/reports.go`):
+    - **the kannel_v3 parser:** type a number (0 to 65,536), one each of type, message_id and dlrvalue, a correlator up to 64 and a dlrvalue up to 4 KB, else `ErrUnreadableReport`; `stat:` and `err:` read by key, ignoring the key's case, never from the message's own text after `text:`, kept only as plain tokens of up to 32;
+    - **`ReasonFor`**, **`DecideReport`** (the table in §11), **`DLRToken`/`ValidDLRToken`** (hex HMAC of `dlr:<source>`, constant-time).
+  - **App:** `HandleDeliveryReport` checks the source, token and address, then in one `messaging_system` transaction stores the report (or the unmatched one), locks the message, decides and applies it; a final report settles the hold after commit. **`SettleHolds`** captures (the tokens as one event) or releases each final, unsettled single send; a ledger error leaves it for the next sweep. **The 7.8 worker's release now goes through the same settlement**, so a release the ledger misses is retried too rather than left to the hold's expiry.
+  - **Gateway:** `/v1/messaging/dlr/` is exempt from the Idempotency-Key check, as Daraja's callbacks are; the route is public by the spec, so it needs no session or token, and the gateway sets `X-Vaspro-Client-Ip` from the connection.
+  - **Service:** **`MESSAGING_DLR_URL` is replaced** by `MESSAGING_PUBLIC_BASE_URL` (https, required): each hand-off's `dlr_url` is `<base>/v1/messaging/dlr/kannel_v3/<token>`. **New:** `MESSAGING_DLR_TOKEN_KEY` (base64 of 32 bytes, required), `MESSAGING_DLR_SOURCE_CIDRS` (comma-separated; empty refuses every report, with a warning at startup), `MESSAGING_SETTLE_INTERVAL` (30s). A pack reason naming a code not in the catalogue stops startup. `Run` adds the settlement sweep.
+  - **Fakes:** `smsengine.WithReports` answers each quick hand-off with scripted reports, as v3's query on the hand-off's `dlr_url` (`message_id` = its `outbox_id`); the ledger fake counts settles and can fail them.
+  - **Tests:**
+    - **pack:** KE's values; filled tables read back; 13 refusals.
+    - **domain:**
+      - the parser: 14 readings (delivered, failed, NACK, no correlator, no dlrvalue, spaces, the message's text never read, fields in any order, key case, a key inside a word, symbols, 33 characters) and 7 refusals;
+      - **a fuzz test** (20s): nothing panics, and what's read stays in its limits;
+      - `ReasonFor` (9 cases, and KE's empty table);
+      - **`DecideReport`, 21 cases**, plus every final status against every type (sticky) and **v3's bugs** (types 2, 4, 8 and 16 never deliver);
+      - the token: round trip, 6 refusals, **every single-character change refused**.
+    - **contract** (provisional): the parser reads the four v3 DLR samples' type, correlator, stat and err.
+    - **app** (real Postgres; the KE pack):
+      - **the correlator round trip:** 30 messages, reports in random order, each finds its own;
+      - **outcomes:**
+        - delivered, its hold captured for 1 token and 1 event;
+        - the same report three times (once with another `time`), stored once and captured once;
+        - a final status sticky against a failure and a refusal (effects `delivered,none,none`);
+        - DLR-7099 never accepted, released;
+        - **accepted by the SMSC then failed: DLR-7099 charged**;
+        - buffered after sent, recorded only;
+        - **a report before the hand-off is recorded still applied, and the message never handed off after**;
+        - types 2, 4 and 8 never deliver;
+        - no number or text in the logs;
+      - **refusals:**
+        - each of 4 refusals waits 1m, 5m, 15m, 45m, not handed off a second early, then handed off with the same correlator;
+        - the 5th fails DLR-7099, not billable though the SMSC had accepted it, released;
+        - a refusal while waiting changes nothing;
+        - delivered while waiting is delivered and never handed off again;
+        - a permanent err fails at once with its mapped reason;
+      - **unmatched:** missing, v3's (twice, stored once), `PRTAL#…`, v4's range with no message, nonsense and no type, each stored with its reason, none matched;
+      - **who may send:** a wrong token, another source's or key's, an address outside the ranges or none refused, an unknown source not found, nothing stored; no ranges refuses everything;
+      - **settlement:** a capture the ledger refused is left unsettled, retried by the sweep once the ledger is back, then never again.
+    - **API:** `TestDeliveryReportsHTTP`: GET and form POST with no session or key, 200 `OK`, the messages delivered and failed; a v3 correlator 200; 4 refusals with their codes; a refused report changes nothing. The spec-driven permission test leaves the two public operations to it.
+    - **gateway:** `TestGatewayBackends_MessagingReports`: GET forwarded with its query as sent; **the connection's address replaces a spoofed one**, a spoofed user stripped; **a form POST with no Idempotency-Key reaches messaging** (it failed with VAL-4000 before the exemption); a malformed token refused by the spec; other messaging routes still need a credential; the token not in the log.
+    - **service:** **`Run` end to end:** a message accepted over HTTP is handed off by `Run`'s worker through RabbitMQ; the fake engine answers "accepted by the SMSC" and "delivered" at the message's `dlr_url` (checked to be v4's https URL); it's delivered and its hold captured. 4 new bad settings.
+    - **Order of work:** the pack, domain and app tests were seen failing first (a build failure, a stub, "not built"); the store tests were changed before the migration but first run after it, and the gateway test passed its GET at once (the route was already public by the spec) and failed its POST until the exemption. The mutations below stand in where a test wasn't seen failing.
+    - **Mutation-checked**, each failing its intended tests: a tie going to stat; another operator's rule used; a final status not sticky; DLR-7099 charged without the SMSC's acceptance; an attempt too many; permanent errors retried; the backoff off by one; the token unchecked; the source range unchecked; legacy treated as unknown; settled despite a ledger error; billable ignored when settling; repeats not skipped; claimed before the backoff; a late report moving a waiting message; no unique key on reports; a `missing` report with a correlator; waiting while sent; a pack reason twice; a backoff over a day. **Reading past `text:` first survived**: the only case had `stat` and `err` before the text, and the first value wins. Two cases with the look-alikes only in the text were added, and it now fails them.
+  - **`make check`** (after staging): green first time. Lint 0 issues; 94 runs fresh (DLR-7099 reaches every package that imports `problem`, and the pack and testkit changed: `contacts/app` 628s, `identity/api` 188s, `gateway` 186s), 125 from the cache; no container retries. gitleaks 8.30.1 through Docker found no leaks.
+  - **Not in 7.9:**
+    - **Safaricom 6D's format** (its sample is MISSING; ADR 0014 question 4, now also point 20);
+    - events (7.12);
+    - expiry and its billing (7.10);
+    - campaigns' batch holds (7.11);
+    - reviewing unmatched reports (no staff API yet);
+    - retention of `raw` (with message retention).
+  - **Deployment notes:**
+    - messaging needs `MESSAGING_PUBLIC_BASE_URL` (the gateway's public https URL), `MESSAGING_DLR_TOKEN_KEY` and **`MESSAGING_DLR_SOURCE_CIDRS` from the engine's owners**;
+    - `MESSAGING_DLR_URL` is gone;
+    - **changing the token key or the public URL breaks the `dlr_url` of messages already handed off**;
+    - the gateway serves `/v1/messaging/dlr/` publicly.
+- **7.10 Retries and expiry** (your answers of 25 Nov, all as recommended, are OQ-29).
+  - **Retries:** each network has one route (7.7), so "the pack's next route" is the same route. Retrying is already built: a failed hand-off up to the pack's 5 attempts (7.8), and an SMSC refusal after the pack's backoff within them (7.9). ROADMAP's "retry walks the routes then stops" is those tests (`TestHandOff_RetriesThenFails`, `TestReports_Refused`).
+  - **Expiry:**
+    - **The deadline** is the validity (KE 48h) from when the message could first go: its acceptance, or a queued message's window. It's stored as `messages.expires_at` at acceptance, by the app's clock. **The hold's expiry is now that deadline plus an hour** (`domain.MessageExpiry`, which `HoldExpiry` uses), so a capture or release always lands before the ledger expires the hold. §11 had said from `sent_at`; it's corrected.
+    - **At the deadline** (`domain.Expire`): a message that reached the engine (it has `sent_at`, including one waiting to be handed off again after a refusal) expires with **DLR-7010** (new in the catalogue; not billable there, the pack's `expired_billable` decides, KE false). One never handed off fails with **RTE-6002**, never charged.
+    - Either way its hold is settled after commit, or by the next sweep. A report after expiry changes nothing.
+    - **The hand-off worker no longer takes a message past its deadline**, so the sweep owns it.
+  - **Schema** (the migration isn't on main): `messages.expires_at`, set exactly when the message isn't rejected (a CHECK); an index of open messages by deadline replaces the one on `sent_at`. Queries `ListExpiredMessages` (`FOR UPDATE SKIP LOCKED`) and `ExpireMessage`; `ClaimDueMessages` skips messages at or past their deadline.
+  - **Service:** the settlement loop now expires first, then settles, every `MESSAGING_SETTLE_INTERVAL`. No new settings.
+  - **Tests:**
+    - **domain:** the deadline now, for a window and for a window already open, each with its hold an hour later; the 3 outcomes of `Expire`.
+    - **store:** an accepted message with no deadline and a rejected one with one refused; an expired one with DLR-7010.
+    - **app:**
+      - **`TestExpiry`:**
+        - a message's deadline is 48h from acceptance and its hold an hour after;
+        - **sent 10 hours late, its deadline still counts from acceptance**;
+        - nothing a second early; **at the deadline, both sent messages expire** with DLR-7010, not charged and released, while a delivered one is untouched;
+        - a delivered report after expiry changes nothing and settles nothing again;
+        - **a message never handed off is not handed off at its deadline**, then fails RTE-6002, released; a second sweep does nothing.
+      - **window and resubmission:** a queued promotional message's deadline is its window plus 48h; one waiting to be handed off again expires with DLR-7010 and stops waiting.
+      - **charged:** with `expired_billable` on, the tokens are captured as one event.
+      - **concurrent:** 4 sweeps over 20 messages in batches of 3 expire each once and settle each once.
+    - **Order of work:** the domain tests failed to build first; the app tests failed on the missing deadline (the CHECK refused every new message), then passed with the code.
+    - **Mutation-checked**, each failing its intended tests:
+      - the window ignored;
+      - a never-sent message counted as expired;
+      - expiry never charged;
+      - expiry a second late;
+      - a message handed off past its deadline;
+      - holds not settled after expiry;
+      - the deadline not counting the window;
+      - a rejected message allowed a deadline.
+  - **`make check`** (after staging): green first time. Lint 0 issues; 82 runs fresh (DLR-7010 reaches every package that imports `problem`: `contacts/app` 633s, `gateway` 211s, `identity/api` 208s), 137 from the cache; no container retries. gitleaks 8.30.1 through Docker found no leaks.
+  - **Not in 7.10:**
+    - spacing out the 7.8 worker's own retries (still on the next pass);
+    - more than one route per network (none yet).
+  - **Deployment note:** none beyond 7.9's.
+- **Exit gate: load and resilience recorded** (30 Nov, your call) in **`docs/runbooks/messaging.md`**: the reference machine, the 1,000,000-recipient test's command and targets, and each run. The runs are 1m49s with no events (7.11), 5m8s with events (7.12), and **6m53s on the 7.13 code with a load average of about 10 from other work** (earlier runs at 3.5 to 7). Peak heap growth stayed at 7.9 to 10.8 MB. The page also has the resilience tests (broker down for single sends and batches, the service starting without the broker, ledger failures retried, concurrent runners and sweeps, a cancellation mid-page), the alerts, what happens when each dependency is down, and the settings that bear on load. All of those tests passed again on 30 Nov. ROADMAP's box is ticked; real-engine load waits for staging. Docs only.
+- **7.14 Shadow mode** (your answers of 30 Nov, all as recommended, are OQ-33). Built against recorded inputs. **The run itself waits for a copy of v3 traffic**, so the exit gate's shadow box stays open, like the dry runs.
+  - **Input:** JSONL of v3's `VASPRO_QUICK` hand-offs, plus `units` (what v3 charged), `client_id` and `purpose`. The last three are assumed columns, documented in **`docs/runbooks/messaging-shadow.md`**, to be confirmed against the copy.
+  - **Rules** (`domain/shadow.go`, pure): **`CompareShadow`** decides each record as v4 would, with the KE pack's sender IDs, standard rate and window and v4's routes, and lists every difference with its category:
+    - **route:** the network, `network_regex` and `alert_type`; a placeholder network is RTE-6001;
+    - **checks:** the number (VAL-4020), the sender ID (RTE-6020) and the text (VAL-4027);
+    - **pages** against segments, **tokens** against units, and the **window** for promotional records.
+    - **Explained:** v3's pages by characters (ADR 0014 point 19), units following them, placeholder routes, senders not in the pack.
+    - **Not compared:** consent and limits always; the window without a purpose; tokens without units.
+  - **App:** `RunShadow` streams the file a line at a time, writes a differences CSV (v3 outbox ID and client, field, both values, category, explained; never a number or text) and returns a summary. Unreadable lines are counted and skipped.
+  - **CLI:** **`vaspro messaging shadow -in v3.jsonl -out dir [-packs packs]`** writes `summary.txt` and `differences.csv`. It exits 0 with nothing unexplained, 3 with something to fix or accept, 1 on an error and 2 on bad arguments. It touches no database, bus or engine.
+  - **Tests:**
+    - **domain:** 16 cases (each field the same and different, each explained category, a number, sender, text, a promotional record at night and in the day, a transactional one at night, no units); no number or text in any difference.
+    - **app:** a 5-line file (a match, explained differences, a blank line, a line that isn't JSON, an unexplained network): the counts, the CSV row by row, the summary's text, and no number or text in the CSV.
+    - **CLI:** a match exits 0 and writes both files; an unexplained difference exits 3; bad arguments 2; a missing file 1.
+    - **contract (provisional):** v3's captured `vaspro_quick` sample reads as a record, and its only difference is its test sender (explained).
+  - **Order of work:** the domain tests were seen failing against a stub (16 failures); the app and CLI tests came with their code.
+  - **Mutation-checked**, 10, each failing its intended tests: every page difference explained; units explained without their pages; a placeholder route unexplained; the sender, window and `network_regex` not compared; a refused number compared on; consent left out of what isn't compared; unreadable lines counted as records; the CLI passing unexplained differences. One first didn't compile and was redone.
+  - **`make check`** (after staging):
+    - **the first run stopped at lint**: gosec G304 on the CLI test's two reads of its own temp directory, marked with that reason.
+    - **The second was green:** lint 0 issues; 21 runs fresh (`messaging/app` 455s, `messaging/adapters` 193s), 200 from the cache; no container retries.
+    - gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+  - **Not in 7.14:**
+    - **the run**, which waits for the copy;
+    - consent and limits, until v3 clients' contacts and limits are in v4;
+    - v3's refused sends (a hand-off copy has none);
+    - countries other than KE.
+- **7.13 The sandbox** (data model §11, system design §9; your answers of 30 Nov, all as recommended, are OQ-32). Also finishes 7.4 (sandbox sends only to the reserved numbers).
+  - **Contracts:**
+    - **sandbox pack:** `packs/sandbox.schema.json` and `packs/ke/sandbox.yaml` gain `daily_cap` (KE 1,000) and `failures`: the stat and err the simulator reports for absent subscriber (UNDELIV/001, DLR-7003), unknown number (UNDELIV/002, DLR-7001) and refused (REJECTD/088). These are made-up values; KE's own `dlr_reasons` are still empty.
+    - **new codes:** **VAL-4029** (422, sandbox number not reserved) and **DLR-7003** (absent subscriber, not billable).
+    - **schema** (the migration isn't on main): `messages.environment` and `campaigns.environment` (live or sandbox, set at insert, never updated); **`sandbox_reports`** (messaging_system only).
+    - **API:** an `environment` filter on `listMessages` and `listCampaigns`, and `environment` on `Message` and `Campaign`.
+    - **Events:** the `message.*` events and `campaign.completed` require `environment`.
+  - **Adapters:** the engine refuses a hand-off or batch item marked sandbox (`ErrWrongEnvironment`). **`Simulator`** implements `SMSEngine` for sandbox messages only, scripting each reserved number's reports (Kannel's types and dlrvalues, a new SMSC ID per submission).
+  - **App:**
+    - **who:** sandbox API clients are allowed (AUTH-4016 is gone from messaging). Any active account may send in sandbox, whatever its tier; a live send still needs SMS enabled.
+    - **sends:** numbers outside the block are refused VAL-4029; a sandbox message is rated, holds nothing and counts only against the sandbox cap (`domain.SandboxCounter`, LIM-4501).
+    - **campaigns:** checked up front against the sandbox cap; their batches hold nothing.
+    - **hand-off:** the worker and the batch hand-off claim one environment each, and the log records `SANDBOX` as the queue.
+    - **reports:** `ScheduleSandboxReports` takes the simulator's reports (sandbox messages only); `DeliverSandboxReports` feeds the due ones to the report intake, shared with the engine's (`applyReport`), with the sandbox's reasons added for sandbox messages. A report from the other environment is kept unmatched.
+    - **settlement:** sandbox holds and batches are marked settled without the ledger.
+    - **reads:** each credential reads only its own environment; dashboard users see both.
+  - **Service:** loads `packs/*/sandbox.yaml`, builds the simulator from KE's, and runs a sandbox loop (hand-offs, batches, due reports) every **`MESSAGING_SANDBOX_POLL` (1s; new)**, with no broker.
+  - **Tests:**
+    - **pack:** KE's cap and failures; 6 more refusals.
+    - **adapters:**
+      - each of the 6 outcomes' script and timing;
+      - a batch; a second hand-off with reports of its own;
+      - a live message, a batch with one, and a number outside the block refused, scheduling nothing;
+      - a scheduling error returned;
+      - **the engine refusing a sandbox message and a batch with one, publishing nothing.**
+    - **domain:** the sandbox counter (the client's day, LIM-4501, no warnings).
+    - **store:** environment and `sandbox_reports` constraints (6); messaging_system schedules and delivers reports and can't rewrite or delete them or change an environment; the service can't read them.
+    - **app:**
+      - **`TestSandbox_Outcomes`** on a sandbox-tier account:
+        - 6 messages, rated 1 token each, holding nothing; **the live worker takes none and the engine gets none**;
+        - after the simulator: delivered; failed DLR-7003; failed DLR-7001; the delayed number not a second before 60s, then delivered;
+        - the refused number handed to the simulator 5 times on KE's backoff, then failed DLR-7099;
+        - no report: expired DLR-7010 at its deadline;
+        - every hold settled with no ledger call;
+        - every event `environment: sandbox`;
+        - an engine report for a sandbox message and a sandbox report for a live message kept apart.
+      - **`TestSandbox_Rules`:**
+        - a sandbox-tier account sends in sandbox but not live (KYC-4020);
+        - a number outside the block VAL-4029, and in a batch stored rejected;
+        - **the cap** (3 for the test): LIM-4501 at the 4th, fine the next day, and live limits unaffected;
+        - live client, sandbox client and dashboard each see their own;
+        - no sandbox file for the country, KYC-4020.
+      - **`TestSandbox_Campaign`:** a number outside the block rejected, no holds, the live hand-off taking nothing, the simulator delivering and failing, batches settled without the ledger, a live client unable to read it.
+    - **service:** a sandbox client's message over HTTP, delivered by `Run`'s sandbox loop, the engine getting nothing; a bad setting.
+    - **Earlier tests changed for the agreed model, not weakened:** the "sandbox client refused" cases (AUTH-4016) became an unknown environment refused, and a sandbox client unable to read a live campaign.
+  - **Found by the tests:**
+    - **a refused message's later refusals were dropped as repeats**, because the simulator scripted the same dlrvalue each time; each submission now has its own SMSC ID, as a real SMSC's does;
+    - **the hand-off log recorded the live queue for the simulator** (the worker worked the queue out from the route); it now records what took it.
+  - **Order of work:** the pack, domain and adapter tests were seen failing first (build failures). The app tests were written after the code; the mutations stand in.
+  - **Mutation-checked**, 18, all failing their intended tests on the first run:
+    - **adapters:** the engine taking a sandbox message; the simulator taking a live one; one SMSC ID for every submission;
+    - **claims:** the live worker claiming sandbox messages, and the live batch hand-off sandbox batches;
+    - **sends:** a sandbox message holding tokens; any number allowed; counted against live limits; needing live SMS;
+    - **reads:** a client seeing the other environment, and a client's list showing both;
+    - **reports:** an engine report moving a sandbox message; sandbox reports scheduled for live messages; no sandbox reasons;
+    - **settlement:** sandbox messages and batches settled through the ledger;
+    - **logging:** the live queue logged for the simulator;
+    - **events:** no environment.
+  - **`make check`** (after staging):
+    - **the first run failed** on `TestQueries_RoundTrip`: its sqlc fixture didn't set the new environment (I'd run the store tests before adding it to the queries). Fixed by setting it.
+    - **The second was green:** lint 0 issues; 46 runs fresh (the new codes reach every package that imports `problem`: `contacts/app` 630s, `messaging/app` 453s), 173 from the cache; no container retries.
+    - gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+  - **Not in 7.13:**
+    - sandbox wallets and ledger postings (a later phase, OQ-32);
+    - separate sandbox and live webhook endpoints (Phase 8);
+    - a dashboard "test mode";
+    - countries other than KE in the simulator (the routes are Kenya's).
+  - **Deployment notes:**
+    - `MESSAGING_SANDBOX_POLL` has a default;
+    - `packs/<cc>/sandbox.yaml` must ship with the packs;
+    - **sandbox events go to clients' endpoints**, flagged `environment: sandbox`.
+- **7.12 Events and the timeline** (data model §11; your answers of 30 Nov, all as recommended, are OQ-31).
+  - **Contracts:**
+    - **8 new client events** in `docs/events/`: `message.accepted` (status accepted or queued), `.sent`, `.delivered`, `.failed`, `.expired`, `.rejected`, `campaign.completed` and **`messaging_limit.crossed`** (new). No number or text; final events carry `billable`; all carry `sender_id`.
+    - **Webhooks:** the client event list has the 8 (the catalogue contract test failed until it did). **It consumes `MESSAGING_EVENTS` for both its fan-out and the ClickHouse sink** (6.4's gap not repeated).
+    - **API:** `getMessageTimeline` (`GET …/messages/{id}/timeline`).
+    - **Schema** (the migration isn't on main): `limit_warnings.level` (warning or exceeded), once per limit, level and period.
+    - **Queries:** each status change now returns the messages it moved; `MessagesForEvents`; `InsertOutboxEvents` (many events in one statement); `ListBatchHandoffsForMessage`; `CampaignForEvent`.
+    - **`platform/outbox`:** `Relay.WithLimit`, so a pass reads at most a batch (it read every unpublished row before).
+  - **App:**
+    - **Events:** written in the transaction that moves each message, at every transition:
+      - a single send, a batch's message (accepted or rejected) and a campaign page's;
+      - the hand-off worker's confirm or last failure, and a batch's;
+      - a report's delivered, failed, or sent before the confirm (when it moves the status);
+      - expiry.
+      - `message.sent` goes once: not again after a resubmission (which itself sends nothing). `campaign.completed` goes when a campaign completes.
+      - **`messaging_limit.crossed`**: once per limit, level and period, with the limit's scope, metric, value and period start (a campaign limit's period is its campaign's). Tier caps never send it.
+    - **Timeline** (`MessageTimeline`, `timeline.go`):
+      - **entries:** statuses from the message's times; hand-off attempts (a campaign message's from its batch); reports, read as messaging_system after the message is found in the caller's account. Never raw reports or the adapter's error text.
+      - **order:** oldest first, with a tie order (accepted, hand-off, sent, report, final).
+    - **One clock for ordering:** a message's `created_at`, its hand-offs' `at` and its reports' `received_at` are now the app's clock, so a timeline orders them together.
+  - **Service:**
+    - **`MESSAGING_NATS_URL` (new, required)**;
+    - `Run` ensures `MESSAGING_EVENTS` (`messaging.>`) and relays the outbox every 500ms, 1,000 rows a pass, back to back while passes are full.
+  - **Tests:**
+    - **events** (every one checked against its schema, the envelope's tenant equal to the data's, no number or text in any):
+      - accepted, sent, delivered, and a repeated report sending nothing;
+      - refused by the SMSC, resubmitted and failed (`[accepted sent failed]`);
+      - a report before the confirm sending `sent` once;
+      - queued as `message.accepted` status queued;
+      - a batch's refusal as `message.rejected` VAL-4020, not billable, with no network; the client's reference carried;
+      - a hand-off out of attempts failing RTE-6002;
+      - expired DLR-7010 not billable, and never sent failing RTE-6002;
+      - `billable` exactly on final events;
+      - **campaigns:** 3 accepted, 1 rejected, 3 sent, then `campaign.completed` once with its counts and `planned`; a batch out of attempts failing each of its messages;
+      - **limits:** a soft limit of 2 warning at 50% at the first send and `exceeded` at the second (7.5's rule: reaching the value), nothing again on the third or fourth, and a new warning the next day; a limit raised after its warning not warning again that period.
+    - **timeline:** one message through an unconfirmed and a confirmed hand-off, SMSC acceptance, a refusal, a resubmission, a failure and a late delivered report, in that order, each entry after the one before; a campaign message's batch hand-offs; a rejected message with its reason; a reader allowed, another account's message, a stranger and an unknown message not found.
+    - **webhooks:** `TestService_DeliversABusEventEndToEnd` publishes a `message.delivered`, which reaches the endpoint and ClickHouse. **It failed without the stream in webhooks' lists.**
+    - **service:** `Run` publishes a single send's `[message.accepted message.sent message.delivered]` and a campaign's two accepted and two sent to `MESSAGING_EVENTS`, read back off NATS.
+    - **outbox:** `TestRelayOnce_WithLimit` (5 rows at 2 a pass: 2, 2, 1, 0, oldest first).
+    - **API:** the spec-driven permission test covers `getMessageTimeline` (it failed until the case was added).
+    - **The load test with events on:** 1,000,000 recipients in **5m8s with 10.8 MB of peak heap growth** (1m49s without events; targets 10 minutes and 64 MB). The extra time is the 2,000,000 events it now writes (accepted and sent), in the page's and batch's transactions.
+  - **Found by the tests:**
+    - **a batch out of attempts returned an error after failing its messages**: the new `moved, err :=` shadowed the publish error, so the transaction rolled back (7.11's retry test failed on it too); fixed;
+    - **`message.sent` twice after a resubmission**; it now goes once (`was_sent` on the claim);
+    - my soft-limit expectation said "exceeded" only past the value; 7.5's rule is reaching it, and the test and schema now say so;
+    - the timeline sorted a message's acceptance last, since `created_at` was the database's time and the rest the app's; all are now the app's.
+  - **Order of work:** the catalogue contract test, the webhooks test and the spec-driven test were seen failing first; the events and timeline tests were written after their code, so the mutations stand in.
+  - **Mutation-checked**, 16, each failing its intended tests:
+    - **events:** a report's delivered sending nothing; `sent` again on a report after the confirm; `sent` again after a resubmission; queued sent as `message.queued`; `billable` on open messages; no events for a campaign page, a batch handed off or expiry; no `campaign.completed`; a soft limit's `exceeded` not sent;
+    - **timeline:** ties unordered; no batch hand-offs; another account's message read; `created_at` by another clock;
+    - **outbox:** the relay's limit ignored.
+    - **One first survived:** a limit warning sent although the period's row existed. No test crossed a threshold twice in a period; `TestEvents_LimitRaisedMidPeriod` raises a limit after its warning, so its new warning level is crossed later that period, and checks nothing is sent again. It fails that mutant now.
+  - **`make check`** (after staging): green first time. Lint 0 issues; 58 runs fresh (the new schemas reach every package that validates events: `identity/app` 505s, `messaging/app` 399s with the load test, `gateway` 295s), 161 from the cache; no container retries. gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+  - **Not in 7.12:**
+    - the dashboard's screen (frontend track F3);
+    - a staff view of a message;
+    - events for limits being set or deleted;
+    - spacing the relay across replicas: each relays everything, so an event may be published twice; consumers deduplicate by ID, as for every service.
+  - **Deployment notes:**
+    - **messaging needs `MESSAGING_NATS_URL`**;
+    - webhooks reads `MESSAGING_EVENTS` and retries until it exists;
+    - **a campaign's events go to every endpoint subscribed to their type or `*`**: a 1,000,000-recipient campaign is about 3 million deliveries to such an endpoint.
+- **7.11 Campaigns** (data model §11; your answers of 26 Nov, all as recommended, are OQ-30).
+  - **Contacts:** `CountAudience` (consent applied, page by page as `ExpandAudience` reads) and a resume cursor on `ExpandAudience` (request `cursor`, response `next_cursor`; additive proto fields).
+  - **Contracts:**
+    - **schema** (the migration isn't on main; §11 and the migration changed identically):
+      - `campaigns` gains `on_shortfall`, `pace` (1–6,000 batches a minute), `engine_id` (a sequence from 9,000,000,000, with a CHECK), `encoding`, `segments`, `started_at`, `planned`, `expand_cursor`, `next_batch_at`, `expanded_at`, `reason_code`, with CHECKs tying them to the status;
+      - `handoff_batches` gains `failed`, `handoff_attempts` and `settled_at`;
+      - **`messaging.uploads`** (§8's columns, `transient` only, `delete_after` NULL while a campaign holds it);
+      - `messages_campaign_recipient`, unique per campaign and recipient hash; indexes for due campaigns, held and unsettled batches;
+      - grants: the service runs campaigns in the client's transaction; messaging_system scans uploads, hands off and settles batches and completes campaigns.
+    - **API:** `createCampaign`, `listCampaigns`, `getCampaign`, `cancelCampaign`, `createRecipientUpload`, `getRecipientUpload`, `confirmRecipientUpload`.
+    - **New code VAL-4028** (409): campaign or upload not in a state for this.
+    - **`platform/uploads.OpenRows`:** the CSV/XLSX row reader, shared (contacts keeps its own copy for now).
+    - **`routing.Table.Configured`.**
+    - **ADR 0014 point 21:** the `campaign_id` assumption.
+  - **Rules** (`domain/campaign.go`): `CheckCampaign`; **`DecideUpfront`** (whichever of tokens and limits binds first; cancel, or send to as many as fit); `Headroom` (the room the hard counters leave); `NextBatchAt`; `NumberColumn` (contacts' names for the number column).
+  - **App:**
+    - **create, read, list, cancel**;
+    - **the runner** (`RunCampaigns`), under a session advisory lock per campaign: the up-front check, then pages as §11 says (as built there);
+    - **`HandOffBatches`, `SettleBatches`, `CompleteCampaigns`**;
+    - **uploads:** `CreateUpload`, `ConfirmUpload`, `ProcessUploads`, `SweepUploads`.
+    - **The 7.8 worker** also hands off a campaign's refused message, alone, with the campaign's `engine_id`.
+  - **Service:** a campaign loop (uploads, then due campaigns, every `MESSAGING_CAMPAIGN_POLL`); the hand-off loop also hands off batches; the sweep also settles batches, completes campaigns and sweeps files.
+    - **New config:** `MESSAGING_CAMPAIGN_MAX_PACE` (600), `_DEFAULT_PACE` (60), `_RUNNERS` (4), `_POLL` (1s), `_INLINE_WAIT` (2s).
+    - **Optional uploads** (off without an endpoint): `MESSAGING_OBJECT_STORAGE_*`, `MESSAGING_CLAMAV_ADDR`, `MESSAGING_FILES_KMS_KEY`, `_MAX_UPLOAD_BYTES` (20 MB), `_FILE_RETENTION` (48h). Messaging signs no download links, so the key platform/uploads needs is random per process.
+  - **Tests:**
+    - **contacts gRPC:** a stream resumed from a page's cursor carries on after it, a bad cursor INVALID_ARGUMENT; counting agrees with expanding for a group and a segment, another account's NOT_FOUND.
+    - **store:** 40 new constraint cases (campaign statuses and their columns, pace, shortfall, the engine ID's range, batches, uploads both ways, a recipient twice in a campaign), RLS on `uploads`, 9 grant cases, messaging_system handing off, settling, completing and scanning, and 6 things it can't do.
+    - **domain:** the up-front table (14 cases, 3 refusals), headroom, pace, campaign choices, the number column (8 headers, 4 refusals).
+    - **app** (real Postgres and Redis, the fakes):
+      - **end to end:** a group of 7 (one opted out) paged by 3 at pace 60: checked up front for 6, one page a run, **nothing a millisecond before the pace allows**, 3 batches and holds (expiring 49h on), handed off whole with the campaign's `engine_id`, a second pass handing nothing; reports settle each batch once every message is final (3 tokens and 3 events, 2 and 2, a DLR-7099 never accepted released); completed with 5 delivered and 1 failed; no number or text in the logs;
+      - **up front, 10 cases:** enough; a token short, cancelled BAL-4002 and sent to 9; a day's limit of 4, LIM-4501 and sent to 4; the tier's cap of 6, LIM-4506; no rate BAL-4008; SMS off KYC-4020; the group gone VAL-4003; the segment broken VAL-4025; **a failed campaign stores nothing and holds nothing**; and a hold refused mid-way stopping the campaign there (BAL-4002, 3 sent), which then can't be cancelled;
+      - rejections (an Airtel placeholder RTE-6001 with its number, nothing held for it); **pace 1**: a batch a minute, not a second early;
+      - **the send window:** a promotional campaign at 19:59 expands a page, pauses at 20:00 until 08:00, not a second early; `reject` refuses scheduling at 22:00 and takes 09:00;
+      - scheduled: not a second early; cancelled while expanding (the held batch still handed off) and while scheduled (nothing expanded); cancelled twice VAL-4028;
+      - **a failed hold gives back its count** (a limit of 6 still reached exactly once it recovers);
+      - **4 runners at once over 3 campaigns of 30:** each recipient once, 90 correlators;
+      - **batch retries:** the broker down counts nothing and alerts; unconfirmed, not routed, then confirmed (logged in order); 5 nacks fail every message RTE-6002 and release the hold;
+      - **a refused campaign message** handed off alone through `VASPRO_QUICK` with the engine ID, the batch not again; its batch settles only after the other message expires (1 token, 1 event);
+      - **who:** a sender without `messaging:manage`, a sandbox client and another account's client refused; a live API client creates; a reader reads and pages; 7 refusals store nothing;
+      - **from an upload** (real SeaweedFS, the clamd fake): a semicolon CSV with a number twice in two spellings, a non-number, a blank row, an Airtel number and an opted-out one: **6 valid and 1 invalid**, sealed, the quarantine copy gone; the campaign takes it (a second campaign VAL-4028); messages accepted, VAL-4020 with no number, RTE-6001, CMP-4030, the duplicate once; **the file goes exactly 2 days after expansion**, not a second before; the campaign keeps its messages;
+      - **upload refusals:** no number column and two (VAL-4022), an image (VAL-4007), EICAR (VAL-4009), only a header (ready, 0); a campaign from a failed one VAL-4028; confirmed after the form or twice VAL-4028, and expired by the sweep; a reader refused; another account not found; off without storage.
+    - **The load test, `TestCampaign_MillionRecipients`:** **1,000,000 recipients expanded and handed off in 1m49s as 2,000 batches, with 7.9 MB of peak heap growth** (targets: 10 minutes, 64 MB), through the real adapter and broker to the fake engine counting what arrives (its new `CountOnly`), with the runner and hand-off loops running together as `Run`'s do; all 1,000,000 sent, 2,000 holds. **The numbers are made up from +254700000000 upwards**, around KE's reserved block; they exist only in the test's database and broker (data model §11's test numbers note, like 7.2's Airtel numbers).
+    - **API:** the spec-driven permission test covers the 7 new operations (failed until their cases were added); `TestCampaignsHTTP`: create 201, the same key the same campaign, read, list, cancel, again VAL-4028, RTE-6020, a pace of 0, a malformed ID, uploads off.
+    - **gateway:** 4 more requests refused by the spec (an unknown field, an unknown audience, a pace of 6,001, an upload of another type); campaigns and uploads reach messaging. No gateway code changed.
+    - **service:** `Run` as production wires it also takes a campaign over HTTP to the engine as one `VASPRO_OUTBOX_API` batch; 5 more bad settings.
+  - **Found by the tests:**
+    - a rejected RTE-6001 recipient lost its number (`PlanSMS` returns an empty plan on a route refusal, 7.2's lesson); the runner reads the number again;
+    - Postgres refuses `FOR UPDATE` with `GROUP BY`; batches to settle are locked first, then summed;
+    - nothing kept `engine_id` in its range when set explicitly; a CHECK now does;
+    - `CreateUpload` checked for storage before the caller, which told a stranger something; it authorizes first;
+    - an explicit pace of 0 was read as the default; it's VAL-4000.
+    - **7.10's `TestExpiry_Concurrent` failed in the first `make check`** (one of 20 expired holds not settled at once), and alone 4 times in 15. The settlement of messages a pass had just made final used the sweep's `FOR UPDATE SKIP LOCKED`, so it skipped a row a concurrent expiry pass still held after finding it no longer open; the next sweep would have settled it. Named messages now wait for their locks (`ListUnsettledMessagesByID`); the sweep keeps `SKIP LOCKED`. 20 runs in a row then passed.
+  - **Order of work:** the domain tests and the spec-driven test were seen failing first (a stub with 29 failures; 7 operations with no case). **The app tests were written after the code**, so the mutations below stand in.
+  - **Mutation-checked**, 21, each failing its intended tests:
+    - **domain:** tokens not checked up front; the headroom taking the largest room; two number columns accepted;
+    - **runner:** the plan's cap ignored; no dedupe within a page; nothing given back after a failed hold; no window pause; no pace; a file's consent not checked; the upload's 2 days never started; a batch's hold with no margin;
+    - **batches:** the broker down counted; a batch retried once too many; a batch settled with messages open; every message billed;
+    - **resubmission:** a campaign's refused message never claimed; resubmitted without the engine ID;
+    - **uploads:** an upload not taken by its campaign;
+    - **contacts:** the cursor ignored.
+    - **Two first survived and the tests were strengthened:**
+      - **the page's own cancellation check**: the test cancelled between runs, which the runner already sees when it loads the campaign. `TestCampaign_CancelledDuringAPage` now cancels between a page's hold and its commit (a new `OnHold` hook on the ledger fake): nothing stored, the hold released, the count given back.
+      - **the advisory lock**: without it the unique key and the campaign row lock still kept each recipient to one message (as `SKIP LOCKED` in 7.8). The losing runner's page failed and released its hold, though. The concurrent test now also requires no failed page, no released hold and exactly 8 batches a campaign.
+  - **`make check`** (after staging):
+    - **the first run failed** on 7.10's `TestExpiry_Concurrent` (above; fixed). Its one connection error was Docker's port forward refusing a Postgres container, which testkit's retry replaced.
+    - **The second was green:** lint 0 issues; 48 runs fresh (`messaging/app` 437s with the load test, `testkit` 85s, `messaging` 58s), 171 from the cache; no container retries.
+    - gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+  - **Not in 7.11:**
+    - events (`campaign.completed`, 7.12);
+    - per-recipient text (one text a campaign);
+    - a staff view of campaigns;
+    - contacts' importer moving onto `platform/uploads.OpenRows`;
+    - a campaign resumed from a file re-reads the file up to its cursor each time a runner picks it up (once a page only at a slow pace).
+  - **Deployment notes:**
+    - `MESSAGING_CAMPAIGN_*` have defaults;
+    - for recipient uploads, the `MESSAGING_OBJECT_STORAGE_*` settings with a public endpoint browsers reach and CORS for the dashboard's origin (as contacts'), `MESSAGING_CLAMAV_ADDR` and `MESSAGING_FILES_KMS_KEY`;
+    - **the engine owners should confirm the `campaign_id` range** (ADR 0014 point 21).
+- **7.5 Client limits, the counting** (system design §5.1, data model §11):
+  - **Rules** (`domain/limits.go`): **`Counters`** turns a client's limits and VASPRO's tier caps into the Redis counters one send moves. The account's limits always apply; an API client's, campaign's or sender ID's only when the send is theirs. Messages, recipients or tokens (in millionths, so counters are integers; a limit finer than that is refused). Day and month keys in the client's zone; a counter lives a day past its period, a campaign's 90 days. Keys `lim:{tenant}:…` share the tenant's hash tag. A hard limit refuses past its value, a soft one never refuses. **`LimitCode`** maps a refused counter to its code. **`Crossings`** reports a warning (80% by default) or a soft limit passed, once, by the send that crosses it; tier caps never warn.
+  - **New codes** LIM-4502 (monthly messages or recipients), LIM-4503 (a campaign's), LIM-4504 and LIM-4505 (tokens a day, a month), **LIM-4506 (VASPRO's tier cap)**.
+  - **Redis store** (`adapters/limitstore.go`): `Apply` runs **one Lua script that checks every counter, then adds to all of them only if none would pass its hard limit** (all or nothing), setting a new counter's expiry; it returns the counter that refused, or the thresholds crossed. `Release` takes a counted send back, never below zero.
+  - **Tests:**
+    - **rules:** 7 counters for one send (an account day limit, a soft month limit, an API key's token limit, a sender's recipients limit, a campaign's, both tier caps), **another key's and another sender's limits left out**, **23:30 UTC on 30 Nov counted on 1 Dec in Nairobi**, a day counter outliving the local day; no campaign, no campaign limit; 2 refusals; the 7 codes; 6 crossing cases.
+    - **Redis** (real Redis): counted with expiry; the warning at 9 of 10 once; **refused past the limit with the other counter unchanged (all or nothing)**; exactly at the limit; release, and release never below zero; a soft limit counting past its value and reporting warning then exceeded, once each. **200 concurrent sends against a hard limit of 100: exactly 100 counted, 100 refused**, and the refused ones counted nowhere.
+    - **Order of work:** both test files failed against stubs (6, and 2 with "not built"); the code was drafted in the scratchpad while `make check` ran, then copied in.
+    - **Mutation-checked:** days in UTC; another key's limit applying; a soft limit refusing; tokens unscaled; no tier caps; counters expiring at the period's end; warning again past the warning; LIM-4505 unmapped; **tier caps warning and fractional limits allowed (both first survived: the tier-cap case had no warning value, and the fractional case was also zero; both cases strengthened, then they failed)**; the limit ignored; a refused send still counting earlier counters; no expiry; release below zero; **checking and counting outside one script (200 of 200 counted)**.
+  - Lint 0 issues in both builds. **`make check`** (after staging): green first time; 74 runs fresh (the new codes reach every package that imports `problem`), 139 from the cache; no container retries.
+  - **Not yet** (7.2): the limits API (admin and step-up), the warning record in `limit_warnings` and its client alert, reading the client's limits for a send.
 
 ## Phase 6 plan (agreed 2026-11-17)
 Data model Part 3 (contacts) isn't written, so the phase starts by drafting it, as 5.0 did for webhooks; your answers are OQ-26 (contacts) and OQ-25 (uploads). The uploads and retention update of 16 Nov (D-23, data model §8, ADR 0012) adds 6.2a before imports. Order: 6.1, 6.2a, 6.2, then 6.3–6.6.
@@ -35,6 +625,7 @@ Data model Part 3 (contacts) isn't written, so the phase starts by drafting it, 
 12. Events: `contact_import.finished` and `consent.withdrawn` sent to clients without phone numbers. ~~`consent.changed` internal~~: dropped while drafting 6.0, since every event lands in ClickHouse; messaging asks `CheckConsent`.
 
 ## Done in Phase 6
+- **Merged to `main`** (2026-11-18): PR #9 `p6/phase-6` (merge `2767420`), after its CI was green, with your confirmation. The servers are updated for Phases 5 and 6 together, next.
 - 6.2a `platform/uploads` (D-23, data model §8, ADR 0012). Your answers of 16 Nov, all as recommended, are OQ-25: downloads through the service, the streaming encryption format, the size cap as a POST policy, a new `platform/clamav`, and a public storage endpoint with CORS. Mechanism only: no table, no statuses, no service code.
   - **`crypto`:** streaming envelope encryption, `Envelope.NewStreamSealer` (`SealedSize`, `Writer`) and `Envelope.OpenStream`.
     - A data key per file, wrapped by the KMS as `Seal` does.
@@ -2975,7 +3566,7 @@ Order changed from ROADMAP: 2.5 moves up to second, since 2.4 and 2.6 both need 
 - **Merged to `main`** (2026-10-29), each PR's own CI green (End to end included) before merging, merge commits throughout: #1 `p1/identity-schema` (Phase 0 + Phase 1, merge `531d2fe`), #2 `p1/totp-replay` (merge `7484ee6`), #3 `p1/pr-policy` (CLAUDE.md's GitHub PR policy, merge `db95bb3`). Every task branch, including the old local `p0/skeleton` (all 44 commits already on `main` under rebased IDs), is deleted. `main` has no branch protection: GitHub doesn't offer it for private repos on the free plan.
 
 ## Next up
-1. Phase 6's PR: push `p6/phase-6`, open the PR, merge after its CI is green and you confirm; then delete `p5/phase-5`. Then the dev server and release for Phases 5 and 6 together (`env.example` for `GATEWAY_WEBHOOKS_BASE_URL`, `WEBHOOKS_*`, `CLICKHOUSE_URL`, `GATEWAY_CONTACTS_BASE_URL`, `CONTACTS_*` including `CONTACTS_GRPC_ADDR`; object storage's public endpoint and CORS; `make migrate` with `CLICKHOUSE_URL`; `API.md` regenerated).
+1. The dev server and release for Phases 5 and 6 together (`env.example` for `GATEWAY_WEBHOOKS_BASE_URL`, `WEBHOOKS_*`, `CLICKHOUSE_URL`, `GATEWAY_CONTACTS_BASE_URL`, `CONTACTS_*` including `CONTACTS_GRPC_ADDR`; object storage's public endpoint and CORS; `make migrate` with `CLICKHOUSE_URL`; `API.md` regenerated).
 2. Add the `DARAJA_SANDBOX_*` repository secrets so the nightly sandbox job runs (you); the exit gate's sandbox-on-staging box waits for staging (Phase 8).
 3. On the dev server, for M-Pesa top-ups: set up VASPRO's paybill with sandbox credentials (runbook "Payments") and set `PAYMENTS_DARAJA_CALLBACK_CIDRS` to Safaricom's published ranges.
 4. Keep `ops/dev-environment` current after each merge to `main`: `env.example` and the compose file for new settings, `API.md` regenerated.

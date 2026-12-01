@@ -111,6 +111,7 @@ var sinkStreams = []struct{ stream, filter string }{
 	{"LEDGER_EVENTS", ""},
 	{"PAYMENTS_EVENTS", ""},
 	{"CONTACTS_EVENTS", ""},
+	{"MESSAGING_EVENTS", ""},
 	{"WEBHOOKS_EVENTS", "webhooks.webhook_endpoint.>"},
 }
 
@@ -122,6 +123,7 @@ var fanoutStreams = []struct{ stream, filter string }{
 	{"LEDGER_EVENTS", ""},
 	{"PAYMENTS_EVENTS", ""},
 	{"CONTACTS_EVENTS", ""},
+	{"MESSAGING_EVENTS", ""},
 	{"WEBHOOKS_EVENTS", "webhooks.webhook_endpoint.>"},
 }
 

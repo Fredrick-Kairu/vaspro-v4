@@ -1,0 +1,30 @@
+{
+  "Body": {
+    "stkCallback": {
+      "MerchantRequestID": "00000-0000000-1",
+      "CheckoutRequestID": "ws_CO_231120261015000000000001",
+      "ResultCode": 0,
+      "ResultDesc": "The service request is processed successfully.",
+      "CallbackMetadata": {
+        "Item": [
+          {
+            "Name": "Amount",
+            "Value": 1.0
+          },
+          {
+            "Name": "MpesaReceiptNumber",
+            "Value": "TKN0000001"
+          },
+          {
+            "Name": "TransactionDate",
+            "Value": 20261123101500
+          },
+          {
+            "Name": "PhoneNumber",
+            "Value": 254700000001
+          }
+        ]
+      }
+    }
+  }
+}

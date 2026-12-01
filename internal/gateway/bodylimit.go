@@ -17,10 +17,16 @@ const (
 )
 
 func bodyLimit(r *http.Request) int64 {
-	if isDocumentUpload(r) || isStatementImport(r) {
+	if isDocumentUpload(r) || isStatementImport(r) || isMessageBatch(r) {
 		return uploadBodyLimit
 	}
 	return defaultBodyLimit
+}
+
+// isMessageBatch is up to 1,000 SMS in one request (task 7.2): at most
+// 2,295 characters each, which in UTF-8 can pass 1 MB.
+func isMessageBatch(r *http.Request) bool {
+	return r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/messaging/tenants/") && strings.HasSuffix(r.URL.Path, "/message-batches")
 }
 
 // isStatementImport is a paybill statement upload (task 4.6): a busy

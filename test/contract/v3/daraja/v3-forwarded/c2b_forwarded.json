@@ -1,0 +1,15 @@
+{
+  "payload": {
+    "token": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+    "TransAmount": "100.00",
+    "TransType": "Pay Bill",
+    "TransID": "TKN0000006",
+    "payerNarration": "",
+    "BillRefNumber": "ACC0001",
+    "BusinessShortCode": "600000",
+    "OrgAccountBalance": "0.00",
+    "MSISDN": "254700000001",
+    "KYCInfo": [],
+    "TransTime": "20261123101500"
+  }
+}

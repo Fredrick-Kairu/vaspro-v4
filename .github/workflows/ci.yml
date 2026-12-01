@@ -60,7 +60,7 @@ jobs:
         run: make gen-check lint test
 
   integration:
-    name: Integration (test-int, test-contract)
+    name: Integration (test-int, test-contract, test-contract-provisional)
     needs: fast
     runs-on: ubuntu-latest
     steps:
@@ -73,8 +73,10 @@ jobs:
 
       # testcontainers-go drives the runner's own Docker daemon directly;
       # ubuntu-latest already has one, so no `services:` block is needed here.
-      - name: make test-int test-contract
-        run: make test-int test-contract
+      # test-contract-provisional runs the tests that read v3 samples not
+      # yet captured from production (ADR 0014), until they are.
+      - name: make test-int test-contract test-contract-provisional
+        run: make test-int test-contract test-contract-provisional
 
   e2e:
     name: End to end
@@ -178,7 +180,7 @@ jobs:
           done
 
   nightly:
-    name: Nightly (fuzz, chaos, k6, Daraja sandbox)
+    name: Nightly (fuzz, timing, chaos, k6, Daraja sandbox)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
@@ -203,6 +205,9 @@ jobs:
               go test -run=^$ -fuzz="^${name}$" -fuzztime=5m "./${pkg}"
             done
           done
+
+      - name: Timing checks (make test-perf)
+        run: make test-perf
 
       - name: Chaos scenarios
         run: |

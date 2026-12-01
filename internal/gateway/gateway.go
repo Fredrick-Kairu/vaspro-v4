@@ -81,6 +81,12 @@ type Config struct {
 	ContactsBaseURL     string `env:"GATEWAY_CONTACTS_BASE_URL,required"`
 	ContactsOpenAPIPath string `env:"GATEWAY_CONTACTS_OPENAPI_PATH" envDefault:"docs/api/contacts.yaml"`
 
+	// MessagingBaseURL receives everything under /v1/messaging/ (SMS,
+	// task 7.2), after the gateway has checked a dashboard session or an
+	// API client's token (clientauth.go).
+	MessagingBaseURL     string `env:"GATEWAY_MESSAGING_BASE_URL,required"`
+	MessagingOpenAPIPath string `env:"GATEWAY_MESSAGING_OPENAPI_PATH" envDefault:"docs/api/messaging.yaml"`
+
 	// RedisURL backs rate-limit counters (RedisRateLimiter) — the
 	// gateway's own connection, not identity's; it owns no schema to
 	// share a service's Redis namespace with.
@@ -123,6 +129,10 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 	if err != nil {
 		return nil, fmt.Errorf("gateway: parsing GATEWAY_CONTACTS_BASE_URL: %w", err)
 	}
+	messagingTarget, err := url.Parse(cfg.MessagingBaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("gateway: parsing GATEWAY_MESSAGING_BASE_URL: %w", err)
+	}
 	identitySpec, identityRoutes, err := loadSpecAndRoutes(cfg.IdentityOpenAPIPath)
 	if err != nil {
 		return nil, err
@@ -147,6 +157,10 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 	if err != nil {
 		return nil, err
 	}
+	messagingSpec, messagingRoutes, err := loadSpecAndRoutes(cfg.MessagingOpenAPIPath)
+	if err != nil {
+		return nil, err
+	}
 
 	jwks := newJWKSCache(cfg.IdentityBaseURL+"/.well-known/jwks.json", clk)
 	limiter := NewRedisRateLimiter(c)
@@ -156,6 +170,7 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 	paymentsProxy := newReverseProxy(paymentsTarget)
 	webhooksProxy := newReverseProxy(webhooksTarget)
 	contactsProxy := newReverseProxy(contactsTarget)
+	messagingProxy := newReverseProxy(messagingTarget)
 
 	r := chi.NewRouter()
 	r.Use(httpx.RequestID)
@@ -169,7 +184,7 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 
 	proxied := chi.NewRouter()
 	proxied.Use(stripForwardedIdentity)
-	proxied.Use(audit(logger, []routers.Router{identityRoutes, accountsRoutes, ledgerRoutes, paymentsRoutes, webhooksRoutes, contactsRoutes}))
+	proxied.Use(audit(logger, []routers.Router{identityRoutes, accountsRoutes, ledgerRoutes, paymentsRoutes, webhooksRoutes, contactsRoutes, messagingRoutes}))
 	proxied.Use(rateLimit(limiter, rateLimitByIP, globalRateLimit, globalRateWindow))
 	proxied.Use(requireIdempotencyKeyHeader)
 
@@ -221,6 +236,14 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 		r.Use(requireSessionUnlessPublic(sessions, contactsRoutes))
 		r.Use(requireValidRequestShape(contactsSpec))
 		r.Handle("/*", contactsProxy)
+	})
+
+	// messaging (task 7.2): a dashboard session or, where the spec allows,
+	// an API client's token (clientauth.go), then messaging's spec.
+	proxied.Route("/v1/messaging", func(r chi.Router) {
+		r.Use(requireSessionOrClient(sessions, messagingRoutes, jwks, clk, oauthIssuer, oauthAudience, limiter))
+		r.Use(requireValidRequestShape(messagingSpec))
+		r.Handle("/*", messagingProxy)
 	})
 
 	// identity: everything else. Identity checks its own sessions.

@@ -388,6 +388,30 @@ codes:
     retryable: false
     billable: false
 
+  - code: VAL-4027
+    status: 422
+    title: Message text not valid
+    cause: The text is empty, isn't UTF-8, or needs more than 15 segments (153 GSM-7 characters or 67 UCS-2 units each once it's split; data model §11).
+    fix: Send non-empty text that fits in 15 segments. One character outside GSM-7 makes the whole message UCS-2, which fits less per segment.
+    retryable: false
+    billable: false
+
+  - code: VAL-4028
+    status: 409
+    title: Campaign or upload not in a state for this
+    cause: The campaign has already been handed off, finished or cancelled, so it can't be cancelled; or the recipient upload isn't awaiting its file, isn't ready (still being checked, refused or expired), its file was deleted, or another campaign has taken it (task 7.11).
+    fix: Read the campaign or upload to see its status. An upload can be used by one campaign; upload the file again for another.
+    retryable: false
+    billable: false
+
+  - code: VAL-4029
+    status: 422
+    title: Sandbox number not reserved
+    cause: A sandbox credential sends only to the country's reserved test numbers (KE +254700000001 to +254700000099; packs/<cc>/sandbox.yaml), each of which scripts an outcome (task 7.13).
+    fix: Use a reserved test number, or a live credential for real numbers.
+    retryable: false
+    billable: false
+
   - code: BAL-4001
     status: 402
     title: Insufficient balance
@@ -444,12 +468,36 @@ codes:
     retryable: false
     billable: false
 
+  - code: BAL-4008
+    status: 409
+    title: No rate for this service
+    cause: No rate card is in force for this service in the client's country, so its use can't be charged (task 7.6; the country pack's rate_cards). Nothing was held.
+    fix: Contact VASPRO support; this is a configuration problem on VASPRO's side.
+    retryable: false
+    billable: false
+
   - code: CMP-4030
     status: 422
     title: Blocked by a compliance rule
     cause: The request falls outside an allowed send window, or targets a number that opted out, for this country's rules.
     fix: Resend inside the allowed window, or remove the opted-out recipient.
     retryable: false
+    billable: false
+
+  - code: RTE-6001
+    status: 422
+    title: No route for this network
+    cause: The number's operator has no routing configured in v4 yet, so the message can't be handed to the SMS engine (data model §11; ADR 0014). Nothing was held or charged.
+    fix: Send to a number on another network, or try again once VASPRO has configured this one.
+    retryable: false
+    billable: false
+
+  - code: RTE-6002
+    status: 502
+    title: Couldn't hand the message to the SMS engine
+    cause: The SMS engine's broker refused, didn't route or didn't confirm the message on every attempt the country allows (data model §11, ADR 0014). It was never sent; its tokens were released.
+    fix: Send it again. If many messages fail this way, VASPRO is already looking into it.
+    retryable: true
     billable: false
 
   - code: RTE-6020
@@ -466,6 +514,30 @@ codes:
     cause: The operator reports the destination number doesn't exist or is inactive.
     fix: Confirm the number with the recipient; remove it from future sends if it keeps failing.
     retryable: false
+    billable: false
+
+  - code: DLR-7003
+    status: 200
+    title: Absent subscriber
+    cause: The operator couldn't reach the phone (switched off or out of coverage) within its retry period (task 7.13; KE's sandbox reports it for its reserved absent-subscriber numbers).
+    fix: Send again later, or reach the person another way.
+    retryable: true
+    billable: false
+
+  - code: DLR-7010
+    status: 200
+    title: No delivery report within the validity period
+    cause: The message reached the SMS engine, but no final delivery report arrived before its validity (the country pack's sms.validity, counted from when it could first be sent) ran out. It may or may not have reached the handset.
+    fix: Send it again if it matters. Whether it's charged depends on the country's rules.
+    retryable: true
+    billable: false
+
+  - code: DLR-7099
+    status: 200
+    title: Failed, reason not given
+    cause: The operator reported the message failed without a reason v4 can map (the country pack's dlr_reasons has no entry for its stat and err), or the SMSC kept refusing it.
+    fix: Check the number and try again later. If it keeps happening, tell VASPRO the time and message ID.
+    retryable: true
     billable: false
 
   - code: RATE-4290
@@ -497,6 +569,46 @@ codes:
     title: Daily message limit reached
     cause: The client's own configured daily send limit for this service has been reached.
     fix: Wait for the limit to reset, or raise it in the dashboard.
+    retryable: false
+    billable: false
+
+  - code: LIM-4502
+    status: 429
+    title: Monthly message limit reached
+    cause: The client's own monthly limit on messages or recipients has been reached (system design §5.1; months follow the client's time zone).
+    fix: Wait for the next month, or raise the limit in the dashboard.
+    retryable: false
+    billable: false
+
+  - code: LIM-4503
+    status: 429
+    title: Campaign limit reached
+    cause: The campaign would pass the client's own limit on its messages or recipients.
+    fix: Send to fewer recipients, or raise the campaign's limit.
+    retryable: false
+    billable: false
+
+  - code: LIM-4504
+    status: 429
+    title: Daily token spend limit reached
+    cause: The client's own daily limit on tokens spent has been reached.
+    fix: Wait for the limit to reset, or raise it in the dashboard.
+    retryable: false
+    billable: false
+
+  - code: LIM-4505
+    status: 429
+    title: Monthly token spend limit reached
+    cause: The client's own monthly limit on tokens spent has been reached.
+    fix: Wait for the next month, or raise the limit in the dashboard.
+    retryable: false
+    billable: false
+
+  - code: LIM-4506
+    status: 429
+    title: Tier limit reached
+    cause: The account has reached VASPRO's cap for its verification tier (for example 500 SMS a day on Starter in Kenya).
+    fix: Wait for the period to reset, or complete business verification to move to a higher tier.
     retryable: false
     billable: false
 

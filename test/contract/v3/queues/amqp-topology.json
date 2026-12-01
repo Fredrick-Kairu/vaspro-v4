@@ -1,0 +1,54 @@
+{
+  "_provenance": "derived-from-code: utils/Queue.php 28-80; config/enviroment.php 540-660",
+  "vhost": "/",
+  "naming": {
+    "queue": "<NAME>_QUEUE",
+    "exchange": "<NAME>_EXCHANGE",
+    "routing_key": "<NAME>_ROUTE"
+  },
+  "exchange": {
+    "type": "direct",
+    "durable": true,
+    "auto_delete": false
+  },
+  "queue": {
+    "durable": true,
+    "exclusive": false,
+    "auto_delete": false,
+    "arguments": {}
+  },
+  "bindings_declared_by_v3": [
+    {
+      "routing_key": ""
+    }
+  ],
+  "bindings_required_for_delivery": [
+    {
+      "routing_key": "<NAME>_ROUTE",
+      "declared_by": "UNKNOWN - engine or manual; confirm (OD-10 Q1)"
+    }
+  ],
+  "message": {
+    "content": "json_encode(payload)",
+    "delivery_mode": 2,
+    "publisher_confirms": false,
+    "mandatory": false
+  },
+  "names": [
+    "VASPRO_QUICK",
+    "VASPRO_QUICK_1",
+    "VASPRO_QUICK_2",
+    "VASPRO_QUICK_3",
+    "VASPRO_QUICK_5",
+    "VASPRO_QUICK_6",
+    "VASPRO_QUICK_7",
+    "VASPRO_OUTBOX_API",
+    "VASPRO_BULK_COMPOSE",
+    "VASPRO_NESTED",
+    "VASPRO_OUTBOXTEST_1",
+    "VASPRO_OUTBOXTEST_2",
+    "VASPRO_OUTBOXTEST_3",
+    "VASPRO_OUTBOXTEST_4",
+    "VASPRO_DLR"
+  ]
+}

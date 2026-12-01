@@ -51,6 +51,9 @@ func stripForwardedIdentity(next http.Handler) http.Handler {
 		r.Header.Del(headerUserID)
 		r.Header.Del(headerSessionID)
 		r.Header.Del(headerClientIP)
+		r.Header.Del(headerClientID)
+		r.Header.Del(headerTenantID)
+		r.Header.Del(headerEnvironment)
 		if ip, ok := callerIP(r); ok {
 			r.Header.Set(headerClientIP, ip.String())
 		}

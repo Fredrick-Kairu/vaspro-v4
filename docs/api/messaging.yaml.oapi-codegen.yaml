@@ -1,0 +1,13 @@
+package: api
+output: internal/messaging/api/api_gen.go
+generate:
+  chi-server: true
+  strict-server: true
+  models: true
+  embedded-spec: false
+output-options:
+  # The DLR endpoint (task 7.9) reads the raw query or body, so it's
+  # served by a plain handler; the spec still documents and validates it.
+  exclude-operation-ids:
+    - receiveDeliveryReport
+    - receiveDeliveryReportForm

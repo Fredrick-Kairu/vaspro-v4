@@ -1,0 +1,15 @@
+{
+  "TransactionType": "Pay Bill",
+  "TransID": "TKN0000002",
+  "TransTime": "20261123101500",
+  "TransAmount": "100.00",
+  "BusinessShortCode": "600000",
+  "BillRefNumber": "ACC0001",
+  "InvoiceNumber": "",
+  "OrgAccountBalance": "",
+  "ThirdPartyTransID": "",
+  "MSISDN": "254700000001",
+  "FirstName": "TEST",
+  "MiddleName": "",
+  "LastName": ""
+}

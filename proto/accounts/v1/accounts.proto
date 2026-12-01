@@ -16,6 +16,33 @@ service AccountsService {
   // (task 2.3a), a member whose role lacks it is PERMISSION_DENIED; a
   // name outside accounts' catalogue is INVALID_ARGUMENT.
   rpc CheckTenantAccess(CheckTenantAccessRequest) returns (CheckTenantAccessResponse);
+  // DescribeTenant answers for an account with no user in hand (task
+  // 7.4, answered 24 Nov): its country, currency, time zone, status,
+  // tier, each selected service's status, and VASPRO's caps on its tier
+  // there (OD-04). It trusts the tenant, as the ledger's API does, so it
+  // must be reachable only from VASPRO services. An unknown account is
+  // NOT_FOUND; a malformed ID INVALID_ARGUMENT.
+  rpc DescribeTenant(DescribeTenantRequest) returns (DescribeTenantResponse);
+}
+
+message DescribeTenantRequest {
+  string tenant_id = 1;
+}
+
+message DescribeTenantResponse {
+  string country_code = 1;
+  string currency = 2;
+  string timezone = 3;
+  string status = 4;                  // active, suspended or archived
+  string tier = 5;                    // sandbox, starter, business, financial
+  map<string, string> services = 6;   // service code → selected, enabled or suspended
+  repeated TierCap tier_caps = 7;
+}
+
+message TierCap {
+  string metric = 1;  // e.g. sms_messages
+  string period = 2;  // day or month
+  int64 value = 3;
 }
 
 message CheckTenantAccessRequest {

@@ -1,0 +1,4 @@
+POST /smpp/api/create
+Content-Type: application/x-www-form-urlencoded
+
+username=XXXXXXXX&password=XXXXXXXXXXXX&source=TESTSENDER&unique_id=SMPPREF0001&message=Test+message+0001&msisdn=254700000001&callbackURL=https%3A%2F%2Fclient.example.test%2Fdlr&metadata=&smsc=SMPPTEST&usr=smppclient01&time=2026-11-23+10%3A15%3A00

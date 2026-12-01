@@ -63,3 +63,11 @@ func Respond(w http.ResponseWriter, r *http.Request, p *Problem) {
 	w.WriteHeader(p.Status)
 	_ = json.NewEncoder(w).Encode(p)
 }
+
+// Billable is the catalogue's billable flag for c: whether a final
+// outcome with this code is charged (task 7.6). ok is false for a code
+// that isn't in the catalogue.
+func (c Code) Billable() (billable, ok bool) {
+	e, ok := registry[c]
+	return e.Billable, ok
+}

@@ -1,0 +1,1 @@
+GET /v3/callback/create?from=TESTSENDER&msg=MSG-1763882100&type=16&time=1763882100&usr=AIRTEL_TRX&message=Test+message+0001&kannel_id=ABCDEF0002&MSISDN=254700000003&dlrvalue=NACK%2FREJECTED&message_id=5000000013

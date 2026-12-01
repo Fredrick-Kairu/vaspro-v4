@@ -1,0 +1,33 @@
+{
+  "campaignId": "1000005",
+  "transactionId": "7000002",
+  "kmp_code": "TESTSENDER",
+  "recipients": 2,
+  "kmp_dlrUrl": "https://client.example.test/dlr",
+  "kmp_messageData": [
+    {
+      "kmp_sms-id": "BULK_SUBMIT_API",
+      "kmp_recipients": "254700000001",
+      "kmp_message": "Test message 0001 for contract samples.",
+      "kmp_messageType": "TRANSACTIONAL",
+      "kmp_network": "SAFARICOM",
+      "network_regex": "1",
+      "kmp_message_pages": 1,
+      "kmp_message_cost": 0.8,
+      "kmp_timestamp": "2026-11-23 10:15:00",
+      "kmp_correlator": "5000000004"
+    },
+    {
+      "kmp_sms-id": "BULK_SUBMIT_API",
+      "kmp_recipients": "254700000002",
+      "kmp_message": "Test message 0001 for contract samples.",
+      "kmp_messageType": "TRANSACTIONAL",
+      "kmp_network": "AIRTEL_KE",
+      "network_regex": "1",
+      "kmp_message_pages": 1,
+      "kmp_message_cost": 0.8,
+      "kmp_timestamp": "2026-11-23 10:15:00",
+      "kmp_correlator": "5000000005"
+    }
+  ]
+}

@@ -111,6 +111,79 @@
         "start": { "$ref": "#/$defs/keywords" }
       }
     },
+    "rate_cards": {
+      "type": "array",
+      "description": "Standard rate cards (task 7.6, data model §5's ledger.rate_cards): how many tokens one event of a service uses here, for any operator and variant unless one is named, from a date. The ledger syncs them at startup; a changed rate needs a new date. Prices are in token_prices; whether they include VAT is tax.vat_inclusive_by_default.",
+      "items": {
+        "type": "object",
+        "required": ["service", "tokens_per_event", "effective_from"],
+        "additionalProperties": false,
+        "properties": {
+          "service": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "operator": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+          "variant": { "type": "string", "enum": ["transactional", "promotional", "international"] },
+          "tokens_per_event": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]{1,6})?$" },
+          "effective_from": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+        }
+      }
+    },
+    "sms": {
+      "type": "object",
+      "description": "SMS here (task 7.3, data model §11): how long a sent message waits for a final delivery report (a Go duration in hours or minutes, at most 168h), whether one that expires is charged, the sender IDs VASPRO sends on (alphanumeric up to 11, matched ignoring case, sent as written), and how many times a message is handed to the engine. A country without it can't send SMS.",
+      "required": ["validity", "expired_billable", "sender_ids", "handoff_attempts", "bill_unknown_failure", "resubmit_backoff", "dlr_reasons", "permanent_errors"],
+      "additionalProperties": false,
+      "properties": {
+        "validity": { "type": "string", "pattern": "^[1-9][0-9]*(h|m)$" },
+        "expired_billable": { "type": "boolean" },
+        "sender_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,10}$" }
+        },
+        "handoff_attempts": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "bill_unknown_failure": {
+          "type": "boolean",
+          "description": "Task 7.9 (OQ-28): a failure whose reason isn't known (DLR-7099) is charged when the SMSC had accepted the message first. A refusal that runs out of retries never is."
+        },
+        "resubmit_backoff": {
+          "type": "array",
+          "description": "The waits before a submission the SMSC refused (Kannel type 16) is handed off again, one per retry, the last repeated; within handoff_attempts. Each more than 0 and at most 24h.",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": { "type": "string", "pattern": "^[1-9][0-9]*(h|m|s)$" }
+        },
+        "dlr_reasons": {
+          "type": "array",
+          "description": "A failed report's stat:/err: text to its DLR- reason, optionally for one operator (v3's network name). The entry naming the most of network, stat and err wins; none is DLR-7099.",
+          "items": {
+            "type": "object",
+            "required": ["code"],
+            "anyOf": [{ "required": ["stat"] }, { "required": ["err"] }],
+            "additionalProperties": false,
+            "properties": {
+              "network": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,31}$" },
+              "stat": { "type": "string", "pattern": "^[A-Z]{1,10}$" },
+              "err": { "type": "string", "pattern": "^[0-9A-Za-z]{1,8}$" },
+              "code": { "type": "string", "pattern": "^DLR-[0-9]{4}$" }
+            }
+          }
+        },
+        "permanent_errors": {
+          "type": "array",
+          "description": "err: codes, optionally for one operator, whose refused submissions are never handed off again.",
+          "items": {
+            "type": "object",
+            "required": ["err"],
+            "additionalProperties": false,
+            "properties": {
+              "network": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,31}$" },
+              "err": { "type": "string", "pattern": "^[0-9A-Za-z]{1,8}$" }
+            }
+          }
+        }
+      }
+    },
     "tax": {
       "type": "object",
       "required": ["vat_rate_basis_points", "vat_inclusive_by_default", "vat_effective_from"],

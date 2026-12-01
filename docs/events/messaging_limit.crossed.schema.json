@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/messaging_limit.crossed.schema.json",
+  "title": "messaging_limit.crossed",
+  "x-vaspro-webhook": true,
+  "description": "Published by messaging when a send first crosses one of the client's own limits (system design §5.1; task 7.12): its warning level (80% by default), or a soft limit's value reached (counting goes on past it). Once per limit, level and period. VASPRO's tier caps never send it. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "limit_id",
+    "scope",
+    "metric",
+    "period",
+    "level",
+    "value",
+    "hard",
+    "period_start"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "limit_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "account",
+        "api_client",
+        "campaign",
+        "sender_id"
+      ]
+    },
+    "scope_ref": {
+      "type": "string",
+      "description": "The API client, campaign or sender ID; absent for the account."
+    },
+    "metric": {
+      "type": "string",
+      "enum": [
+        "messages",
+        "recipients",
+        "tokens"
+      ]
+    },
+    "period": {
+      "type": "string",
+      "enum": [
+        "day",
+        "month",
+        "campaign"
+      ]
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "warning",
+        "exceeded"
+      ],
+      "description": "warning: the warning percentage reached; exceeded: a soft limit's value reached."
+    },
+    "warn_percent": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 99
+    },
+    "value": {
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]{1,6})?$"
+    },
+    "hard": {
+      "type": "boolean"
+    },
+    "period_start": {
+      "type": "string",
+      "format": "date",
+      "description": "The day or month it counts in, in the client's time zone; the campaign's start for a campaign limit."
+    }
+  },
+  "additionalProperties": false
+}

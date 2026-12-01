@@ -25,6 +25,10 @@ service ContactsService {
   // segment naming an attribute or group deleted since is
   // FAILED_PRECONDITION.
   rpc ExpandAudience(ExpandAudienceRequest) returns (stream ExpandAudienceResponse);
+  // CountAudience counts a group's or segment's contacts with consent
+  // applied: how many may be messaged and how many are blocked, by
+  // reason (task 7.11's up-front check). Errors as ExpandAudience's.
+  rpc CountAudience(CountAudienceRequest) returns (CountAudienceResponse);
   // RecordReplyKeyword records a reply that is only one of the pack's
   // stop or start words as the person's own choice for promotional
   // messages on the reply's channel. Messaging decides which client a
@@ -64,6 +68,24 @@ message ExpandAudienceRequest {
   string purpose = 5;
   // Contacts read per page, 1 to 5,000; 1,000 when 0.
   int32 page_size = 6;
+  // Resume after a page: its next_cursor (task 7.11). Empty starts at
+  // the first page. A cursor that isn't one is INVALID_ARGUMENT.
+  string cursor = 7;
+}
+
+message CountAudienceRequest {
+  string tenant_id = 1;
+  oneof audience {
+    string group_id = 2;
+    string segment_id = 3;
+  }
+  string channel = 4;
+  string purpose = 5;
+}
+
+message CountAudienceResponse {
+  int64 allowed = 1;
+  map<string, int64> blocked = 2;
 }
 
 message Recipient {
@@ -78,6 +100,8 @@ message ExpandAudienceResponse {
   map<string, int64> blocked = 2;
   // True on the stream's last page.
   bool last = 3;
+  // Where the next page starts, for a resumed stream; empty on the last.
+  string next_cursor = 4;
 }
 
 message RecordReplyKeywordRequest {

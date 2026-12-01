@@ -20,6 +20,32 @@ import (
 // app.Service.CheckAccess, the same rule accounts' own routes apply.
 type AccessChecker interface {
 	CheckAccess(ctx context.Context, userID, tenantID uuid.UUID, permission string) (app.TenantAccess, error)
+	// DescribeTenant answers with no user (task 7.4).
+	DescribeTenant(ctx context.Context, tenantID uuid.UUID) (app.TenantProfile, error)
+}
+
+// DescribeTenant implements accountsv1.AccountsServiceServer (task 7.4).
+func (s *Server) DescribeTenant(ctx context.Context, req *accountsv1.DescribeTenantRequest) (*accountsv1.DescribeTenantResponse, error) {
+	tenantID, err := uuid.Parse(req.GetTenantId())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "tenant_id must be a UUID")
+	}
+	p, err := s.access.DescribeTenant(ctx, tenantID)
+	switch {
+	case err == nil:
+	case errors.Is(err, app.ErrNotFound):
+		return nil, status.Error(codes.NotFound, "no such account")
+	default:
+		return nil, status.Error(codes.Internal, "describing the account failed")
+	}
+	out := &accountsv1.DescribeTenantResponse{
+		CountryCode: p.CountryCode, Currency: p.Currency, Timezone: p.Timezone,
+		Status: p.Status, Tier: string(p.Tier), Services: p.Services,
+	}
+	for _, c := range p.TierCaps {
+		out.TierCaps = append(out.TierCaps, &accountsv1.TierCap{Metric: c.Metric, Period: c.Period, Value: c.Value})
+	}
+	return out, nil
 }
 
 // Server implements accountsv1.AccountsServiceServer.

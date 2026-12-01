@@ -71,3 +71,41 @@ func (q *Queries) GetTierCap(ctx context.Context, arg GetTierCapParams) (Account
 	)
 	return i, err
 }
+
+const listTierCaps = `-- name: ListTierCaps :many
+SELECT country_code, tier, metric, period, value FROM accounts.tier_caps
+WHERE country_code = $1 AND tier = $2
+ORDER BY metric, period
+`
+
+type ListTierCapsParams struct {
+	CountryCode string       `json:"country_code"`
+	Tier        AccountsTier `json:"tier"`
+}
+
+// A country and tier's caps (task 7.4), day before month.
+func (q *Queries) ListTierCaps(ctx context.Context, arg ListTierCapsParams) ([]AccountsTierCap, error) {
+	rows, err := q.db.Query(ctx, listTierCaps, arg.CountryCode, arg.Tier)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AccountsTierCap
+	for rows.Next() {
+		var i AccountsTierCap
+		if err := rows.Scan(
+			&i.CountryCode,
+			&i.Tier,
+			&i.Metric,
+			&i.Period,
+			&i.Value,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

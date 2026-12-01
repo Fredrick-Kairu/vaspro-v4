@@ -268,6 +268,27 @@ func (s *Server) GetBalances(ctx context.Context, req *ledgerv1.GetBalancesReque
 	return out, nil
 }
 
+// RateFor implements ledgerv1.LedgerServiceServer (task 7.6).
+func (s *Server) RateFor(ctx context.Context, req *ledgerv1.RateForRequest) (*ledgerv1.RateForResponse, error) {
+	tenant, err := requiredTenant(req.GetTenantId())
+	if err != nil {
+		return nil, err
+	}
+	if req.GetAtUnix() <= 0 {
+		return nil, invalid("at_unix must be set")
+	}
+	r, err := s.svc.RateFor(ctx, app.RateQuery{
+		Tenant: tenant, Service: req.GetServiceCode(), Country: req.GetCountryCode(),
+		Operator: req.GetOperatorCode(), Variant: req.GetVariant(), At: time.Unix(req.GetAtUnix(), 0).UTC(),
+	})
+	if err != nil {
+		return nil, s.toStatus(err)
+	}
+	return &ledgerv1.RateForResponse{
+		RateCardId: r.CardID.String(), TokensPerEvent: r.TokensPerEvent.String(), PricesIncludeTax: r.PricesIncludeTax,
+	}, nil
+}
+
 // ListClearingEntries implements ledgerv1.LedgerServiceServer (task
 // 4.6): a bad request is INVALID_ARGUMENT.
 func (s *Server) ListClearingEntries(ctx context.Context, req *ledgerv1.ListClearingEntriesRequest) (*ledgerv1.ListClearingEntriesResponse, error) {
@@ -317,6 +338,8 @@ func (s *Server) toStatus(err error) error {
 		return withCode(codes.FailedPrecondition, problem.VAL4016, err.Error())
 	case errors.Is(err, domain.ErrReversalNotCovered):
 		return withCode(codes.FailedPrecondition, problem.BAL4007, err.Error())
+	case errors.Is(err, app.ErrNoRate):
+		return withCode(codes.NotFound, problem.BAL4008, err.Error())
 	}
 	s.log.Error("ledger: request failed", "error", err)
 	return withCode(codes.Internal, problem.SYS9000, "internal error")

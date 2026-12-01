@@ -167,6 +167,11 @@ func (s *Service) Run(ctx context.Context) error {
 	if err := s.app.SyncTaxRates(ctx); err != nil {
 		return fmt.Errorf("ledger: syncing tax rates from the packs: %w", err)
 	}
+	// And of the standard rate cards (task 7.6); a changed rate without a
+	// new date stops startup.
+	if err := s.app.SyncRateCards(ctx); err != nil {
+		return fmt.Errorf("ledger: syncing rate cards from the packs: %w", err)
+	}
 	if err := s.bus.EnsureStream(ctx, "LEDGER_EVENTS", []string{"ledger.>"}); err != nil {
 		return fmt.Errorf("ledger: ensuring stream: %w", err)
 	}

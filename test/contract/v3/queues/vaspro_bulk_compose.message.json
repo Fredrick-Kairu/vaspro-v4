@@ -1,0 +1,12 @@
+{
+  "action": "BulkGroupCompose",
+  "sms_pages": 1,
+  "callback_url": "https://client.example.test/dlr",
+  "billable_amount": "0.80",
+  "transaction_id": "7000001",
+  "recipients": "250",
+  "short_code": "TESTSENDER",
+  "message": "Test message 0001 for contract samples.",
+  "campaign_id": "1000003",
+  "list_ids": "4001"
+}
