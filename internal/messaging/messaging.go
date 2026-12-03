@@ -216,7 +216,7 @@ func New(cfg Config, pool *db.Pool, rdb *cache.Cache, b *bus.Bus, c Clients) (*S
 	if cfg.HandOffBatch < 1 || cfg.HandOffPoll <= 0 || cfg.EngineRetry <= 0 || cfg.SettleInterval <= 0 || cfg.CampaignPoll <= 0 || cfg.SandboxPoll <= 0 {
 		return nil, fmt.Errorf("messaging: MESSAGING_HANDOFF_BATCH, _HANDOFF_POLL, _ENGINE_RETRY, _SETTLE_INTERVAL, _CAMPAIGN_POLL and _SANDBOX_POLL must be positive")
 	}
-	sandboxes, err := loadSandboxes(cfg.PacksDir)
+	sandboxes, err := packs.LoadSandboxes(cfg.PacksDir)
 	if err != nil {
 		return nil, err
 	}
@@ -257,23 +257,6 @@ func New(cfg Config, pool *db.Pool, rdb *cache.Cache, b *bus.Bus, c Clients) (*S
 		svc.simulator = adapters.NewSimulator(sb, clock.Real{}, a.ScheduleSandboxReports)
 	}
 	return svc, nil
-}
-
-// loadSandboxes loads every <cc>/sandbox.yaml in dir, by country code.
-func loadSandboxes(dir string) (map[string]*packs.Sandbox, error) {
-	paths, err := filepath.Glob(filepath.Join(dir, "*", "sandbox.yaml"))
-	if err != nil {
-		return nil, fmt.Errorf("messaging: finding sandbox files: %w", err)
-	}
-	out := map[string]*packs.Sandbox{}
-	for _, path := range paths {
-		sb, err := packs.LoadSandbox(filepath.Join(dir, "sandbox.schema.json"), path)
-		if err != nil {
-			return nil, fmt.Errorf("messaging: %w", err)
-		}
-		out[sb.CountryCode] = sb
-	}
-	return out, nil
 }
 
 // inlineWait is the app's: zero there takes the default, so a configured

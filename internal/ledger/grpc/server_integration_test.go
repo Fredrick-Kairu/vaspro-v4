@@ -19,8 +19,10 @@ import (
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/ledger/app"
 	ledgergrpc "github.com/Fredrick-Kairu/vaspro-v4/internal/ledger/grpc"
 	vasdb "github.com/Fredrick-Kairu/vaspro-v4/internal/platform/db"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/packs"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/testkit"
 	ledgerv1 "github.com/Fredrick-Kairu/vaspro-v4/proto/ledger/v1"
+	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/tenantcheck"
 )
 
 var now = time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC)
@@ -47,7 +49,11 @@ func newClientWithDB(t *testing.T) (ledgerv1.LedgerServiceClient, *vasdb.Pool) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	svc := app.New(app.Deps{Pool: pool, Clock: testkit.NewClock(now)})
+	sb, err := packs.LoadSandbox("../../../packs/sandbox.schema.json", "../../../packs/ke/sandbox.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := app.New(app.Deps{Pool: pool, Clock: testkit.NewClock(now), Accounts: tenantcheck.New(), Sandboxes: map[string]*packs.Sandbox{"KE": sb}})
 	// The SMS list price, KES 0.80 (staff entry is 3.4b's API).
 	if _, err := pg.Pool.Exec(ctx, `
 		INSERT INTO ledger.token_prices (id, service_code, currency, minor_per_token, status, effective_from, created_by, approved_by)
@@ -475,5 +481,63 @@ func TestLedgerService_RateFor(t *testing.T) {
 			_, err := client.RateFor(ctx, req)
 			wantStatus(t, err, codes.InvalidArgument, "VAL-4000")
 		})
+	}
+}
+
+// TestLedgerService_SandboxHoldShowsItsAutoBuy: a first sandbox hold is
+// credited the month's XTS and buys its tokens through the starting
+// auto-buy rule, and the response says what it bought (task 8.2b).
+func TestLedgerService_SandboxHoldShowsItsAutoBuy(t *testing.T) {
+	client := newClient(t)
+	ctx := context.Background()
+	tenant := uuid.NewString()
+	req := &ledgerv1.PlaceHoldRequest{
+		TenantId: tenant, Account: &ledgerv1.AccountRef{Type: "service_wallet", ServiceCode: "sms", Currency: "XTS"},
+		ReferenceType: "message", ReferenceId: uuid.NewString(), Tokens: "1", ExpiresAtUnix: now.Add(time.Hour).Unix(),
+	}
+	res, err := client.PlaceHold(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := res.GetAutoBuy()
+	if b.GetTokens() != "1000" || b.GetCostMinor() != 80000 || b.GetLotId() == "" || b.GetTransactionId() == "" {
+		t.Fatalf("auto-buy %+v", b)
+	}
+	again, err := client.PlaceHold(ctx, &ledgerv1.PlaceHoldRequest{
+		TenantId: tenant, Account: req.GetAccount(), ReferenceType: "message", ReferenceId: uuid.NewString(), Tokens: "1", ExpiresAtUnix: req.GetExpiresAtUnix(),
+	})
+	if err != nil || again.GetAutoBuy() != nil {
+		t.Fatalf("a hold that bought nothing reports %+v, %v", again.GetAutoBuy(), err)
+	}
+}
+
+// TestLedgerService_HasLiveTopup: the go-live checklist's question (task
+// 8.5) over gRPC.
+func TestLedgerService_HasLiveTopup(t *testing.T) {
+	client := newClient(t)
+	ctx := context.Background()
+	tenant := uuid.NewString()
+	ask := func() bool {
+		t.Helper()
+		got, err := client.HasLiveTopup(ctx, &ledgerv1.HasLiveTopupRequest{TenantId: tenant})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.GetHas()
+	}
+	if ask() {
+		t.Fatal("nothing posted, yet a top-up")
+	}
+	mpesa := &ledgerv1.AccountRef{Type: "provider_clearing", Rail: "mpesa_ke", Currency: "KES"}
+	main := &ledgerv1.AccountRef{Type: "main_wallet", Currency: "KES"}
+	if _, err := client.PostTransaction(ctx, &ledgerv1.PostTransactionRequest{TenantId: tenant,
+		Posting: posting("topup", line(mpesa, "D", 150000), line(main, "C", 150000))}); err != nil {
+		t.Fatal(err)
+	}
+	if !ask() {
+		t.Fatal("an M-Pesa top-up isn't one")
+	}
+	if _, err := client.HasLiveTopup(ctx, &ledgerv1.HasLiveTopupRequest{TenantId: "nope"}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("a malformed tenant: %v", err)
 	}
 }

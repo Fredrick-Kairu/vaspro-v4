@@ -264,7 +264,7 @@ func (s *Service) endpointFailed(ctx context.Context, tx pgx.Tx, q *store.Querie
 		return fmt.Errorf("app: %w", err)
 	}
 	env, err := events.New(eventID, "webhook_endpoint.disabled", 1, ep.TenantID, now, "", map[string]any{
-		"tenant_id": ep.TenantID, "endpoint_id": ep.ID, "reason": "failing",
+		"tenant_id": ep.TenantID, "environment": ep.Environment, "endpoint_id": ep.ID, "reason": "failing",
 		"failing_since": since.Time.UTC(), "disabled_at": now.UTC(), "dead_deliveries": dead,
 	})
 	if err != nil {

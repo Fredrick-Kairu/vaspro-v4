@@ -120,7 +120,7 @@ func (s *Service) changeTierTx(ctx context.Context, tx pgx.Tx, req ChangeTierReq
 	if err != nil {
 		return fmt.Errorf("app: generating event id: %w", err)
 	}
-	env, err := platformevents.New(eventID, "tenant.tier_changed", 1, req.TenantID, s.clk.Now(), "", data)
+	env, err := platformevents.New(eventID, "tenant.tier_changed", 1, req.TenantID, s.clk.Now(), "", withEnvironment("tenant.tier_changed", data))
 	if err != nil {
 		return fmt.Errorf("app: building tenant.tier_changed event: %w", err)
 	}

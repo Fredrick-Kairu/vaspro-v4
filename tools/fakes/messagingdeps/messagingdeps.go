@@ -276,12 +276,15 @@ func (c *Contacts) CheckConsent(_ context.Context, _ uuid.UUID, _ string, number
 // Ledger fakes the ledger's rates and token holds: a rate per country
 // (none until set), and SMS tokens per tenant that holds draw on.
 type Ledger struct {
-	mu       sync.Mutex
-	rates    map[string]decimal.Decimal
-	tokens   map[uuid.UUID]decimal.Decimal
-	held     map[adapters.HoldRef]adapters.TokenHold
-	settled  map[adapters.HoldRef]Settled
-	holdFail bool
+	mu     sync.Mutex
+	rates  map[string]decimal.Decimal
+	tokens map[pool]decimal.Decimal
+	held   map[adapters.HoldRef]adapters.TokenHold
+	// noSandboxAutoBuy turns off the sandbox wallets' starting auto-buy.
+	noSandboxAutoBuy bool
+	autoBuys         int
+	settled          map[adapters.HoldRef]Settled
+	holdFail         bool
 	// settleCalls counts every SettleHold, accepted or refused.
 	settleCalls map[adapters.HoldRef]int
 	settleFail  bool
@@ -300,7 +303,7 @@ type Settled struct {
 
 func NewLedger() *Ledger {
 	return &Ledger{
-		rates: map[string]decimal.Decimal{}, tokens: map[uuid.UUID]decimal.Decimal{},
+		rates: map[string]decimal.Decimal{}, tokens: map[pool]decimal.Decimal{},
 		held: map[adapters.HoldRef]adapters.TokenHold{}, settled: map[adapters.HoldRef]Settled{},
 		settleCalls: map[adapters.HoldRef]int{},
 	}
@@ -345,8 +348,30 @@ func (l *Ledger) RemoveRate(country string) {
 func (l *Ledger) Fund(tenant uuid.UUID, tokens decimal.Decimal) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.tokens[tenant] = l.tokens[tenant].Add(tokens)
+	l.tokens[pool{tenant, false}] = l.tokens[pool{tenant, false}].Add(tokens)
 }
+
+// pool is a tenant's live or sandbox (XTS) SMS tokens.
+type pool struct {
+	tenant  uuid.UUID
+	sandbox bool
+}
+
+func poolOf(tenant uuid.UUID, currency string) pool { return pool{tenant, currency == SandboxCurrency} }
+
+// SandboxCurrency is the ledger's sandbox money (task 8.2b).
+const SandboxCurrency = "XTS"
+
+// SandboxAutoBuy is what the fake buys into an empty sandbox wallet, as
+// the ledger's starting rule does (1,000 tokens at 0.80, task 8.2b).
+var SandboxAutoBuy = adapters.AutoBuy{Tokens: decimal.NewFromInt(1000), CostMinor: 80000}
+
+// NoSandboxAutoBuy turns the sandbox wallets' starting rule off, as a
+// developer can.
+func (l *Ledger) NoSandboxAutoBuy() { l.mu.Lock(); l.noSandboxAutoBuy = true; l.mu.Unlock() }
+
+// AutoBuys is how many sandbox auto-buys the fake made.
+func (l *Ledger) AutoBuys() int { l.mu.Lock(); defer l.mu.Unlock(); return l.autoBuys }
 
 // FailHolds makes every hold error, as the ledger being down would.
 func (l *Ledger) FailHolds() { l.mu.Lock(); l.holdFail = true; l.mu.Unlock() }
@@ -366,13 +391,20 @@ func (l *Ledger) Holds() map[adapters.HoldRef]adapters.TokenHold {
 func (l *Ledger) Available(tenant uuid.UUID) decimal.Decimal {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.available(tenant)
+	return l.available(pool{tenant, false})
 }
 
-func (l *Ledger) available(tenant uuid.UUID) decimal.Decimal {
-	free := l.tokens[tenant]
+// AvailableSandbox is the tenant's sandbox tokens not held.
+func (l *Ledger) AvailableSandbox(tenant uuid.UUID) decimal.Decimal {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.available(pool{tenant, true})
+}
+
+func (l *Ledger) available(p pool) decimal.Decimal {
+	free := l.tokens[p]
 	for _, h := range l.held {
-		if h.Tenant == tenant {
+		if poolOf(h.Tenant, h.Currency) == p {
 			free = free.Sub(h.Tokens)
 		}
 	}
@@ -380,8 +412,10 @@ func (l *Ledger) available(tenant uuid.UUID) decimal.Decimal {
 }
 
 // AvailableTokens implements adapters.Ledger.
-func (l *Ledger) AvailableTokens(_ context.Context, tenant uuid.UUID, _ string) (decimal.Decimal, error) {
-	return l.Available(tenant), nil
+func (l *Ledger) AvailableTokens(_ context.Context, tenant uuid.UUID, currency string) (decimal.Decimal, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.available(poolOf(tenant, currency)), nil
 }
 
 // RateFor implements adapters.Ledger.
@@ -396,17 +430,26 @@ func (l *Ledger) RateFor(_ context.Context, q adapters.RateQuery) (decimal.Decim
 }
 
 // HoldTokens implements adapters.Ledger; the same hold again is a replay.
-func (l *Ledger) HoldTokens(_ context.Context, h adapters.TokenHold) error {
+func (l *Ledger) HoldTokens(_ context.Context, h adapters.TokenHold) (*adapters.AutoBuy, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.holdFail {
-		return ErrDown
+		return nil, ErrDown
 	}
 	if _, ok := l.held[h.Ref]; ok {
-		return nil
+		return nil, nil
 	}
-	if l.available(h.Tenant).LessThan(h.Tokens) {
-		return adapters.ErrInsufficientTokens
+	p := poolOf(h.Tenant, h.Currency)
+	var bought *adapters.AutoBuy
+	if p.sandbox && !l.noSandboxAutoBuy && l.available(p).LessThan(h.Tokens.Add(decimal.NewFromInt(100))) {
+		b := SandboxAutoBuy
+		b.TransactionID = uuid.New()
+		l.tokens[p] = l.tokens[p].Add(b.Tokens)
+		l.autoBuys++
+		bought = &b
+	}
+	if l.available(p).LessThan(h.Tokens) {
+		return nil, adapters.ErrInsufficientTokens
 	}
 	l.held[h.Ref] = h
 	if fn := l.onHold; fn != nil {
@@ -414,7 +457,7 @@ func (l *Ledger) HoldTokens(_ context.Context, h adapters.TokenHold) error {
 		fn(h)
 		l.mu.Lock()
 	}
-	return nil
+	return bought, nil
 }
 
 // SettleHold implements adapters.Ledger.
@@ -425,11 +468,13 @@ func (l *Ledger) SettleHold(_ context.Context, tenant uuid.UUID, ref adapters.Ho
 	if l.settleFail {
 		return errors.New("messagingdeps: the ledger is down")
 	}
-	if _, ok := l.held[ref]; !ok {
+	h, ok := l.held[ref]
+	if !ok {
 		return errors.New("messagingdeps: no such hold")
 	}
 	delete(l.held, ref)
-	l.tokens[tenant] = l.tokens[tenant].Sub(tokens)
+	p := poolOf(tenant, h.Currency)
+	l.tokens[p] = l.tokens[p].Sub(tokens)
 	l.settled[ref] = Settled{Tokens: tokens, Events: events}
 	return nil
 }

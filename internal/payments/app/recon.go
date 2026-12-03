@@ -112,6 +112,9 @@ func (s *Service) ImportStatement(ctx context.Context, staff, railAccountID uuid
 	if err != nil {
 		return ImportSummary{}, err
 	}
+	if acct.RailCode == SandboxRail {
+		return ImportSummary{}, fmt.Errorf("%w: the sandbox paybill has no statement", ErrValidation)
+	}
 	pack, err := s.railPack(acct.RailCode)
 	if err != nil {
 		return ImportSummary{}, err
@@ -378,6 +381,9 @@ func (s *Service) CheckStatements(ctx context.Context) (int, error) {
 	}
 	reported := 0
 	for _, pb := range paybills {
+		if pb.RailCode == SandboxRail { // reconciliation is live money's (task 8.2c)
+			continue
+		}
 		pack, err := s.railPack(pb.RailCode)
 		if err != nil {
 			return reported, err

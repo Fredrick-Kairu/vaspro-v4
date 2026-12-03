@@ -76,6 +76,7 @@ type testTokenOpts struct {
 	environment string
 	scope       string
 	ipAllowlist string
+	extra       map[string]string // more claims: the explorer's sid, uid and via (task 8.3)
 }
 
 func signTestToken(t *testing.T, priv ed25519.PrivateKey, opts testTokenOpts) string {
@@ -99,6 +100,9 @@ func signTestToken(t *testing.T, priv ed25519.PrivateKey, opts testTokenOpts) st
 		Claim("env", opts.environment).
 		Claim("scope", opts.scope).
 		Claim("ip_allowlist", opts.ipAllowlist)
+	for k, v := range opts.extra {
+		builder = builder.Claim(k, v)
+	}
 	if opts.audience != "" {
 		builder = builder.Audience([]string{opts.audience})
 	}

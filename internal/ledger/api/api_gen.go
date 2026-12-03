@@ -257,6 +257,12 @@ type BalanceType string
 // BalanceList defines model for BalanceList.
 type BalanceList struct {
 	Balances []Balance `json:"balances"`
+
+	// SandboxCreditResetsAt When the account's sandbox credit next resets: the start of next month in the account's time zone.
+	// Present once the account has sandbox money (currency XTS, shown as "KES (test)").
+	// The month's credit tops the sandbox main wallet up to the country's level on its first sandbox
+	// hold, purchase or balance read.
+	SandboxCreditResetsAt *time.Time `json:"sandbox_credit_resets_at,omitempty"`
 }
 
 // DevTopUp defines model for DevTopUp.
@@ -521,7 +527,7 @@ type TenantID = string
 
 // CreateDevTopUpParams defines parameters for CreateDevTopUp.
 type CreateDevTopUpParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -535,19 +541,19 @@ type ListReversalsParams struct {
 
 // CreateReversalParams defines parameters for CreateReversal.
 type CreateReversalParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // ApproveReversalParams defines parameters for ApproveReversal.
 type ApproveReversalParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // RejectReversalParams defines parameters for RejectReversal.
 type RejectReversalParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -565,19 +571,19 @@ type ListTokenPricesParamsStatus string
 
 // CreateTokenPriceParams defines parameters for CreateTokenPrice.
 type CreateTokenPriceParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // ApproveTokenPriceParams defines parameters for ApproveTokenPrice.
 type ApproveTokenPriceParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // WithdrawTokenPriceParams defines parameters for WithdrawTokenPrice.
 type WithdrawTokenPriceParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -591,13 +597,13 @@ type GetStatementParams struct {
 
 // SetTenantAutoBuyRuleParams defines parameters for SetTenantAutoBuyRule.
 type SetTenantAutoBuyRuleParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateTokenPurchaseParams defines parameters for CreateTokenPurchase.
 type CreateTokenPurchaseParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 

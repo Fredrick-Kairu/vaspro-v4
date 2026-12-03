@@ -399,6 +399,110 @@ func (x *IsStepUpFreshResponse) GetFresh() bool {
 	return false
 }
 
+type CheckExplorerSessionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	TenantId      string                 `protobuf:"bytes,3,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckExplorerSessionRequest) Reset() {
+	*x = CheckExplorerSessionRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckExplorerSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckExplorerSessionRequest) ProtoMessage() {}
+
+func (x *CheckExplorerSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckExplorerSessionRequest.ProtoReflect.Descriptor instead.
+func (*CheckExplorerSessionRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *CheckExplorerSessionRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *CheckExplorerSessionRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *CheckExplorerSessionRequest) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+type CheckExplorerSessionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Valid         bool                   `protobuf:"varint,1,opt,name=valid,proto3" json:"valid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckExplorerSessionResponse) Reset() {
+	*x = CheckExplorerSessionResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckExplorerSessionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckExplorerSessionResponse) ProtoMessage() {}
+
+func (x *CheckExplorerSessionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckExplorerSessionResponse.ProtoReflect.Descriptor instead.
+func (*CheckExplorerSessionResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *CheckExplorerSessionResponse) GetValid() bool {
+	if x != nil {
+		return x.Valid
+	}
+	return false
+}
+
 type GetUsersRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	UserIds       []string               `protobuf:"bytes,1,rep,name=user_ids,json=userIds,proto3" json:"user_ids,omitempty"`
@@ -408,7 +512,7 @@ type GetUsersRequest struct {
 
 func (x *GetUsersRequest) Reset() {
 	*x = GetUsersRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[8]
+	mi := &file_identity_v1_identity_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -420,7 +524,7 @@ func (x *GetUsersRequest) String() string {
 func (*GetUsersRequest) ProtoMessage() {}
 
 func (x *GetUsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[8]
+	mi := &file_identity_v1_identity_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -433,7 +537,7 @@ func (x *GetUsersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUsersRequest.ProtoReflect.Descriptor instead.
 func (*GetUsersRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{8}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetUsersRequest) GetUserIds() []string {
@@ -454,7 +558,7 @@ type User struct {
 
 func (x *User) Reset() {
 	*x = User{}
-	mi := &file_identity_v1_identity_proto_msgTypes[9]
+	mi := &file_identity_v1_identity_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -466,7 +570,7 @@ func (x *User) String() string {
 func (*User) ProtoMessage() {}
 
 func (x *User) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[9]
+	mi := &file_identity_v1_identity_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -479,7 +583,7 @@ func (x *User) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use User.ProtoReflect.Descriptor instead.
 func (*User) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{9}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *User) GetUserId() string {
@@ -512,7 +616,7 @@ type GetUsersResponse struct {
 
 func (x *GetUsersResponse) Reset() {
 	*x = GetUsersResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[10]
+	mi := &file_identity_v1_identity_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -524,7 +628,7 @@ func (x *GetUsersResponse) String() string {
 func (*GetUsersResponse) ProtoMessage() {}
 
 func (x *GetUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[10]
+	mi := &file_identity_v1_identity_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -537,7 +641,7 @@ func (x *GetUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUsersResponse.ProtoReflect.Descriptor instead.
 func (*GetUsersResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{10}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetUsersResponse) GetUsers() []*User {
@@ -556,7 +660,7 @@ type IsStaffRequest struct {
 
 func (x *IsStaffRequest) Reset() {
 	*x = IsStaffRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[11]
+	mi := &file_identity_v1_identity_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -568,7 +672,7 @@ func (x *IsStaffRequest) String() string {
 func (*IsStaffRequest) ProtoMessage() {}
 
 func (x *IsStaffRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[11]
+	mi := &file_identity_v1_identity_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -581,7 +685,7 @@ func (x *IsStaffRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IsStaffRequest.ProtoReflect.Descriptor instead.
 func (*IsStaffRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{11}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *IsStaffRequest) GetUserId() string {
@@ -603,7 +707,7 @@ type IsStaffResponse struct {
 
 func (x *IsStaffResponse) Reset() {
 	*x = IsStaffResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[12]
+	mi := &file_identity_v1_identity_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -615,7 +719,7 @@ func (x *IsStaffResponse) String() string {
 func (*IsStaffResponse) ProtoMessage() {}
 
 func (x *IsStaffResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[12]
+	mi := &file_identity_v1_identity_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -628,7 +732,7 @@ func (x *IsStaffResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IsStaffResponse.ProtoReflect.Descriptor instead.
 func (*IsStaffResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{12}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *IsStaffResponse) GetIsStaff() bool {
@@ -654,7 +758,7 @@ type GetStaffByEmailRequest struct {
 
 func (x *GetStaffByEmailRequest) Reset() {
 	*x = GetStaffByEmailRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[13]
+	mi := &file_identity_v1_identity_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -666,7 +770,7 @@ func (x *GetStaffByEmailRequest) String() string {
 func (*GetStaffByEmailRequest) ProtoMessage() {}
 
 func (x *GetStaffByEmailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[13]
+	mi := &file_identity_v1_identity_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -679,7 +783,7 @@ func (x *GetStaffByEmailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStaffByEmailRequest.ProtoReflect.Descriptor instead.
 func (*GetStaffByEmailRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{13}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetStaffByEmailRequest) GetEmail() string {
@@ -698,7 +802,7 @@ type GetStaffByEmailResponse struct {
 
 func (x *GetStaffByEmailResponse) Reset() {
 	*x = GetStaffByEmailResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[14]
+	mi := &file_identity_v1_identity_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -710,7 +814,7 @@ func (x *GetStaffByEmailResponse) String() string {
 func (*GetStaffByEmailResponse) ProtoMessage() {}
 
 func (x *GetStaffByEmailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[14]
+	mi := &file_identity_v1_identity_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -723,7 +827,7 @@ func (x *GetStaffByEmailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStaffByEmailResponse.ProtoReflect.Descriptor instead.
 func (*GetStaffByEmailResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{14}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetStaffByEmailResponse) GetUserId() string {
@@ -758,7 +862,14 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"-\n" +
 	"\x15IsStepUpFreshResponse\x12\x14\n" +
-	"\x05fresh\x18\x01 \x01(\bR\x05fresh\",\n" +
+	"\x05fresh\x18\x01 \x01(\bR\x05fresh\"r\n" +
+	"\x1bCheckExplorerSessionRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +
+	"\ttenant_id\x18\x03 \x01(\tR\btenantId\"4\n" +
+	"\x1cCheckExplorerSessionResponse\x12\x14\n" +
+	"\x05valid\x18\x01 \x01(\bR\x05valid\",\n" +
 	"\x0fGetUsersRequest\x12\x19\n" +
 	"\buser_ids\x18\x01 \x03(\tR\auserIds\"R\n" +
 	"\x04User\x12\x17\n" +
@@ -775,12 +886,13 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x16GetStaffByEmailRequest\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\"2\n" +
 	"\x17GetStaffByEmailResponse\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId2\xe4\x04\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId2\xd1\x05\n" +
 	"\x0fIdentityService\x12Y\n" +
 	"\x0eResolveSession\x12\".identity.v1.ResolveSessionRequest\x1a#.identity.v1.ResolveSessionResponse\x12V\n" +
 	"\rEnsureInvitee\x12!.identity.v1.EnsureInviteeRequest\x1a\".identity.v1.EnsureInviteeResponse\x12Y\n" +
 	"\x0eSendInvitation\x12\".identity.v1.SendInvitationRequest\x1a#.identity.v1.SendInvitationResponse\x12V\n" +
-	"\rIsStepUpFresh\x12!.identity.v1.IsStepUpFreshRequest\x1a\".identity.v1.IsStepUpFreshResponse\x12G\n" +
+	"\rIsStepUpFresh\x12!.identity.v1.IsStepUpFreshRequest\x1a\".identity.v1.IsStepUpFreshResponse\x12k\n" +
+	"\x14CheckExplorerSession\x12(.identity.v1.CheckExplorerSessionRequest\x1a).identity.v1.CheckExplorerSessionResponse\x12G\n" +
 	"\bGetUsers\x12\x1c.identity.v1.GetUsersRequest\x1a\x1d.identity.v1.GetUsersResponse\x12D\n" +
 	"\aIsStaff\x12\x1b.identity.v1.IsStaffRequest\x1a\x1c.identity.v1.IsStaffResponse\x12\\\n" +
 	"\x0fGetStaffByEmail\x12#.identity.v1.GetStaffByEmailRequest\x1a$.identity.v1.GetStaffByEmailResponseBBZ@github.com/Fredrick-Kairu/vaspro-v4/proto/identity/v1;identityv1b\x06proto3"
@@ -797,42 +909,46 @@ func file_identity_v1_identity_proto_rawDescGZIP() []byte {
 	return file_identity_v1_identity_proto_rawDescData
 }
 
-var file_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_identity_v1_identity_proto_goTypes = []any{
-	(*ResolveSessionRequest)(nil),   // 0: identity.v1.ResolveSessionRequest
-	(*ResolveSessionResponse)(nil),  // 1: identity.v1.ResolveSessionResponse
-	(*EnsureInviteeRequest)(nil),    // 2: identity.v1.EnsureInviteeRequest
-	(*EnsureInviteeResponse)(nil),   // 3: identity.v1.EnsureInviteeResponse
-	(*SendInvitationRequest)(nil),   // 4: identity.v1.SendInvitationRequest
-	(*SendInvitationResponse)(nil),  // 5: identity.v1.SendInvitationResponse
-	(*IsStepUpFreshRequest)(nil),    // 6: identity.v1.IsStepUpFreshRequest
-	(*IsStepUpFreshResponse)(nil),   // 7: identity.v1.IsStepUpFreshResponse
-	(*GetUsersRequest)(nil),         // 8: identity.v1.GetUsersRequest
-	(*User)(nil),                    // 9: identity.v1.User
-	(*GetUsersResponse)(nil),        // 10: identity.v1.GetUsersResponse
-	(*IsStaffRequest)(nil),          // 11: identity.v1.IsStaffRequest
-	(*IsStaffResponse)(nil),         // 12: identity.v1.IsStaffResponse
-	(*GetStaffByEmailRequest)(nil),  // 13: identity.v1.GetStaffByEmailRequest
-	(*GetStaffByEmailResponse)(nil), // 14: identity.v1.GetStaffByEmailResponse
+	(*ResolveSessionRequest)(nil),        // 0: identity.v1.ResolveSessionRequest
+	(*ResolveSessionResponse)(nil),       // 1: identity.v1.ResolveSessionResponse
+	(*EnsureInviteeRequest)(nil),         // 2: identity.v1.EnsureInviteeRequest
+	(*EnsureInviteeResponse)(nil),        // 3: identity.v1.EnsureInviteeResponse
+	(*SendInvitationRequest)(nil),        // 4: identity.v1.SendInvitationRequest
+	(*SendInvitationResponse)(nil),       // 5: identity.v1.SendInvitationResponse
+	(*IsStepUpFreshRequest)(nil),         // 6: identity.v1.IsStepUpFreshRequest
+	(*IsStepUpFreshResponse)(nil),        // 7: identity.v1.IsStepUpFreshResponse
+	(*CheckExplorerSessionRequest)(nil),  // 8: identity.v1.CheckExplorerSessionRequest
+	(*CheckExplorerSessionResponse)(nil), // 9: identity.v1.CheckExplorerSessionResponse
+	(*GetUsersRequest)(nil),              // 10: identity.v1.GetUsersRequest
+	(*User)(nil),                         // 11: identity.v1.User
+	(*GetUsersResponse)(nil),             // 12: identity.v1.GetUsersResponse
+	(*IsStaffRequest)(nil),               // 13: identity.v1.IsStaffRequest
+	(*IsStaffResponse)(nil),              // 14: identity.v1.IsStaffResponse
+	(*GetStaffByEmailRequest)(nil),       // 15: identity.v1.GetStaffByEmailRequest
+	(*GetStaffByEmailResponse)(nil),      // 16: identity.v1.GetStaffByEmailResponse
 }
 var file_identity_v1_identity_proto_depIdxs = []int32{
-	9,  // 0: identity.v1.GetUsersResponse.users:type_name -> identity.v1.User
+	11, // 0: identity.v1.GetUsersResponse.users:type_name -> identity.v1.User
 	0,  // 1: identity.v1.IdentityService.ResolveSession:input_type -> identity.v1.ResolveSessionRequest
 	2,  // 2: identity.v1.IdentityService.EnsureInvitee:input_type -> identity.v1.EnsureInviteeRequest
 	4,  // 3: identity.v1.IdentityService.SendInvitation:input_type -> identity.v1.SendInvitationRequest
 	6,  // 4: identity.v1.IdentityService.IsStepUpFresh:input_type -> identity.v1.IsStepUpFreshRequest
-	8,  // 5: identity.v1.IdentityService.GetUsers:input_type -> identity.v1.GetUsersRequest
-	11, // 6: identity.v1.IdentityService.IsStaff:input_type -> identity.v1.IsStaffRequest
-	13, // 7: identity.v1.IdentityService.GetStaffByEmail:input_type -> identity.v1.GetStaffByEmailRequest
-	1,  // 8: identity.v1.IdentityService.ResolveSession:output_type -> identity.v1.ResolveSessionResponse
-	3,  // 9: identity.v1.IdentityService.EnsureInvitee:output_type -> identity.v1.EnsureInviteeResponse
-	5,  // 10: identity.v1.IdentityService.SendInvitation:output_type -> identity.v1.SendInvitationResponse
-	7,  // 11: identity.v1.IdentityService.IsStepUpFresh:output_type -> identity.v1.IsStepUpFreshResponse
-	10, // 12: identity.v1.IdentityService.GetUsers:output_type -> identity.v1.GetUsersResponse
-	12, // 13: identity.v1.IdentityService.IsStaff:output_type -> identity.v1.IsStaffResponse
-	14, // 14: identity.v1.IdentityService.GetStaffByEmail:output_type -> identity.v1.GetStaffByEmailResponse
-	8,  // [8:15] is the sub-list for method output_type
-	1,  // [1:8] is the sub-list for method input_type
+	8,  // 5: identity.v1.IdentityService.CheckExplorerSession:input_type -> identity.v1.CheckExplorerSessionRequest
+	10, // 6: identity.v1.IdentityService.GetUsers:input_type -> identity.v1.GetUsersRequest
+	13, // 7: identity.v1.IdentityService.IsStaff:input_type -> identity.v1.IsStaffRequest
+	15, // 8: identity.v1.IdentityService.GetStaffByEmail:input_type -> identity.v1.GetStaffByEmailRequest
+	1,  // 9: identity.v1.IdentityService.ResolveSession:output_type -> identity.v1.ResolveSessionResponse
+	3,  // 10: identity.v1.IdentityService.EnsureInvitee:output_type -> identity.v1.EnsureInviteeResponse
+	5,  // 11: identity.v1.IdentityService.SendInvitation:output_type -> identity.v1.SendInvitationResponse
+	7,  // 12: identity.v1.IdentityService.IsStepUpFresh:output_type -> identity.v1.IsStepUpFreshResponse
+	9,  // 13: identity.v1.IdentityService.CheckExplorerSession:output_type -> identity.v1.CheckExplorerSessionResponse
+	12, // 14: identity.v1.IdentityService.GetUsers:output_type -> identity.v1.GetUsersResponse
+	14, // 15: identity.v1.IdentityService.IsStaff:output_type -> identity.v1.IsStaffResponse
+	16, // 16: identity.v1.IdentityService.GetStaffByEmail:output_type -> identity.v1.GetStaffByEmailResponse
+	9,  // [9:17] is the sub-list for method output_type
+	1,  // [1:9] is the sub-list for method input_type
 	1,  // [1:1] is the sub-list for extension type_name
 	1,  // [1:1] is the sub-list for extension extendee
 	0,  // [0:1] is the sub-list for field type_name
@@ -849,7 +965,7 @@ func file_identity_v1_identity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_identity_v1_identity_proto_rawDesc), len(file_identity_v1_identity_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

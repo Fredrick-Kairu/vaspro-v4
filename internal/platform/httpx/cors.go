@@ -14,6 +14,9 @@ type CORSConfig struct {
 	AllowedOrigins []string
 	AllowedMethods []string
 	AllowedHeaders []string
+	// ExposedHeaders are the response headers a page's script may read
+	// (Retry-After, for one); the browser hides the rest.
+	ExposedHeaders []string
 	MaxAge         time.Duration
 }
 
@@ -27,6 +30,7 @@ func CORS(cfg CORSConfig) func(http.Handler) http.Handler {
 	}
 	methods := strings.Join(cfg.AllowedMethods, ", ")
 	headers := strings.Join(cfg.AllowedHeaders, ", ")
+	exposed := strings.Join(cfg.ExposedHeaders, ", ")
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -36,6 +40,9 @@ func CORS(cfg CORSConfig) func(http.Handler) http.Handler {
 			if isAllowed {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Add("Vary", "Origin")
+				if exposed != "" {
+					w.Header().Set("Access-Control-Expose-Headers", exposed)
+				}
 			}
 
 			if r.Method == http.MethodOptions {

@@ -1,0 +1,31 @@
+openapi: 3.1.0
+info:
+  title: A fixture with a deprecated operation
+  version: "1"
+paths:
+  /v1/things/tenants/{tenantId}/old:
+    get:
+      operationId: getOldThing
+      deprecated: true
+      x-vaspro-deprecated-at: "2027-01-04"
+      x-vaspro-sunset: "2027-07-05"
+      x-vaspro-replacement: getNewThing
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: ok
+  /v1/things/tenants/{tenantId}/new:
+    get:
+      operationId: getNewThing
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: ok

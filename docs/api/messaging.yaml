@@ -19,13 +19,14 @@ paths:
   "/v1/messaging/tenants/{tenantId}/messages":
     post:
       operationId: sendMessage
+      x-vaspro-public: client
       summary: Send one SMS
       description: >-
         Checks the message in order (the number and its operator, the operator's route, the sender ID, the text),
         then consent, the send window, VASPRO's tier caps and the account's limits, then rates it and holds its
         tokens. Accepted, it's 202 with the message, `accepted` or `queued` (a promotional message outside the
         country's hours waits for them unless outside_window is reject). A refusal is answered with its problem
-        and nothing is stored: VAL-4020 (not a number v4 can send to), RTE-6001 (no route for the network),
+        and nothing is stored: VAL-4020 (not a number VASPRO can send to), RTE-6001 (no route for the network),
         RTE-6020 (sender ID not allowed), VAL-4027 (text empty or over 15 segments), CMP-4030 (no consent, or
         outside the window when refusal was chosen), LIM-4501 to LIM-4506 (a limit or the tier's cap), BAL-4002
         (not enough SMS tokens), BAL-4008 (no rate), KYC-4020 (SMS isn't enabled on the account's tier). A repeated
@@ -89,6 +90,7 @@ paths:
           "$ref": "#/components/responses/Problem"
     get:
       operationId: listMessages
+      x-vaspro-public: client
       summary: The account's messages
       description: >-
         Newest first, cursor-paged. Filter by status, campaign or the client's own reference. Messages are listed
@@ -123,7 +125,7 @@ paths:
           enum:
           - live
           - sandbox
-        description: A dashboard user's filter; an API client sees only its own environment's (task 7.13).
+        description: A dashboard user's filter; an API client sees only its own environment's.
       - "$ref": "#/components/parameters/Cursor"
       - "$ref": "#/components/parameters/PageLimit"
       responses:
@@ -163,10 +165,12 @@ paths:
   "/v1/messaging/tenants/{tenantId}/messages/{messageId}":
     get:
       operationId: getMessage
+      x-vaspro-public: client
       summary: One message
       description: >-
-        The message with its number and text (blanked after 90 days; data model §11). Another account's message,
-        or an unknown one, is VAL-4003. Needs messaging:read or sms:read.
+        The message with its number and text (blanked after 90 days).
+        Another account's message, or an unknown one, is VAL-4003. Needs
+        messaging:read or sms:read.
       security:
       - sessionBearer: []
       - clientToken:
@@ -210,6 +214,7 @@ paths:
   "/v1/messaging/tenants/{tenantId}/messages/{messageId}/timeline":
     get:
       operationId: getMessageTimeline
+      x-vaspro-public: client
       summary: A message's timeline
       description: >-
         What happened to the message, oldest first: the statuses it reached (with their reasons), each attempt to
@@ -280,6 +285,7 @@ paths:
   "/v1/messaging/tenants/{tenantId}/message-batches":
     post:
       operationId: sendMessageBatch
+      x-vaspro-public: client
       summary: Send up to 1,000 SMS
       description: >-
         One sender, purpose and outside_window for the batch; a number, text and reference for each message.
@@ -365,10 +371,11 @@ paths:
   "/v1/messaging/tenants/{tenantId}/limits":
     get:
       operationId: listLimits
+      x-vaspro-public: portal
       summary: The account's limits
       description: >-
-        The account's own limits (system design §5.1), and VASPRO's caps on its tier, which the account can't
-        change. Needs messaging:read; dashboard only.
+        The account's own limits, and VASPRO's caps on its tier, which
+        the account can't change. Needs messaging:read; dashboard only.
       security:
       - sessionBearer: []
       parameters:
@@ -408,6 +415,7 @@ paths:
           "$ref": "#/components/responses/Problem"
     post:
       operationId: setLimit
+      x-vaspro-public: portal
       summary: Set a limit
       description: >-
         One limit per scope, metric and period: setting it again replaces it (200), a new one is 201. A campaign
@@ -476,6 +484,7 @@ paths:
   "/v1/messaging/tenants/{tenantId}/limits/{limitId}":
     delete:
       operationId: deleteLimit
+      x-vaspro-public: portal
       summary: Remove a limit
       description: Needs messaging:manage and a fresh step-up (AUTH-4012); dashboard only. An unknown limit is VAL-4003.
       security:
@@ -498,12 +507,13 @@ paths:
   "/v1/messaging/tenants/{tenantId}/campaigns":
     post:
       operationId: createCampaign
+      x-vaspro-public: client
       summary: Schedule a campaign
       description: >-
         One text from one of the country's sender IDs to a contacts group or segment, or to a ready recipient
         upload (which the campaign then takes; one campaign per upload, VAL-4028 otherwise). The text and sender
         are checked now (VAL-4027, RTE-6020); at scheduled_at (now when it's left out or past) the campaign is
-        checked once up front: every recipient consent allows, at the highest rate among the networks v4 can
+        checked once up front: every recipient consent allows, at the highest rate among the networks VASPRO can
         reach, against the SMS tokens available and the account's hard limits and tier caps. When they can't
         cover everyone it fails with BAL-4002 or the limit's LIM- code, or, with on_shortfall send_partial, goes
         to as many as fit in audience order. It's then expanded a page at a time, each page a hand-off batch of
@@ -582,6 +592,7 @@ paths:
           "$ref": "#/components/responses/Problem"
     get:
       operationId: listCampaigns
+      x-vaspro-public: client
       summary: The account's campaigns
       description: Newest first, cursor-paged, optionally by status. Needs messaging:read or sms:read.
       security:
@@ -603,7 +614,7 @@ paths:
           enum:
           - live
           - sandbox
-        description: A dashboard user's filter; an API client sees only its own environment's (task 7.13).
+        description: A dashboard user's filter; an API client sees only its own environment's.
       - "$ref": "#/components/parameters/Cursor"
       - "$ref": "#/components/parameters/PageLimit"
       responses:
@@ -655,6 +666,7 @@ paths:
   "/v1/messaging/tenants/{tenantId}/campaigns/{campaignId}":
     get:
       operationId: getCampaign
+      x-vaspro-public: client
       summary: One campaign
       description: >-
         Its progress: recipients expanded, accepted and rejected, then delivered, failed and expired as reports
@@ -713,6 +725,7 @@ paths:
   "/v1/messaging/tenants/{tenantId}/campaigns/{campaignId}/cancellation":
     post:
       operationId: cancelCampaign
+      x-vaspro-public: client
       summary: Cancel a campaign
       description: >-
         Stops a scheduled or expanding campaign: nothing more is expanded, and messages already handed off carry
@@ -771,13 +784,16 @@ paths:
   "/v1/messaging/tenants/{tenantId}/recipient-uploads":
     post:
       operationId: createRecipientUpload
+      x-vaspro-public: client
       summary: Upload a recipient file
       description: >-
-        A signed form for one CSV or XLSX file of at most 20 MB, posted straight to storage (data model §8). Its
-        header names the number column (phone, msisdn, mobile, number or phone_number); other columns are
-        ignored. Confirm it once posted; it's then scanned and its rows counted. The file is deleted 2 days after
-        a campaign has expanded it, or 2 days after it was refused or left unused. Needs messaging:manage or
-        sms:send.
+        A signed form for one CSV or XLSX file of at most 20 MB, posted
+        straight to storage. Its header names the number column (phone,
+        msisdn, mobile, number or phone_number); other columns are
+        ignored. Confirm it once posted; it's then scanned and its rows
+        counted. The file is deleted 2 days after a campaign has
+        expanded it, or 2 days after it was refused or left unused.
+        Needs messaging:manage or sms:send.
       security:
       - sessionBearer: []
       - clientToken:
@@ -830,6 +846,7 @@ paths:
   "/v1/messaging/tenants/{tenantId}/recipient-uploads/{uploadId}":
     get:
       operationId: getRecipientUpload
+      x-vaspro-public: client
       summary: One recipient upload
       description: >-
         Ready with its valid and invalid rows counted, or failed with its code (VAL-4007 not CSV or XLSX,
@@ -874,6 +891,7 @@ paths:
   "/v1/messaging/tenants/{tenantId}/recipient-uploads/{uploadId}/confirmation":
     post:
       operationId: confirmRecipientUpload
+      x-vaspro-public: client
       summary: Confirm a recipient file is uploaded
       description: >-
         Starts its scan and count. Only while its form works and only once (VAL-4028). Needs messaging:manage
@@ -1071,7 +1089,7 @@ components:
       required: true
       schema:
         type: string
-      description: Required on every write (.claude/rules/api.md).
+      description: Required on every write.
     Cursor:
       name: cursor
       in: query
@@ -1090,7 +1108,7 @@ components:
         default: 50
   responses:
     Problem:
-      description: application/problem+json error (system design §8).
+      description: application/problem+json error.
       content:
         application/problem+json:
           schema:
@@ -1206,10 +1224,63 @@ components:
           enum:
           - live
           - sandbox
-          description: sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent or charged (task 7.13).
+          description: >-
+            sandbox is a sandbox credential's, answered by the simulator
+            from the country's reserved numbers and never sent. It holds
+            and is charged sandbox money (XTS, shown as "KES (test)"),
+            never live money.
+        explorer_user_id:
+          type: string
+          description: >-
+            The dashboard user who sent it from the portal's API explorer,
+            which runs as the account's sandbox client. Absent otherwise.
         id:
           type: string
           description: msg_ and the message's ID (a UUIDv7).
+        auto_buy:
+          description: >-
+            Present when this message's token hold, or its campaign
+            batch's, bought tokens first through the SMS wallet's
+            auto-buy rule. Every sandbox account's wallet starts with a
+            rule (1,000 tokens when under 100); a live account has one
+            only if the client sets one.
+          type:
+          - object
+          - 'null'
+          required:
+          - tokens
+          - cost_minor
+          - currency
+          - transaction_id
+          properties:
+            tokens:
+              type: string
+              description: Tokens bought (a decimal).
+            cost_minor:
+              type: integer
+              format: int64
+              description: What they cost, in minor units of currency.
+            currency:
+              type: string
+              description: The wallet's currency; XTS is sandbox money.
+            transaction_id:
+              type: string
+              description: The ledger's purchase, as the wallet's statement shows it.
+        links:
+          type: object
+          required:
+          - self
+          - timeline
+          properties:
+            self:
+              type: string
+              description: This message.
+            timeline:
+              type: string
+              description: Its statuses, hand-offs, reports and any auto-buy, oldest first.
+            balances:
+              type: string
+              description: The account's wallets, present with auto_buy, where the purchase shows.
         to:
           type:
           - string
@@ -1219,7 +1290,7 @@ components:
           type:
           - string
           - 'null'
-          description: The operator, as v3 names it (SAFARICOM, AIRTEL_KE, TELKOM_KE, EQUITEL).
+          description: The operator (SAFARICOM, AIRTEL_KE, TELKOM_KE, EQUITEL).
         sender_id:
           type: string
         text:
@@ -1407,7 +1478,7 @@ components:
             "$ref": "#/components/schemas/Limit"
         tier_caps:
           type: array
-          description: VASPRO's caps on the account's tier (OD-04); the account can't change them.
+          description: VASPRO's caps on the account's tier; the account can't change them.
           items:
             "$ref": "#/components/schemas/TierCap"
     Timeline:
@@ -1437,6 +1508,7 @@ components:
           - status
           - handoff
           - report
+          - auto_buy
         status:
           "$ref": "#/components/schemas/MessageStatus"
         reason_code:
@@ -1469,6 +1541,19 @@ components:
           - resubmitted
           - none
           description: What the report did to the message; none for a repeat or one after a final status.
+        tokens:
+          type: string
+          description: An auto_buy's tokens bought (a decimal).
+        cost_minor:
+          type: integer
+          format: int64
+          description: An auto_buy's cost, in minor units of currency.
+        currency:
+          type: string
+          description: An auto_buy's wallet currency (XTS for sandbox money).
+        transaction_id:
+          type: string
+          description: An auto_buy's ledger purchase.
     CampaignStatus:
       type: string
       enum:
@@ -1564,7 +1649,7 @@ components:
           enum:
           - live
           - sandbox
-          description: sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent or charged (task 7.13).
+          description: sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent or charged.
         id:
           type: string
         name:

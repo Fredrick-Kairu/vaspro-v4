@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/shopspring/decimal"
 
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/messaging/domain"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/messaging/store"
@@ -18,9 +19,10 @@ import (
 type TimelineKind string
 
 const (
-	TimelineStatus  TimelineKind = "status"  // a status the message reached
-	TimelineHandOff TimelineKind = "handoff" // an attempt to hand it to the SMS engine
-	TimelineReport  TimelineKind = "report"  // a delivery report about it
+	TimelineStatus  TimelineKind = "status"   // a status the message reached
+	TimelineHandOff TimelineKind = "handoff"  // an attempt to hand it to the SMS engine
+	TimelineReport  TimelineKind = "report"   // a delivery report about it
+	TimelineAutoBuy TimelineKind = "auto_buy" // the tokens its hold, or its batch's, bought first (task 8.2b)
 )
 
 // TimelineEntry is one thing that happened to a message (task 7.12,
@@ -43,6 +45,12 @@ type TimelineEntry struct {
 	ReportType int
 	Stat, Err  string
 	Effect     string
+	// auto_buy: the tokens bought, what they cost in the wallet's
+	// currency, and the ledger's purchase.
+	Tokens        decimal.Decimal
+	CostMinor     int64
+	Currency      string
+	TransactionID uuid.UUID
 }
 
 // rank orders entries at the same instant: the message is accepted
@@ -50,6 +58,8 @@ type TimelineEntry struct {
 // before it's final.
 func (e TimelineEntry) rank() int {
 	switch {
+	case e.Kind == TimelineAutoBuy: // the purchase came before the hold, so before acceptance
+		return -1
 	case e.Kind == TimelineHandOff:
 		return 1
 	case e.Kind == TimelineReport:
@@ -72,6 +82,7 @@ func (s *Service) MessageTimeline(ctx context.Context, c Caller, tenant, id uuid
 	var (
 		msg      store.MessagingMessage
 		handoffs []store.MessagingHandoff
+		bought   *AutoBuy
 	)
 	err := s.Pool.WithTenantTx(ctx, tenant, func(ctx context.Context, tx pgx.Tx) error {
 		q := store.New(tx)
@@ -83,7 +94,11 @@ func (s *Service) MessageTimeline(ctx context.Context, c Caller, tenant, id uuid
 			return err
 		}
 		batch, err := q.ListBatchHandoffsForMessage(ctx, id)
+		if err != nil {
+			return err
+		}
 		handoffs = append(handoffs, batch...)
+		bought, err = autoBuyFor(ctx, q, id)
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !c.sees(msg.Environment)) {
@@ -117,6 +132,9 @@ func (s *Service) MessageTimeline(ctx context.Context, c Caller, tenant, id uuid
 	}
 	if st := domain.Status(msg.Status); st.Final() && st != domain.StatusRejected {
 		out = append(out, TimelineEntry{At: msg.FinalAt.Time, Kind: TimelineStatus, Status: st, ReasonCode: msg.ReasonCode.String})
+	}
+	if b := bought; b != nil {
+		out = append(out, TimelineEntry{At: b.At, Kind: TimelineAutoBuy, Tokens: b.Tokens, CostMinor: b.CostMinor, Currency: b.Currency, TransactionID: b.TransactionID})
 	}
 	for _, h := range handoffs {
 		out = append(out, TimelineEntry{At: h.At, Kind: TimelineHandOff, Queue: h.Queue, Attempt: int(h.Attempt), Outcome: h.Outcome})

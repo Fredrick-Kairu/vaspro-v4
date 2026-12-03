@@ -941,7 +941,7 @@ type Problem struct {
 type Segment struct {
 	CreatedAt time.Time `json:"created_at"`
 
-	// Filter A group, {"all": [...]} or {"any": [...]}, of conditions {"field", "op", "value"} and at most one more level of groups; at most 20 conditions. Fields: first_name, last_name, email (ignoring case), created_at (a date in the account's time zone), group, and attributes.<key>. Operators by type: text eq, neq, in, contains, starts_with, exists; number eq, neq, gt, gte, lt, lte, between, exists; date eq, before, after, between, exists; boolean eq, exists; group in, not_in. Text comparisons are exact (case-sensitive) except email; neq and the comparisons need a value, so a contact without one doesn't match; not_in matches a contact in no group. Values suit their field: text of 1 to 255 characters, numbers as JSON numbers or decimal text, dates as YYYY-MM-DD, true or false, group IDs; in, not_in take a list of 1 to 100, between two (inclusive). At most 16 KB (data model §10).
+	// Filter A group, {"all": [...]} or {"any": [...]}, of conditions {"field", "op", "value"} and at most one more level of groups; at most 20 conditions. Fields: first_name, last_name, email (ignoring case), created_at (a date in the account's time zone), group, and attributes.<key>. Operators by type: text eq, neq, in, contains, starts_with, exists; number eq, neq, gt, gte, lt, lte, between, exists; date eq, before, after, between, exists; boolean eq, exists; group in, not_in. Text comparisons are exact (case-sensitive) except email; neq and the comparisons need a value, so a contact without one doesn't match; not_in matches a contact in no group. Values suit their field: text of 1 to 255 characters, numbers as JSON numbers or decimal text, dates as YYYY-MM-DD, true or false, group IDs; in, not_in take a list of 1 to 100, between two (inclusive). At most 16 KB.
 	Filter    SegmentFilter `json:"filter"`
 	Id        string        `json:"id"`
 	Name      string        `json:"name"`
@@ -955,12 +955,12 @@ type SegmentCount struct {
 
 // SegmentCreateRequest defines model for SegmentCreateRequest.
 type SegmentCreateRequest struct {
-	// Filter A group, {"all": [...]} or {"any": [...]}, of conditions {"field", "op", "value"} and at most one more level of groups; at most 20 conditions. Fields: first_name, last_name, email (ignoring case), created_at (a date in the account's time zone), group, and attributes.<key>. Operators by type: text eq, neq, in, contains, starts_with, exists; number eq, neq, gt, gte, lt, lte, between, exists; date eq, before, after, between, exists; boolean eq, exists; group in, not_in. Text comparisons are exact (case-sensitive) except email; neq and the comparisons need a value, so a contact without one doesn't match; not_in matches a contact in no group. Values suit their field: text of 1 to 255 characters, numbers as JSON numbers or decimal text, dates as YYYY-MM-DD, true or false, group IDs; in, not_in take a list of 1 to 100, between two (inclusive). At most 16 KB (data model §10).
+	// Filter A group, {"all": [...]} or {"any": [...]}, of conditions {"field", "op", "value"} and at most one more level of groups; at most 20 conditions. Fields: first_name, last_name, email (ignoring case), created_at (a date in the account's time zone), group, and attributes.<key>. Operators by type: text eq, neq, in, contains, starts_with, exists; number eq, neq, gt, gte, lt, lte, between, exists; date eq, before, after, between, exists; boolean eq, exists; group in, not_in. Text comparisons are exact (case-sensitive) except email; neq and the comparisons need a value, so a contact without one doesn't match; not_in matches a contact in no group. Values suit their field: text of 1 to 255 characters, numbers as JSON numbers or decimal text, dates as YYYY-MM-DD, true or false, group IDs; in, not_in take a list of 1 to 100, between two (inclusive). At most 16 KB.
 	Filter SegmentFilter `json:"filter"`
 	Name   string        `json:"name"`
 }
 
-// SegmentFilter A group, {"all": [...]} or {"any": [...]}, of conditions {"field", "op", "value"} and at most one more level of groups; at most 20 conditions. Fields: first_name, last_name, email (ignoring case), created_at (a date in the account's time zone), group, and attributes.<key>. Operators by type: text eq, neq, in, contains, starts_with, exists; number eq, neq, gt, gte, lt, lte, between, exists; date eq, before, after, between, exists; boolean eq, exists; group in, not_in. Text comparisons are exact (case-sensitive) except email; neq and the comparisons need a value, so a contact without one doesn't match; not_in matches a contact in no group. Values suit their field: text of 1 to 255 characters, numbers as JSON numbers or decimal text, dates as YYYY-MM-DD, true or false, group IDs; in, not_in take a list of 1 to 100, between two (inclusive). At most 16 KB (data model §10).
+// SegmentFilter A group, {"all": [...]} or {"any": [...]}, of conditions {"field", "op", "value"} and at most one more level of groups; at most 20 conditions. Fields: first_name, last_name, email (ignoring case), created_at (a date in the account's time zone), group, and attributes.<key>. Operators by type: text eq, neq, in, contains, starts_with, exists; number eq, neq, gt, gte, lt, lte, between, exists; date eq, before, after, between, exists; boolean eq, exists; group in, not_in. Text comparisons are exact (case-sensitive) except email; neq and the comparisons need a value, so a contact without one doesn't match; not_in matches a contact in no group. Values suit their field: text of 1 to 255 characters, numbers as JSON numbers or decimal text, dates as YYYY-MM-DD, true or false, group IDs; in, not_in take a list of 1 to 100, between two (inclusive). At most 16 KB.
 type SegmentFilter = json.RawMessage
 
 // SegmentList defines model for SegmentList.
@@ -970,7 +970,7 @@ type SegmentList struct {
 
 // SegmentUpdateRequest defines model for SegmentUpdateRequest.
 type SegmentUpdateRequest struct {
-	// Filter A group, {"all": [...]} or {"any": [...]}, of conditions {"field", "op", "value"} and at most one more level of groups; at most 20 conditions. Fields: first_name, last_name, email (ignoring case), created_at (a date in the account's time zone), group, and attributes.<key>. Operators by type: text eq, neq, in, contains, starts_with, exists; number eq, neq, gt, gte, lt, lte, between, exists; date eq, before, after, between, exists; boolean eq, exists; group in, not_in. Text comparisons are exact (case-sensitive) except email; neq and the comparisons need a value, so a contact without one doesn't match; not_in matches a contact in no group. Values suit their field: text of 1 to 255 characters, numbers as JSON numbers or decimal text, dates as YYYY-MM-DD, true or false, group IDs; in, not_in take a list of 1 to 100, between two (inclusive). At most 16 KB (data model §10).
+	// Filter A group, {"all": [...]} or {"any": [...]}, of conditions {"field", "op", "value"} and at most one more level of groups; at most 20 conditions. Fields: first_name, last_name, email (ignoring case), created_at (a date in the account's time zone), group, and attributes.<key>. Operators by type: text eq, neq, in, contains, starts_with, exists; number eq, neq, gt, gte, lt, lte, between, exists; date eq, before, after, between, exists; boolean eq, exists; group in, not_in. Text comparisons are exact (case-sensitive) except email; neq and the comparisons need a value, so a contact without one doesn't match; not_in matches a contact in no group. Values suit their field: text of 1 to 255 characters, numbers as JSON numbers or decimal text, dates as YYYY-MM-DD, true or false, group IDs; in, not_in take a list of 1 to 100, between two (inclusive). At most 16 KB.
 	Filter *SegmentFilter `json:"filter,omitempty"`
 	Name   *string        `json:"name,omitempty"`
 }
@@ -1069,31 +1069,31 @@ type TenantID = string
 
 // UpdatePreferencesParams defines parameters for UpdatePreferences.
 type UpdatePreferencesParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateAttributeDefinitionParams defines parameters for CreateAttributeDefinition.
 type CreateAttributeDefinitionParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // DeleteAttributeDefinitionParams defines parameters for DeleteAttributeDefinition.
 type DeleteAttributeDefinitionParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // LookupConsentParams defines parameters for LookupConsent.
 type LookupConsentParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // RecordConsentParams defines parameters for RecordConsent.
 type RecordConsentParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -1111,37 +1111,37 @@ type ListContactsParams struct {
 
 // CreateContactParams defines parameters for CreateContact.
 type CreateContactParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // DeleteContactParams defines parameters for DeleteContact.
 type DeleteContactParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // UpdateContactParams defines parameters for UpdateContact.
 type UpdateContactParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateGroupParams defines parameters for CreateGroup.
 type CreateGroupParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // DeleteGroupParams defines parameters for DeleteGroup.
 type DeleteGroupParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // UpdateGroupParams defines parameters for UpdateGroup.
 type UpdateGroupParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -1156,13 +1156,13 @@ type ListGroupMembersParams struct {
 
 // AddGroupMembersParams defines parameters for AddGroupMembers.
 type AddGroupMembersParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // RemoveGroupMemberParams defines parameters for RemoveGroupMember.
 type RemoveGroupMemberParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -1177,13 +1177,13 @@ type ListImportsParams struct {
 
 // CreateImportParams defines parameters for CreateImport.
 type CreateImportParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateImportDownloadLinkParams defines parameters for CreateImportDownloadLink.
 type CreateImportDownloadLinkParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -1198,31 +1198,31 @@ type ListImportErrorsParams struct {
 
 // ConfirmImportUploadParams defines parameters for ConfirmImportUpload.
 type ConfirmImportUploadParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // IssuePreferenceLinkParams defines parameters for IssuePreferenceLink.
 type IssuePreferenceLinkParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateSegmentParams defines parameters for CreateSegment.
 type CreateSegmentParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // DeleteSegmentParams defines parameters for DeleteSegment.
 type DeleteSegmentParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // UpdateSegmentParams defines parameters for UpdateSegment.
 type UpdateSegmentParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -1237,7 +1237,7 @@ type ListSegmentContactsParams struct {
 
 // RemoveSuppressionParams defines parameters for RemoveSuppression.
 type RemoveSuppressionParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -1252,7 +1252,7 @@ type ListSuppressionsParams struct {
 
 // AddSuppressionParams defines parameters for AddSuppression.
 type AddSuppressionParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 

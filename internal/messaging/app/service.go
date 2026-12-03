@@ -17,6 +17,7 @@ import (
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/messaging/domain"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/clock"
 	vasdb "github.com/Fredrick-Kairu/vaspro-v4/internal/platform/db"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/environment"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/packs"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/problem"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/uploads"
@@ -66,6 +67,9 @@ type Caller struct {
 	Client       uuid.UUID
 	ClientTenant uuid.UUID
 	Environment  string
+	// ExplorerUser is the dashboard user behind an API explorer call
+	// (task 8.3): the client is the account's sandbox one.
+	ExplorerUser uuid.UUID
 }
 
 // IsClient reports an API client.
@@ -74,8 +78,8 @@ func (c Caller) IsClient() bool { return c.Client != uuid.Nil }
 // Environments: a sandbox credential's messages go to the simulator and
 // only to the reserved numbers (task 7.13); everything else is live.
 const (
-	EnvLive    = "live"
-	EnvSandbox = "sandbox"
+	EnvLive    = string(environment.Live)
+	EnvSandbox = string(environment.Sandbox)
 )
 
 // Env is the environment the caller's messages are in: a sandbox API

@@ -23,20 +23,22 @@ func (q *Queries) ClearEndpointFailing(ctx context.Context, id uuid.UUID) error 
 }
 
 const countEndpoints = `-- name: CountEndpoints :one
-SELECT count(*) FROM webhooks.endpoints WHERE deleted_at IS NULL
+SELECT count(*) FROM webhooks.endpoints WHERE deleted_at IS NULL AND environment = $1::text
 `
 
-func (q *Queries) CountEndpoints(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countEndpoints)
+// CountEndpoints counts the account's endpoints of one environment: at
+// most 16 of each (task 8.2d).
+func (q *Queries) CountEndpoints(ctx context.Context, environment string) (int64, error) {
+	row := q.db.QueryRow(ctx, countEndpoints, environment)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const createEndpoint = `-- name: CreateEndpoint :one
-INSERT INTO webhooks.endpoints (id, tenant_id, url, description, created_by)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version
+INSERT INTO webhooks.endpoints (id, tenant_id, url, description, created_by, environment)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version, environment
 `
 
 type CreateEndpointParams struct {
@@ -45,6 +47,7 @@ type CreateEndpointParams struct {
 	Url         string      `json:"url"`
 	Description pgtype.Text `json:"description"`
 	CreatedBy   uuid.UUID   `json:"created_by"`
+	Environment string      `json:"environment"`
 }
 
 func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) (WebhooksEndpoint, error) {
@@ -54,6 +57,7 @@ func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) 
 		arg.Url,
 		arg.Description,
 		arg.CreatedBy,
+		arg.Environment,
 	)
 	var i WebhooksEndpoint
 	err := row.Scan(
@@ -71,6 +75,7 @@ func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) 
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.Version,
+		&i.Environment,
 	)
 	return i, err
 }
@@ -123,7 +128,7 @@ UPDATE webhooks.endpoints
 SET status = 'disabled', disabled_at = $1::timestamptz, disabled_reason = 'failing',
   updated_at = $1::timestamptz, version = version + 1
 WHERE id = $2 AND status = 'active' AND failing_since <= $3::timestamptz
-RETURNING id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version
+RETURNING id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version, environment
 `
 
 type DisableFailingEndpointParams struct {
@@ -152,12 +157,13 @@ func (q *Queries) DisableFailingEndpoint(ctx context.Context, arg DisableFailing
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.Version,
+		&i.Environment,
 	)
 	return i, err
 }
 
 const getEndpoint = `-- name: GetEndpoint :one
-SELECT id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version FROM webhooks.endpoints WHERE id = $1 AND deleted_at IS NULL
+SELECT id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version, environment FROM webhooks.endpoints WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetEndpoint(ctx context.Context, id uuid.UUID) (WebhooksEndpoint, error) {
@@ -178,12 +184,13 @@ func (q *Queries) GetEndpoint(ctx context.Context, id uuid.UUID) (WebhooksEndpoi
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.Version,
+		&i.Environment,
 	)
 	return i, err
 }
 
 const getEndpointForDelivery = `-- name: GetEndpointForDelivery :one
-SELECT id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version FROM webhooks.endpoints WHERE id = $1
+SELECT id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version, environment FROM webhooks.endpoints WHERE id = $1
 `
 
 // GetEndpointForDelivery reads a delivery's endpoint, deleted or not,
@@ -206,12 +213,13 @@ func (q *Queries) GetEndpointForDelivery(ctx context.Context, id uuid.UUID) (Web
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.Version,
+		&i.Environment,
 	)
 	return i, err
 }
 
 const getEndpointForUpdate = `-- name: GetEndpointForUpdate :one
-SELECT id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version FROM webhooks.endpoints WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+SELECT id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version, environment FROM webhooks.endpoints WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 `
 
 func (q *Queries) GetEndpointForUpdate(ctx context.Context, id uuid.UUID) (WebhooksEndpoint, error) {
@@ -232,12 +240,29 @@ func (q *Queries) GetEndpointForUpdate(ctx context.Context, id uuid.UUID) (Webho
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.Version,
+		&i.Environment,
 	)
 	return i, err
 }
 
+const hasActiveEndpoint = `-- name: HasActiveEndpoint :one
+SELECT EXISTS (
+  SELECT 1 FROM webhooks.endpoints
+  WHERE environment = $1 AND status = 'active' AND verified_at IS NOT NULL AND deleted_at IS NULL
+) AS has
+`
+
+// HasActiveEndpoint answers whether the tenant has an active endpoint of
+// the environment, which has passed its challenge (task 8.5).
+func (q *Queries) HasActiveEndpoint(ctx context.Context, environment string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasActiveEndpoint, environment)
+	var has bool
+	err := row.Scan(&has)
+	return has, err
+}
+
 const listEndpoints = `-- name: ListEndpoints :many
-SELECT id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version FROM webhooks.endpoints WHERE deleted_at IS NULL ORDER BY created_at, id
+SELECT id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version, environment FROM webhooks.endpoints WHERE deleted_at IS NULL ORDER BY created_at, id
 `
 
 func (q *Queries) ListEndpoints(ctx context.Context) ([]WebhooksEndpoint, error) {
@@ -264,6 +289,7 @@ func (q *Queries) ListEndpoints(ctx context.Context) ([]WebhooksEndpoint, error)
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.Version,
+			&i.Environment,
 		); err != nil {
 			return nil, err
 		}
@@ -276,18 +302,23 @@ func (q *Queries) ListEndpoints(ctx context.Context) ([]WebhooksEndpoint, error)
 }
 
 const listEndpointsForEvent = `-- name: ListEndpointsForEvent :many
-SELECT e.id, e.tenant_id, e.url, e.description, e.status, e.verified_at, e.failing_since, e.disabled_at, e.disabled_reason, e.created_by, e.created_at, e.updated_at, e.deleted_at, e.version FROM webhooks.endpoints e
-WHERE e.status = 'active' AND e.deleted_at IS NULL
+SELECT e.id, e.tenant_id, e.url, e.description, e.status, e.verified_at, e.failing_since, e.disabled_at, e.disabled_reason, e.created_by, e.created_at, e.updated_at, e.deleted_at, e.version, e.environment FROM webhooks.endpoints e
+WHERE e.status = 'active' AND e.deleted_at IS NULL AND e.environment = $1::text
   AND EXISTS (SELECT 1 FROM webhooks.subscriptions s
-              WHERE s.endpoint_id = e.id AND s.event_type IN ($1::text, '*'))
+              WHERE s.endpoint_id = e.id AND s.event_type IN ($2::text, '*'))
 ORDER BY e.id
 `
+
+type ListEndpointsForEventParams struct {
+	Environment string `json:"environment"`
+	EventType   string `json:"event_type"`
+}
 
 // ListEndpointsForEvent is the fan-out: the client's active endpoints
 // subscribed to an event type, or to every type. Run in the event's
 // tenant transaction.
-func (q *Queries) ListEndpointsForEvent(ctx context.Context, eventType string) ([]WebhooksEndpoint, error) {
-	rows, err := q.db.Query(ctx, listEndpointsForEvent, eventType)
+func (q *Queries) ListEndpointsForEvent(ctx context.Context, arg ListEndpointsForEventParams) ([]WebhooksEndpoint, error) {
+	rows, err := q.db.Query(ctx, listEndpointsForEvent, arg.Environment, arg.EventType)
 	if err != nil {
 		return nil, err
 	}
@@ -310,6 +341,7 @@ func (q *Queries) ListEndpointsForEvent(ctx context.Context, eventType string) (
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.Version,
+			&i.Environment,
 		); err != nil {
 			return nil, err
 		}
@@ -382,7 +414,7 @@ const updateEndpointDescription = `-- name: UpdateEndpointDescription :one
 UPDATE webhooks.endpoints
 SET description = $1, updated_at = $2::timestamptz, version = version + 1
 WHERE id = $3 AND deleted_at IS NULL
-RETURNING id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version
+RETURNING id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version, environment
 `
 
 type UpdateEndpointDescriptionParams struct {
@@ -409,6 +441,7 @@ func (q *Queries) UpdateEndpointDescription(ctx context.Context, arg UpdateEndpo
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.Version,
+		&i.Environment,
 	)
 	return i, err
 }
@@ -418,7 +451,7 @@ UPDATE webhooks.endpoints
 SET url = $1, status = 'pending_verification', verified_at = NULL, failing_since = NULL,
   disabled_at = NULL, disabled_reason = NULL, updated_at = $2::timestamptz, version = version + 1
 WHERE id = $3 AND deleted_at IS NULL
-RETURNING id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version
+RETURNING id, tenant_id, url, description, status, verified_at, failing_since, disabled_at, disabled_reason, created_by, created_at, updated_at, deleted_at, version, environment
 `
 
 type UpdateEndpointURLParams struct {
@@ -447,6 +480,7 @@ func (q *Queries) UpdateEndpointURL(ctx context.Context, arg UpdateEndpointURLPa
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.Version,
+		&i.Environment,
 	)
 	return i, err
 }

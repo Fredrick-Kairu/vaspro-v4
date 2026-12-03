@@ -162,10 +162,7 @@ func (s *Service) SettleBatches(ctx context.Context, batch int) (int, error) {
 				return fmt.Errorf("batch %s's tokens: %w", r.ID, err)
 			}
 			ref := adapters.HoldRef{Type: adapters.HoldBatch, ID: r.ID}
-			if r.Environment == EnvLive { // a sandbox batch held nothing
-				err = s.Ledger.SettleHold(ctx, r.TenantID, ref, tokens, r.Events)
-			}
-			if err != nil {
+			if err = s.Ledger.SettleHold(ctx, r.TenantID, ref, tokens, r.Events); err != nil {
 				s.Logger.WarnContext(ctx, "messaging: settling a batch's hold; retried by the sweep", "batch_id", r.ID, "tenant_id", r.TenantID, "error", err)
 				continue
 			}

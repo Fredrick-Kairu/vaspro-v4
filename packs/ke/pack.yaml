@@ -130,3 +130,9 @@ rails:
     capabilities: [stk, c2b, status_query, balance_query, reversal, b2c, b2b]
     status: live
     vaspro_topups: true
+# Live API top-ups' guardrails (task 8.2c-2, OQ-38): at most KES 150,000
+# each (M-Pesa's own single limit is 250,000), and 10 per account in a
+# rolling hour. The payer must be on the account's payer allowlist.
+api_topups:
+  max_amount_minor: 15000000
+  per_hour: 10

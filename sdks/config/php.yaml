@@ -1,0 +1,6 @@
+generatorName: php
+outputDir: dist/sdks/php
+additionalProperties:
+  invokerPackage: Vaspro
+  composerPackageName: vaspro/vaspro-php
+  srcBasePath: src

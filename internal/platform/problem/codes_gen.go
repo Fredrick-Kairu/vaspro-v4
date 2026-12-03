@@ -33,6 +33,7 @@ const (
 	AUTH4024 Code = "AUTH-4024"
 	AUTH4025 Code = "AUTH-4025"
 	AUTH4026 Code = "AUTH-4026"
+	AUTH4027 Code = "AUTH-4027"
 	BAL4001  Code = "BAL-4001"
 	BAL4002  Code = "BAL-4002"
 	BAL4003  Code = "BAL-4003"
@@ -61,6 +62,8 @@ const (
 	PAY6505  Code = "PAY-6505"
 	PAY6506  Code = "PAY-6506"
 	PAY6507  Code = "PAY-6507"
+	PAY6508  Code = "PAY-6508"
+	PAY6509  Code = "PAY-6509"
 	RATE4290 Code = "RATE-4290"
 	RTE6001  Code = "RTE-6001"
 	RTE6002  Code = "RTE-6002"
@@ -97,6 +100,8 @@ const (
 	VAL4027  Code = "VAL-4027"
 	VAL4028  Code = "VAL-4028"
 	VAL4029  Code = "VAL-4029"
+	VAL4030  Code = "VAL-4030"
+	VAL4031  Code = "VAL-4031"
 )
 
 var registry = map[Code]entry{
@@ -225,6 +230,14 @@ var registry = map[Code]entry{
 		Title:     "Finance lead approval required",
 		Cause:     "The reversal is at or above the country pack's finance-lead threshold, and the approver isn't a finance lead (system design §4.3).",
 		Fix:       "Ask a finance lead to approve the reversal.",
+		Retryable: false,
+		Billable:  false,
+	},
+	AUTH4027: {
+		Status:    403,
+		Title:     "Go-live checklist not complete",
+		Cause:     "Live API credentials need the account's go-live checklist complete, and an item is still missing; the detail names it.",
+		Fix:       "Finish the go-live checklist in the portal (the tier, a first top-up, a verified live webhook endpoint), then create the live credentials.",
 		Retryable: false,
 		Billable:  false,
 	},
@@ -450,6 +463,22 @@ var registry = map[Code]entry{
 		Cause:     "The payment rail refused the request or couldn't be reached.",
 		Fix:       "Retry later; if it keeps happening, contact support with the request ID from the response.",
 		Retryable: true,
+		Billable:  false,
+	},
+	PAY6508: {
+		Status:    504,
+		Title:     "No result from the rail",
+		Cause:     "The rail never reported a result for the payment prompt, and asking it found none before the payment expired. Unlike PAY-6504, the rail didn't say the payer failed to respond.",
+		Fix:       "Check the payer's mobile money messages; if they paid, contact support with the payment's ID. Otherwise start a new payment.",
+		Retryable: true,
+		Billable:  false,
+	},
+	PAY6509: {
+		Status:    422,
+		Title:     "Over the API top-up maximum",
+		Cause:     "A live top-up started by an API client may be at most the country pack's maximum (KE KES 150,000; task 8.2c-2).",
+		Fix:       "Top up in smaller amounts, or top up from the dashboard.",
+		Retryable: false,
 		Billable:  false,
 	},
 	RATE4290: {
@@ -737,6 +766,22 @@ var registry = map[Code]entry{
 		Title:     "Sandbox number not reserved",
 		Cause:     "A sandbox credential sends only to the country's reserved test numbers (KE +254700000001 to +254700000099; packs/<cc>/sandbox.yaml), each of which scripts an outcome (task 7.13).",
 		Fix:       "Use a reserved test number, or a live credential for real numbers.",
+		Retryable: false,
+		Billable:  false,
+	},
+	VAL4030: {
+		Status:    422,
+		Title:     "Payer not on the account's payer allowlist",
+		Cause:     "A live API top-up may prompt only a number registered on the account's payer allowlist (task 8.2c-2).",
+		Fix:       "Add the number to the payer allowlist in the dashboard (billing:manage and a fresh step-up), or top up from the dashboard.",
+		Retryable: false,
+		Billable:  false,
+	},
+	VAL4031: {
+		Status:    409,
+		Title:     "Payer allowlist full",
+		Cause:     "An account's payer allowlist holds at most 20 numbers.",
+		Fix:       "Remove a number you no longer use, then add the new one.",
 		Retryable: false,
 		Billable:  false,
 	},

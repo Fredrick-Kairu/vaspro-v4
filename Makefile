@@ -4,7 +4,7 @@ SHELL := /bin/bash
 COMPOSE := docker compose -f deploy/compose/docker-compose.yml
 GO_PKGS := $(shell go list ./... 2>/dev/null)
 
-.PHONY: up down reset gen gen-check migrate lint test test-int test-contract test-contract-provisional test-perf test-e2e check load run new-service
+.PHONY: up down reset gen gen-check migrate lint test test-int test-contract test-contract-provisional test-perf test-e2e check load run new-service docs sdks gen-ts postman images staging-env staging-check test-staging
 
 up:
 	$(COMPOSE) up -d --wait
@@ -35,12 +35,73 @@ gen:
 	else echo "gen: no OpenAPI specs yet, skipping oapi-codegen"; fi
 	@if [ -f docs/errors/catalogue.yaml ] && [ -d tools/errcodes ]; then go run ./tools/errcodes; \
 	else echo "gen: no error catalogue or generator yet, skipping"; fi
+	@go run ./tools/publicspec
 
 # protoc plugins can't name their output *_gen, so their *.pb.go files
 # are checked too (ADR 0004, amended in task 2.2a).
 gen-check: gen
 	@git diff --exit-code -- ':(glob)**/*_gen.*' ':(glob)**/*.pb.go' || \
 		(echo "gen-check: generated code is out of date; run make gen and commit the result" && exit 1)
+
+# The developer site (task 8.1): the guides, error pages and snippets by
+# tools/docsite, then the API reference from the public spec by Redocly
+# CLI, pinned and run in Docker. Plain static files in dist/docs.
+REDOCLY_IMAGE ?= redocly/cli:1.34.5
+docs:
+	@rm -rf dist/docs
+	@go run ./tools/docsite -out dist/docs
+	@docker run --rm -v "$(CURDIR)/dist/docs:/site" $(REDOCLY_IMAGE) build-docs /site/openapi.public.yaml -o /site/reference.html --title "VASPRO API reference"
+	@echo "docs: dist/docs/index.html"
+
+# Container images (task 8.7, ADR 0016): one per command, vaspro-<name>,
+# and the ops CLI as vaspro-cli. CI tags them with the commit and pushes
+# them to GHCR from main.
+IMAGE_TAG ?= local
+IMAGE_PREFIX ?= vaspro-
+IMAGE_CMDS := identity accounts ledger payments webhooks contacts messaging gateway vaspro-migrate
+images:
+	@for c in $(IMAGE_CMDS); do \
+		name=$$c; [ "$$c" = vaspro-migrate ] && name=migrate; \
+		echo "images: $(IMAGE_PREFIX)$$name:$(IMAGE_TAG)"; \
+		docker build -q -f deploy/docker/Dockerfile --build-arg PKG=cmd/$$c -t $(IMAGE_PREFIX)$$name:$(IMAGE_TAG) . >/dev/null || exit 1; \
+	done
+	@echo "images: $(IMAGE_PREFIX)cli:$(IMAGE_TAG)"
+	@docker build -q -f deploy/docker/Dockerfile --build-arg PKG=tools/vaspro -t $(IMAGE_PREFIX)cli:$(IMAGE_TAG) . >/dev/null
+
+# The Kubernetes manifests (task 8.7): the staging overlay built and
+# validated against Kubernetes 1.31.
+KUSTOMIZE_IMAGE ?= registry.k8s.io/kustomize/kustomize:v5.8.3
+KUBECONFORM_IMAGE ?= ghcr.io/yannh/kubeconform:v0.8.0
+staging-check:
+	@docker run --rm --platform linux/amd64 -v "$(CURDIR)/deploy/k8s:/k8s:ro" $(KUSTOMIZE_IMAGE) build /k8s/overlays/staging \
+		| docker run --rm -i $(KUBECONFORM_IMAGE) -strict -summary -kubernetes-version 1.31.0 -
+
+# The compose staging profile (task 8.7): fresh keys into dist/, and the
+# test that starts it from the images and signs a person up through it.
+staging-env:
+	@./deploy/compose/staging-env.sh
+
+test-staging:
+	go test -tags=staging -count=1 -timeout 30m -v ./test/staging/
+
+# The SDKs, the portal's TypeScript client and the Postman collection
+# (task 8.6, OQ-43): built into dist/, never committed; CI uploads them.
+OPENAPI_GENERATOR_IMAGE ?= openapitools/openapi-generator-cli:v7.27.0
+NODE_IMAGE ?= node:22.23.5-alpine
+sdks:
+	@OPENAPI_GENERATOR_IMAGE=$(OPENAPI_GENERATOR_IMAGE) ./sdks/generate.sh
+
+gen-ts:
+	@rm -rf dist/ts && mkdir -p dist/ts && cp -R clients/ts/. dist/ts/
+	@docker run --rm -u "$$(id -u):$$(id -g)" -e HOME=/tmp -v "$(CURDIR):/repo" -w /repo/dist/ts $(NODE_IMAGE) \
+		sh -c 'npm install --no-audit --no-fund --silent && npm run --silent generate && npm run --silent build'
+	@echo "gen-ts: dist/ts (types in src/schema.d.ts, the client in dist/)"
+
+postman:
+	@mkdir -p dist/postman
+	@docker run --rm -u "$$(id -u):$$(id -g)" -e HOME=/tmp -v "$(CURDIR):/repo" -w /repo $(NODE_IMAGE) \
+		npx --yes openapi-to-postmanv2@6.4.3 -s docs/portal/openapi.public_gen.yaml -o dist/postman/vaspro.postman_collection.json -p -O folderStrategy=Tags
+	@echo "postman: dist/postman/vaspro.postman_collection.json"
 
 migrate:
 	@for dir in migrations/*/; do \

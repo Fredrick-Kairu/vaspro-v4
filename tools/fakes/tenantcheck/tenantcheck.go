@@ -21,13 +21,47 @@ var ErrDown = errors.New("tenantcheck: accounts unavailable")
 
 // Fake answers from what a test granted.
 type Fake struct {
-	mu      sync.Mutex
-	granted map[[2]uuid.UUID][]string
-	down    bool
+	mu       sync.Mutex
+	granted  map[[2]uuid.UUID][]string
+	profiles map[uuid.UUID]adapters.TenantProfile
+	down     bool
 }
 
+// KE is every account's profile unless SetProfile says otherwise.
+var KE = adapters.TenantProfile{CountryCode: "KE", Currency: "KES", TimeZone: "Africa/Nairobi"}
+
 // New returns a Fake granting nothing.
-func New() *Fake { return &Fake{granted: map[[2]uuid.UUID][]string{}} }
+func New() *Fake {
+	return &Fake{granted: map[[2]uuid.UUID][]string{}, profiles: map[uuid.UUID]adapters.TenantProfile{}}
+}
+
+// SetProfile sets an account's country, currency and zone.
+func (f *Fake) SetProfile(tenant uuid.UUID, p adapters.TenantProfile) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.profiles[tenant] = p
+}
+
+// Recover undoes Fail.
+func (f *Fake) Recover() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.down = false
+}
+
+// DescribeTenant implements adapters.Accounts: KE unless set, and every
+// account exists.
+func (f *Fake) DescribeTenant(_ context.Context, tenant uuid.UUID) (adapters.TenantProfile, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.down {
+		return adapters.TenantProfile{}, ErrDown
+	}
+	if p, ok := f.profiles[tenant]; ok {
+		return p, nil
+	}
+	return KE, nil
+}
 
 // Grant lets user work in tenant with exactly perms (none: membership
 // only), as their role would.

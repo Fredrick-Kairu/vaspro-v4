@@ -1,0 +1,83 @@
+# messaging (task 8.7, ADR 0016). Its settings: the ConfigMap vaspro-messaging
+# (this folder's kustomization and the overlay). Its secrets come from the
+# Secret vaspro-messaging, made from the secrets manager as
+# docs/runbooks/staging.md says, never committed (the ranges are
+# Safaricom's and the SMS engine owners', not secret but not ours):
+#   MESSAGING_DATABASE_URL
+#   MESSAGING_ENGINE_AMQP_URL
+#   MESSAGING_RECIPIENT_HASH_KEY
+#   MESSAGING_DLR_TOKEN_KEY
+#   MESSAGING_DLR_SOURCE_CIDRS
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: messaging
+  labels:
+    app.kubernetes.io/name: messaging
+  annotations:
+    # The keys its Secret holds; test/contract checks every required
+    # setting is here or in its ConfigMap.
+    vaspro.io/secret-keys: "MESSAGING_DATABASE_URL,MESSAGING_ENGINE_AMQP_URL,MESSAGING_RECIPIENT_HASH_KEY,MESSAGING_DLR_TOKEN_KEY,MESSAGING_DLR_SOURCE_CIDRS"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: messaging
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: messaging
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: messaging
+          image: vaspro-messaging
+          ports:
+            - name: http
+              containerPort: 8087
+          envFrom:
+            - configMapRef:
+                name: vaspro-messaging
+            - secretRef:
+                name: vaspro-messaging
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: messaging
+  labels:
+    app.kubernetes.io/name: messaging
+spec:
+  selector:
+    app.kubernetes.io/name: messaging
+  ports:
+    - name: http
+      port: 8087
+      targetPort: http

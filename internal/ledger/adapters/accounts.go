@@ -28,6 +28,17 @@ var ErrPermissionDenied = errors.New("adapters: the role doesn't allow this")
 // Asked on every call, so a removed member loses access at once.
 type Accounts interface {
 	CheckTenantAccess(ctx context.Context, userID, tenantID uuid.UUID, permission string) error
+	// DescribeTenant is an account's country, currency and time zone,
+	// asked with no user (task 8.2b: a sandbox wallet's prices mirror the
+	// account's currency, and its monthly credit follows its zone).
+	DescribeTenant(ctx context.Context, tenantID uuid.UUID) (TenantProfile, error)
+}
+
+// TenantProfile is what the ledger needs to know about an account.
+type TenantProfile struct {
+	CountryCode string
+	Currency    string
+	TimeZone    string
 }
 
 // GRPCAccounts is Accounts over accounts' gRPC API.
@@ -64,6 +75,19 @@ func (a *GRPCAccounts) CheckTenantAccess(ctx context.Context, userID, tenantID u
 		return fmt.Errorf("adapters: checking account access: %w", err)
 	}
 	return nil
+}
+
+// DescribeTenant returns ErrNoTenantAccess for NOT_FOUND and wraps every
+// other failure.
+func (a *GRPCAccounts) DescribeTenant(ctx context.Context, tenantID uuid.UUID) (TenantProfile, error) {
+	resp, err := a.client.DescribeTenant(ctx, &accountsv1.DescribeTenantRequest{TenantId: tenantID.String()})
+	if status.Code(err) == codes.NotFound {
+		return TenantProfile{}, ErrNoTenantAccess
+	}
+	if err != nil {
+		return TenantProfile{}, fmt.Errorf("adapters: describing the account: %w", err)
+	}
+	return TenantProfile{CountryCode: resp.GetCountryCode(), Currency: resp.GetCurrency(), TimeZone: resp.GetTimezone()}, nil
 }
 
 // Close closes the connection.

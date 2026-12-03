@@ -132,3 +132,32 @@ func (q *Queries) GetTransaction(ctx context.Context, id uuid.UUID) (LedgerTrans
 	)
 	return i, err
 }
+
+const hasLiveTopup = `-- name: HasLiveTopup :one
+SELECT EXISTS (
+  SELECT 1 FROM ledger.transactions t
+  JOIN ledger.entries w ON w.transaction_id = t.id AND w.direction = 'C'
+  JOIN ledger.accounts wa ON wa.id = w.account_id AND wa.type = 'main_wallet' AND wa.environment = 'live'
+  WHERE t.type = 'topup' AND t.tenant_id = $1::uuid
+    AND ($2::bool OR NOT EXISTS (
+      SELECT 1 FROM ledger.entries c
+      JOIN ledger.accounts ca ON ca.id = c.account_id AND ca.type = 'provider_clearing' AND ca.rail = 'sandbox'
+      WHERE c.transaction_id = t.id))
+) AS has
+`
+
+type HasLiveTopupParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	DevTopupsCount bool      `json:"dev_topups_count"`
+}
+
+// HasLiveTopup is the go-live checklist's "first top-up" (task 8.5): a
+// top-up credited to the tenant's live main wallet that didn't come from
+// the sandbox rail (a staff dev top-up), unless dev top-ups count. In the
+// tenant's transaction: it reads only its own postings' lines.
+func (q *Queries) HasLiveTopup(ctx context.Context, arg HasLiveTopupParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasLiveTopup, arg.TenantID, arg.DevTopupsCount)
+	var has bool
+	err := row.Scan(&has)
+	return has, err
+}

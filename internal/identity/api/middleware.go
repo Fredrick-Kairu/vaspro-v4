@@ -104,6 +104,7 @@ var requireSessionOperations = map[string]bool{
 	"CreateApiClient":                       true,
 	"ListApiClients":                        true,
 	"GetApiClient":                          true,
+	"CreateExplorerToken":                   true,
 	"RevokeApiClient":                       true,
 	"CreateApiClientSecret":                 true,
 	"RevokeApiClientSecret":                 true,

@@ -6,6 +6,7 @@ package bus
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -95,12 +96,15 @@ func (b *Bus) Consume(ctx context.Context, cfg ConsumeConfig, handle func(ctx co
 	}
 
 	cc, err := consumer.Consume(func(msg jetstream.Msg) {
-		if err := handle(ctx, msg.Data()); err == nil {
+		err := handle(ctx, msg.Data())
+		switch {
+		case err == nil:
 			_ = msg.Ack()
-			return
+		case errors.Is(err, ErrDeadLetter):
+			b.deadLetter(ctx, cfg, msg)
+		default:
+			b.retryOrDeadLetter(ctx, cfg, msg)
 		}
-
-		b.retryOrDeadLetter(ctx, cfg, msg)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("bus: starting consume on %s: %w", cfg.Durable, err)
@@ -181,12 +185,22 @@ func (b *Bus) ConsumeBatch(ctx context.Context, cfg ConsumeConfig, batch BatchCo
 func (b *Bus) retryOrDeadLetter(ctx context.Context, cfg ConsumeConfig, m jetstream.Msg) {
 	if cfg.MaxDeliver > 0 {
 		if meta, err := m.Metadata(); err == nil && meta.NumDelivered >= uint64(cfg.MaxDeliver) {
-			if cfg.DeadLetterSubject != "" {
-				_ = b.Publish(ctx, cfg.DeadLetterSubject, m.Data())
-			}
-			_ = m.Term()
+			b.deadLetter(ctx, cfg, m)
 			return
 		}
 	}
 	_ = m.Nak()
+}
+
+// ErrDeadLetter, wrapped in a Consume handler's error, says the message
+// can never be handled: it goes to the dead-letter subject at once,
+// with no redelivery (task 8.2d).
+var ErrDeadLetter = errors.New("bus: the message can't be handled; dead-lettered")
+
+// deadLetter publishes m to cfg.DeadLetterSubject (if set) and Terms it.
+func (b *Bus) deadLetter(ctx context.Context, cfg ConsumeConfig, m jetstream.Msg) {
+	if cfg.DeadLetterSubject != "" {
+		_ = b.Publish(ctx, cfg.DeadLetterSubject, m.Data())
+	}
+	_ = m.Term()
 }

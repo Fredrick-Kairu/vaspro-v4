@@ -4,6 +4,7 @@ package bus_test
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -282,4 +283,48 @@ func newOutboxPool(t *testing.T) *vasdb.Pool {
 	}
 
 	return pool
+}
+
+// TestConsume_ErrDeadLetterSkipsRetries: a handler's error wrapping
+// ErrDeadLetter sends the message to the dead-letter subject on its first
+// attempt (task 8.2d).
+func TestConsume_ErrDeadLetterSkipsRetries(t *testing.T) {
+	ctx := context.Background()
+	b := testkit.StartNATS(t)
+	stream, subject, dlq := "TEST_STREAM", "test.events.unhandleable", "test.events.dlq"
+	if err := b.EnsureStream(ctx, stream, []string{"test.events.>"}); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	cc, err := b.Consume(ctx, bus.ConsumeConfig{
+		Stream: stream, Durable: "unhandleable", FilterSubject: subject,
+		AckWait: time.Second, MaxDeliver: 5, DeadLetterSubject: dlq,
+	}, func(context.Context, []byte) error {
+		calls.Add(1)
+		return fmt.Errorf("no environment: %w", bus.ErrDeadLetter)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cc.Stop()
+	var got atomic.Int32
+	dlqCC, err := b.Consume(ctx, bus.ConsumeConfig{Stream: stream, Durable: "dlq-watcher", FilterSubject: dlq, AckWait: 2 * time.Second, MaxDeliver: 1},
+		func(_ context.Context, data []byte) error {
+			if string(data) == "no environment" {
+				got.Add(1)
+			}
+			return nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dlqCC.Stop()
+	if err := b.Publish(ctx, subject, []byte("no environment")); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 10*time.Second, func() bool { return got.Load() == 1 })
+	// Retried, it would reach the dead-letter subject only after all 5.
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("handled %d times, want once", n)
+	}
 }

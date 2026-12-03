@@ -71,6 +71,19 @@ service LedgerService {
   // named operator and variant over any, then the latest start. No card
   // is NOT_FOUND with BAL-4008.
   rpc RateFor(RateForRequest) returns (RateForResponse);
+
+  // HasLiveTopup answers whether the tenant has had a real live top-up
+  // credited (task 8.5's go-live checklist): from M-Pesa, or out of
+  // suspense; a staff dev top-up only where dev top-ups are on.
+  rpc HasLiveTopup(HasLiveTopupRequest) returns (HasLiveTopupResponse);
+}
+
+message HasLiveTopupRequest {
+  string tenant_id = 1;
+}
+
+message HasLiveTopupResponse {
+  bool has = 1;
 }
 
 message RateForRequest {
@@ -194,6 +207,16 @@ message Hold {
 message PlaceHoldResponse {
   Hold hold = 1;
   bool replayed = 2;
+  // The purchase the hold's auto-buy rule made first, if any (task 8.2b):
+  // the caller shows it, so a purchase is never invisible.
+  AutoBuyPurchase auto_buy = 3;
+}
+
+message AutoBuyPurchase {
+  string tokens = 1;          // decimal, as bought
+  int64 cost_minor = 2;
+  string lot_id = 3;
+  string transaction_id = 4;
 }
 
 message CaptureHoldResponse {

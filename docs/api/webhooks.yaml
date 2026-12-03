@@ -19,8 +19,9 @@ paths:
   /v1/webhooks/tenants/{tenantId}/endpoints:
     get:
       operationId: listWebhookEndpoints
+      x-vaspro-public: portal
       summary: The account's webhook endpoints
-      description: Every endpoint not deleted, oldest first; an account has at most 16, so there's no paging. Never the secret.
+      description: Every endpoint not deleted, live and sandbox, oldest first; an account has at most 16 of each, so there's no paging. Never the secret.
       security:
         - sessionBearer: []
       parameters:
@@ -38,6 +39,7 @@ paths:
                     url: https://hooks.example.com/vaspro
                     description: Order updates
                     status: active
+                    environment: live
                     events: [payment_intent.succeeded, wallet.credited]
                     verified_at: "2026-11-16T09:01:00Z"
                     created_at: "2026-11-16T09:00:00Z"
@@ -52,6 +54,7 @@ paths:
           $ref: '#/components/responses/Problem'
     post:
       operationId: createWebhookEndpoint
+      x-vaspro-public: portal
       summary: Register a webhook endpoint
       description: >
         Registers an https endpoint for the event types listed (or "*"
@@ -60,10 +63,14 @@ paths:
         verifyWebhookEndpoint. The endpoint receives nothing until it
         answers that challenge. A retry with the same Idempotency-Key
         returns the same endpoint with secret null; a lost secret is
-        replaced with rotateWebhookEndpointSecret. Private, loopback and
-        metadata addresses, plain http and user names in the URL are
-        VAL-4019; more than 16 endpoints, no events or an internal event
-        type is VAL-4000. Needs credentials:manage and a fresh step-up.
+        replaced with rotateWebhookEndpointSecret. An endpoint is live
+        (the default) or sandbox, fixed once created: it receives only
+        events of its environment (each event's data says which).
+        Private, loopback and metadata addresses, plain http and user
+        names in the URL are VAL-4019; more than 16 endpoints of one
+        environment, no events, an internal event type or another
+        environment is VAL-4000. Needs credentials:manage and a fresh
+        step-up.
       security:
         - sessionBearer: []
       parameters:
@@ -78,6 +85,7 @@ paths:
             example:
               url: https://hooks.example.com/vaspro
               description: Order updates
+              environment: live
               events: [payment_intent.succeeded, wallet.credited]
       responses:
         "201":
@@ -91,6 +99,7 @@ paths:
                 url: https://hooks.example.com/vaspro
                 description: Order updates
                 status: pending_verification
+                environment: live
                 events: [payment_intent.succeeded, wallet.credited]
                 created_at: "2026-11-16T09:00:00Z"
                 updated_at: "2026-11-16T09:00:00Z"
@@ -110,6 +119,7 @@ paths:
   /v1/webhooks/tenants/{tenantId}/endpoints/{endpointId}:
     get:
       operationId: getWebhookEndpoint
+      x-vaspro-public: portal
       summary: One webhook endpoint
       security:
         - sessionBearer: []
@@ -123,6 +133,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Endpoint'
+              example:
+                id: "0192c3a1-7f00-7000-8000-0000000000e1"
+                url: https://hooks.example.com/vaspro
+                description: Order updates
+                status: active
+                environment: live
+                events: [payment_intent.succeeded, wallet.credited]
+                verified_at: "2026-11-16T09:01:00Z"
+                created_at: "2026-11-16T09:00:00Z"
+                updated_at: "2026-11-16T09:05:00Z"
         "401":
           $ref: '#/components/responses/Problem'
         "403":
@@ -133,6 +153,7 @@ paths:
           $ref: '#/components/responses/Problem'
     patch:
       operationId: updateWebhookEndpoint
+      x-vaspro-public: portal
       summary: Change an endpoint's URL, description or events
       description: >
         Only the fields given change; events given replace the old set.
@@ -161,6 +182,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Endpoint'
+              example:
+                id: "0192c3a1-7f00-7000-8000-0000000000e1"
+                url: https://hooks.example.com/vaspro
+                description: Order updates
+                status: active
+                environment: live
+                events: [payment_intent.succeeded, wallet.credited]
+                verified_at: "2026-11-16T09:01:00Z"
+                created_at: "2026-11-16T09:00:00Z"
+                updated_at: "2026-11-16T09:05:00Z"
         "400":
           $ref: '#/components/responses/Problem'
         "401":
@@ -175,6 +206,7 @@ paths:
           $ref: '#/components/responses/Problem'
     delete:
       operationId: deleteWebhookEndpoint
+      x-vaspro-public: portal
       summary: Delete an endpoint
       description: >
         It receives nothing more; its queued deliveries end as dead
@@ -200,6 +232,7 @@ paths:
   /v1/webhooks/tenants/{tenantId}/endpoints/{endpointId}/verification:
     post:
       operationId: verifyWebhookEndpoint
+      x-vaspro-public: portal
       summary: Send the verification challenge
       description: >
         POSTs a signed webhook.verification event whose data.challenge
@@ -222,6 +255,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Endpoint'
+              example:
+                id: "0192c3a1-7f00-7000-8000-0000000000e1"
+                url: https://hooks.example.com/vaspro
+                description: Order updates
+                status: active
+                environment: live
+                events: [payment_intent.succeeded, wallet.credited]
+                verified_at: "2026-11-16T09:01:00Z"
+                created_at: "2026-11-16T09:00:00Z"
+                updated_at: "2026-11-16T09:05:00Z"
         "401":
           $ref: '#/components/responses/Problem'
         "403":
@@ -235,6 +278,7 @@ paths:
   /v1/webhooks/tenants/{tenantId}/endpoints/{endpointId}/secret-rotations:
     post:
       operationId: rotateWebhookEndpointSecret
+      x-vaspro-public: portal
       summary: Give the endpoint a new signing secret
       description: >
         The new secret is shown this once. For 24 hours every request is
@@ -271,6 +315,7 @@ paths:
   /v1/webhooks/tenants/{tenantId}/endpoints/{endpointId}/disable:
     post:
       operationId: disableWebhookEndpoint
+      x-vaspro-public: portal
       summary: Stop sending to an endpoint
       description: >
         The endpoint is disabled (disabled_reason client) and its queued
@@ -290,6 +335,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Endpoint'
+              example:
+                id: "0192c3a1-7f00-7000-8000-0000000000e1"
+                url: https://hooks.example.com/vaspro
+                description: Order updates
+                status: disabled
+                environment: live
+                events: [payment_intent.succeeded, wallet.credited]
+                verified_at: "2026-11-16T09:01:00Z"
+                created_at: "2026-11-16T09:00:00Z"
+                updated_at: "2026-11-16T09:05:00Z"
+                disabled_at: "2026-11-16T09:05:00Z"
+                disabled_reason: client
         "401":
           $ref: '#/components/responses/Problem'
         "403":
@@ -301,6 +358,7 @@ paths:
   /v1/webhooks/tenants/{tenantId}/endpoints/{endpointId}/test-events:
     post:
       operationId: sendWebhookTestEvent
+      x-vaspro-public: portal
       summary: Send the endpoint a test event
       description: >
         Queues a webhook.test event (data.endpoint_id names the
@@ -320,6 +378,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Delivery'
+              example:
+                id: "0192c3a1-7f00-7000-8000-0000000000d2"
+                endpoint_id: "0192c3a1-7f00-7000-8000-0000000000e1"
+                event_id: "0192c3a1-7f00-7000-8000-0000000000f1"
+                event_type: webhook.test
+                occurred_at: "2026-11-16T10:00:00Z"
+                environment: live
+                status: pending
+                attempts: 0
+                next_attempt_at: "2026-11-16T10:00:00Z"
+                created_at: "2026-11-16T10:00:00Z"
         "401":
           $ref: '#/components/responses/Problem'
         "403":
@@ -333,16 +402,37 @@ paths:
   /v1/webhooks/tenants/{tenantId}/deliveries:
     get:
       operationId: listWebhookDeliveries
+      x-vaspro-public: portal
       summary: The delivery log
       description: >
         Every delivery to the account's endpoints, newest first, paged
-        with next_cursor. Filter by endpoint, status, event type or event
-        ID (a replay shares its original's event ID). Needs
-        credentials:read.
+        with next_cursor, each with its environment (its endpoint's) and
+        its latest attempt. Filter by environment, endpoint, status, event
+        type or event ID (a replay shares its original's event ID).
+
+
+        For live updates, poll with changed_since: the first page's
+        changes_cursor, then each answer's. That answers only the
+        deliveries created or moved since, in the order they were
+        written, with the same filters. Poll every 2 to 5 seconds, or at
+        once while more is true. A delivery may come more than once; keep
+        the latest. changed_since can't be used with cursor.
+
+
+        An attempt's answer (its body and headers) is cleared 30 days
+        after it was made, and a finished delivery is deleted 90 days
+        after it finished. Needs credentials:read.
       security:
         - sessionBearer: []
       parameters:
         - $ref: '#/components/parameters/TenantID'
+        - name: environment
+          in: query
+          required: false
+          description: live or sandbox; both when left out.
+          schema:
+            type: string
+            enum: [live, sandbox]
         - name: endpoint_id
           in: query
           required: false
@@ -369,6 +459,12 @@ paths:
           required: false
           schema:
             type: string
+        - name: changed_since
+          in: query
+          required: false
+          description: A changes_cursor from an earlier answer; only what changed since.
+          schema:
+            type: string
         - name: limit
           in: query
           required: false
@@ -378,7 +474,7 @@ paths:
             maximum: 100
       responses:
         "200":
-          description: A page of the log.
+          description: A page of the log, or its changes.
           content:
             application/json:
               schema:
@@ -390,11 +486,19 @@ paths:
                     event_id: "0192c3a1-7f00-7000-8000-0000000000a1"
                     event_type: wallet.credited
                     occurred_at: "2026-11-16T09:05:00Z"
+                    environment: sandbox
                     status: succeeded
                     attempts: 2
                     created_at: "2026-11-16T09:05:00Z"
                     completed_at: "2026-11-16T09:05:31Z"
+                    last_attempt:
+                      attempt: 2
+                      started_at: "2026-11-16T09:05:30Z"
+                      duration_ms: 182
+                      outcome: succeeded
+                      response_status: 200
                 next_cursor: MTc2MzI4MzkwMDAwMDAwMDAwMHwwMTkyYzNhMS03ZjAwLTcwMDAtODAwMC0wMDAwMDAwMDAwZDE
+                changes_cursor: YzF8ODEyMzQ
         "400":
           $ref: '#/components/responses/Problem'
         "401":
@@ -408,6 +512,7 @@ paths:
   /v1/webhooks/tenants/{tenantId}/deliveries/{deliveryId}:
     get:
       operationId: getWebhookDelivery
+      x-vaspro-public: portal
       summary: One delivery, its body and every attempt
       description: >
         The exact body every attempt sends, and each attempt with the
@@ -426,6 +531,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeliveryDetail'
+              example:
+                id: "0192c3a1-7f00-7000-8000-0000000000d2"
+                endpoint_id: "0192c3a1-7f00-7000-8000-0000000000e1"
+                event_id: "0192c3a1-7f00-7000-8000-0000000000f1"
+                event_type: wallet.credited
+                occurred_at: "2026-11-16T10:00:00Z"
+                environment: live
+                status: succeeded
+                attempts: 1
+                created_at: "2026-11-16T10:00:00Z"
+                completed_at: "2026-11-16T10:00:01Z"
+                body: '{"id":"0192c3a1-7f00-7000-8000-0000000000f1","type":"wallet.credited","version":1}'
+                attempt_log:
+                  - attempt: 1
+                    started_at: "2026-11-16T10:00:00Z"
+                    duration_ms: 182
+                    outcome: succeeded
+                    request_headers:
+                      Vaspro-Webhook-Id: "0192c3a1-7f00-7000-8000-0000000000f1"
+                    response_status: 200
+                    response_body: ok
+                    response_truncated: false
         "401":
           $ref: '#/components/responses/Problem'
         "403":
@@ -437,6 +564,7 @@ paths:
   /v1/webhooks/tenants/{tenantId}/deliveries/{deliveryId}/replays:
     post:
       operationId: replayWebhookDelivery
+      x-vaspro-public: portal
       summary: Send a delivery again
       description: >
         A new delivery with the same event ID (Vaspro-Webhook-Id) and the
@@ -456,6 +584,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Delivery'
+              example:
+                id: "0192c3a1-7f00-7000-8000-0000000000d2"
+                endpoint_id: "0192c3a1-7f00-7000-8000-0000000000e1"
+                event_id: "0192c3a1-7f00-7000-8000-0000000000f1"
+                event_type: wallet.credited
+                occurred_at: "2026-11-16T10:00:00Z"
+                environment: live
+                status: pending
+                attempts: 0
+                next_attempt_at: "2026-11-16T10:00:00Z"
+                created_at: "2026-11-16T10:00:00Z"
+                replay_of: "0192c3a1-7f00-7000-8000-0000000000d1"
         "401":
           $ref: '#/components/responses/Problem'
         "403":
@@ -469,6 +609,7 @@ paths:
   /v1/webhooks/tenants/{tenantId}/reports/daily-activity:
     get:
       operationId: getDailyActivity
+      x-vaspro-public: portal
       summary: The account's wallet activity per day
       description: >
         Per day and currency, from through to (inclusive, at most 92
@@ -477,8 +618,8 @@ paths:
         count of usage. Days are in the time zone of the account's
         country (Africa/Nairobi for Kenya); days with no activity are
         left out. Built from the events in the reporting store, each
-        counted once however often it was delivered (task 5.6). Needs
-        billing:read (AUTH-4024 otherwise); bad dates are VAL-4000.
+        counted once however often it was delivered. Needs billing:read
+        (AUTH-4024 otherwise); bad dates are VAL-4000.
       security:
         - sessionBearer: []
       parameters:
@@ -556,10 +697,10 @@ components:
       required: true
       schema:
         type: string
-      description: Required on every write (.claude/rules/api.md).
+      description: Required on every write.
   responses:
     Problem:
-      description: application/problem+json error (system design §8).
+      description: application/problem+json error.
       content:
         application/problem+json:
           schema:
@@ -583,6 +724,11 @@ components:
           items:
             type: string
           description: Event types sent to clients (those marked x-vaspro-webhook in docs/events/), or ["*"] for all of them.
+        environment:
+          type: string
+          enum: [live, sandbox]
+          default: live
+          description: Which events the endpoint receives; fixed once created.
     EndpointUpdateRequest:
       type: object
       additionalProperties: false
@@ -601,7 +747,7 @@ components:
             type: string
     Endpoint:
       type: object
-      required: [id, url, status, events, created_at, updated_at]
+      required: [id, url, status, environment, events, created_at, updated_at]
       properties:
         id:
           type: string
@@ -612,6 +758,10 @@ components:
         status:
           type: string
           enum: [pending_verification, active, disabled]
+        environment:
+          type: string
+          enum: [live, sandbox]
+          description: The endpoint receives only events of this environment.
         events:
           type: array
           items:
@@ -668,8 +818,14 @@ components:
           description: Until when the previous secret still signs, alongside the new one.
     Delivery:
       type: object
-      required: [id, endpoint_id, event_id, event_type, occurred_at, status, attempts, created_at]
+      required: [id, endpoint_id, event_id, event_type, occurred_at, environment, status, attempts, created_at]
       properties:
+        environment:
+          type: string
+          enum: [live, sandbox]
+          description: Its endpoint's.
+        last_attempt:
+          $ref: '#/components/schemas/AttemptSummary'
         id:
           type: string
         endpoint_id:
@@ -701,9 +857,26 @@ components:
         completed_at:
           type: string
           format: date-time
+    AttemptSummary:
+      type: object
+      description: A delivery's latest attempt; absent before the first.
+      required: [attempt, started_at, duration_ms, outcome]
+      properties:
+        attempt:
+          type: integer
+        started_at:
+          type: string
+          format: date-time
+        duration_ms:
+          type: integer
+        outcome:
+          type: string
+          enum: [succeeded, http_status, timeout, connect, tls, refused_url]
+        response_status:
+          type: integer
     DeliveryList:
       type: object
-      required: [deliveries]
+      required: [deliveries, changes_cursor]
       properties:
         deliveries:
           type: array
@@ -711,6 +884,13 @@ components:
             $ref: '#/components/schemas/Delivery'
         next_cursor:
           type: string
+          description: The next page; absent at the end, and when polling with changed_since.
+        changes_cursor:
+          type: string
+          description: Pass as changed_since to get what changes from here on.
+        more:
+          type: boolean
+          description: With changed_since, more changes are ready; poll again now.
     DeliveryDetail:
       allOf:
         - $ref: '#/components/schemas/Delivery'
@@ -761,6 +941,10 @@ components:
         error:
           type: string
           description: What went wrong when nothing came back.
+        trimmed_at:
+          type: string
+          format: date-time
+          description: When the answer's body and headers were cleared, 30 days after the attempt.
     DailyActivityReport:
       type: object
       required: [time_zone, days]

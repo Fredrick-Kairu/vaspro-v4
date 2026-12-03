@@ -91,6 +91,36 @@ func TestOneTimeCredentials_NotKeptForReplays(t *testing.T) {
 		}
 	})
 
+	t.Run("an explorer token (task 8.3)", func(t *testing.T) {
+		status, client := doJSON(t, r, http.MethodPost, "/v1/auth/api-clients", session,
+			map[string]any{"name": "Explorer", "environment": "sandbox", "scopes": []string{"sms:send", "sms:read"}}, "explorer-client")
+		if status != http.StatusOK {
+			t.Fatalf("client: %d %v", status, client)
+		}
+		first, again := twice(t, "/v1/auth/explorer-tokens", map[string]any{"client_id": client["id"], "scope": "sms:read"}, "explorer-1", http.StatusCreated)
+		tok, _ := first["access_token"].(string)
+		if tok == "" || first["scope"] != "sms:read" || first["expires_in"] != float64(3600) {
+			t.Fatalf("token %v", first)
+		}
+		shown = append(shown, tok)
+		if again["access_token"] != nil || again["scope"] != "sms:read" {
+			t.Fatalf("replay %v, want access_token null", again)
+		}
+		status, live := doJSON(t, r, http.MethodPost, "/v1/auth/api-clients", session,
+			map[string]any{"name": "Live", "environment": "live", "scopes": []string{"sms:send"}}, "explorer-live-client")
+		if status != http.StatusOK {
+			t.Fatalf("live client: %d %v", status, live)
+		}
+		status, got := doJSON(t, r, http.MethodPost, "/v1/auth/explorer-tokens", session, map[string]any{"client_id": live["id"]}, "explorer-live")
+		if status != http.StatusForbidden || got["code"] != "AUTH-4016" {
+			t.Fatalf("a live client: %d %v", status, got)
+		}
+		status, got = doJSON(t, r, http.MethodPost, "/v1/auth/explorer-tokens", session, map[string]any{"client_id": "not-a-client"}, "explorer-bad")
+		if status != http.StatusNotFound || got["code"] != "VAL-4003" {
+			t.Fatalf("an unknown client: %d %v", status, got)
+		}
+	})
+
 	t.Run("idempotency_keys holds none of them", func(t *testing.T) {
 		rows, err := pool.Query(context.Background(), `SELECT response::text FROM idempotency_keys WHERE response IS NOT NULL`)
 		if err != nil {

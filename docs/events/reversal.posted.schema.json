@@ -7,6 +7,7 @@
   "type": "object",
   "required": [
     "tenant_id",
+    "environment",
     "reversal_id",
     "original_transaction_id",
     "kind",
@@ -21,6 +22,11 @@
     "tenant_id": {
       "type": "string",
       "format": "uuid"
+    },
+    "environment": {
+      "type": "string",
+      "enum": ["live"],
+      "description": "Always live: this event has no sandbox side (task 8.2d). Webhooks sends it only to live endpoints."
     },
     "reversal_id": {
       "type": "string",

@@ -11,6 +11,7 @@ import (
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/messaging/adapters"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/messaging/domain"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/clock"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/environment"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/packs"
 )
 
@@ -92,12 +93,6 @@ func TestSimulator_ScriptsEachOutcome(t *testing.T) {
 	})
 	t.Run("refusals", func(t *testing.T) {
 		got = nil
-		if _, err := sim.HandOffQuick(context.Background(), adapters.QuickHandOff{Correlator: c, Recipient: "+254700000001"}); !errors.Is(err, adapters.ErrWrongEnvironment) {
-			t.Errorf("a live message: %v", err)
-		}
-		if _, err := sim.HandOffBatch(context.Background(), 1, []adapters.BatchItem{{Correlator: c, Recipient: "+254700000001", Sandbox: true}, {Correlator: c, Recipient: "+254700000002"}}); !errors.Is(err, adapters.ErrWrongEnvironment) {
-			t.Errorf("a batch with a live message: %v", err)
-		}
 		if _, err := sim.HandOffQuick(context.Background(), adapters.QuickHandOff{Correlator: c, Recipient: "+254712000001", Sandbox: true}); !errors.Is(err, adapters.ErrInvalidHandOff) {
 			t.Errorf("a number that isn't reserved: %v", err)
 		}
@@ -111,4 +106,25 @@ func TestSimulator_ScriptsEachOutcome(t *testing.T) {
 			t.Fatal("no error")
 		}
 	})
+}
+
+// TestSimulator_RefusesLiveMessages is the sandbox side of the SMS
+// engine's environment split (task 8.2a): a live message, alone or in a
+// batch, is refused and nothing is scheduled.
+func TestSimulator_RefusesLiveMessages(t *testing.T) {
+	scheduled := 0
+	sim := adapters.NewSimulator(keSandbox(t), clock.NewFake(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)), func(_ context.Context, rs []adapters.SandboxReport) error {
+		scheduled += len(rs)
+		return nil
+	})
+	c, _ := domain.NewCorrelator(100000000000042)
+	if _, err := sim.HandOffQuick(context.Background(), adapters.QuickHandOff{Correlator: c, Recipient: "+254700000001"}); !errors.Is(err, adapters.ErrWrongEnvironment) || !errors.Is(err, environment.ErrWrong) {
+		t.Errorf("a live message: %v", err)
+	}
+	if _, err := sim.HandOffBatch(context.Background(), 1, []adapters.BatchItem{{Correlator: c, Recipient: "+254700000001", Sandbox: true}, {Correlator: c, Recipient: "+254700000002"}}); !errors.Is(err, adapters.ErrWrongEnvironment) || !errors.Is(err, environment.ErrWrong) {
+		t.Errorf("a batch with a live message: %v", err)
+	}
+	if scheduled != 0 {
+		t.Fatalf("refusals scheduled %d reports", scheduled)
+	}
 }

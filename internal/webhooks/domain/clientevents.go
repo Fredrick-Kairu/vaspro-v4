@@ -23,6 +23,7 @@ var ClientEventTypes = []string{
 	"message.rejected",
 	"message.sent",
 	"messaging_limit.crossed",
+	"payer_allowlist.changed", // task 8.2c-2
 	"payment_intent.failed",
 	"payment_intent.succeeded",
 	"reversal.paid_back",

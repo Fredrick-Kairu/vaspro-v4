@@ -5,9 +5,10 @@
   "x-vaspro-webhook": true,
   "description": "Published by webhooks when an endpoint's attempts have all failed for the configured time (72 hours by default) and it is disabled (data model §8; task 5.4). Its pending deliveries are dead from then on. Sent to the client's other active endpoints; monitoring's client alerts (Phase 16) turn it into email or SMS. Passing the verification challenge re-enables the endpoint. The endpoint's URL never appears here. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
   "type": "object",
-  "required": ["tenant_id", "endpoint_id", "reason", "failing_since", "disabled_at", "dead_deliveries"],
+  "required": ["environment", "tenant_id", "endpoint_id", "reason", "failing_since", "disabled_at", "dead_deliveries"],
   "properties": {
     "tenant_id": {"type": "string", "format": "uuid"},
+    "environment": {"type": "string", "enum": ["live", "sandbox"], "description": "sandbox for sandbox money or a sandbox credential's work (XTS), live otherwise (task 8.2d): webhooks sends it only to endpoints of this environment."},
     "endpoint_id": {"type": "string", "format": "uuid"},
     "reason": {"type": "string", "enum": ["failing"]},
     "failing_since": {"type": "string", "format": "date-time", "description": "The first failed attempt since the endpoint's last success."},

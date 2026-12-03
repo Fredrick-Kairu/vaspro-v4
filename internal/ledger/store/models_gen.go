@@ -27,6 +27,7 @@ const (
 	LedgerAccountTypeReversalClearing    LedgerAccountType = "reversal_clearing"
 	LedgerAccountTypeRevenue             LedgerAccountType = "revenue"
 	LedgerAccountTypeTaxPayable          LedgerAccountType = "tax_payable"
+	LedgerAccountTypeSandboxIssuance     LedgerAccountType = "sandbox_issuance"
 )
 
 func (e *LedgerAccountType) Scan(src interface{}) error {
@@ -78,6 +79,7 @@ const (
 	LedgerTxnTypeAdjustment     LedgerTxnType = "adjustment"
 	LedgerTxnTypeRevenueShare   LedgerTxnType = "revenue_share"
 	LedgerTxnTypeMigration      LedgerTxnType = "migration"
+	LedgerTxnTypeSandboxCredit  LedgerTxnType = "sandbox_credit"
 )
 
 func (e *LedgerTxnType) Scan(src interface{}) error {
@@ -124,6 +126,7 @@ type LedgerAccount struct {
 	Currency    string            `json:"currency"`
 	Status      string            `json:"status"`
 	CreatedAt   time.Time         `json:"created_at"`
+	Environment string            `json:"environment"`
 }
 
 type LedgerAutoBuyRule struct {
@@ -254,6 +257,14 @@ type LedgerReversal struct {
 	PaybackTransactionID  pgtype.UUID        `json:"payback_transaction_id"`
 	PaybackAttempts       int32              `json:"payback_attempts"`
 	LastPaybackError      pgtype.Text        `json:"last_payback_error"`
+}
+
+type LedgerSandboxCredit struct {
+	TenantID      uuid.UUID   `json:"tenant_id"`
+	Month         string      `json:"month"`
+	AmountMinor   int64       `json:"amount_minor"`
+	TransactionID pgtype.UUID `json:"transaction_id"`
+	CreatedAt     time.Time   `json:"created_at"`
 }
 
 type LedgerTaxRate struct {

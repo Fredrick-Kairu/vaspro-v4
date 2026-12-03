@@ -200,7 +200,10 @@ func (r *run) upfront(ctx context.Context) (int64, problem.Code, error) {
 	if err != nil {
 		return 0, "", err
 	}
-	// A sandbox campaign holds nothing (OQ-32): only its cap binds.
+	// A sandbox campaign isn't checked for tokens up front: its wallet's
+	// auto-buy (from the monthly credit) fills each batch's hold, and a
+	// batch that can't be paid stops the campaign there, BAL-4002 (task
+	// 8.2b). Its cap still binds.
 	available := each.Mul(decimal.NewFromInt(count))
 	if r.acct.env == EnvLive {
 		if available, err = r.s.Ledger.AvailableTokens(ctx, r.acct.tenant, r.acct.profile.Currency); err != nil {
@@ -627,6 +630,7 @@ func (r *run) page(ctx context.Context, page sourcePage) (bool, time.Time, error
 		}
 	}
 	var batchID uuid.UUID
+	var bought *adapters.AutoBuy // what the batch's hold bought first (task 8.2b)
 	var counters []domain.Counter
 	var crossed []domain.Crossing
 	if n := int64(len(accepted)); n > 0 {
@@ -645,12 +649,10 @@ func (r *run) page(ctx context.Context, page sourcePage) (bool, time.Time, error
 			r.s.release(ctx, counters)
 			return false, time.Time{}, err
 		}
-		if r.acct.env == EnvLive { // a sandbox batch holds nothing (OQ-32)
-			err = r.s.Ledger.HoldTokens(ctx, adapters.TokenHold{
-				Tenant: r.acct.tenant, Ref: adapters.HoldRef{Type: adapters.HoldBatch, ID: batchID}, Currency: r.acct.profile.Currency,
-				Tokens: total, ExpiresAt: domain.HoldExpiry(now, time.Time{}, r.acct.pack.SMS.Validity),
-			})
-		}
+		bought, err = r.s.Ledger.HoldTokens(ctx, adapters.TokenHold{
+			Tenant: r.acct.tenant, Ref: adapters.HoldRef{Type: adapters.HoldBatch, ID: batchID}, Currency: r.acct.walletCurrency(),
+			Tokens: total, ExpiresAt: domain.HoldExpiry(now, time.Time{}, r.acct.pack.SMS.Validity),
+		})
 		if errors.Is(err, adapters.ErrInsufficientTokens) {
 			r.s.release(ctx, counters)
 			return true, time.Time{}, r.finish(ctx, nil, problem.BAL4002)
@@ -684,6 +686,9 @@ func (r *run) page(ctx context.Context, page sourcePage) (bool, time.Time, error
 				ID: batchID, TenantID: r.acct.tenant, CampaignID: r.camp.ID, Messages: int32(len(accepted)), //nolint:gosec // at most a page
 				Tokens: numeric(total), Status: "held",
 			}); err != nil {
+				return err
+			}
+			if _, err := recordAutoBuy(ctx, q, r.acct.tenant, nil, &batchID, bought, r.acct.walletCurrency(), now); err != nil {
 				return err
 			}
 		}

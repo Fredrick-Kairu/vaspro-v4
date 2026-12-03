@@ -200,7 +200,7 @@ func (s *Service) changeMembership(ctx context.Context, actor, tenantID, target 
 		if err != nil {
 			return fmt.Errorf("app: generating event id: %w", err)
 		}
-		env, err := platformevents.New(eventID, eventType, 1, tenantID, s.clk.Now(), "", data)
+		env, err := platformevents.New(eventID, eventType, 1, tenantID, s.clk.Now(), "", withEnvironment(eventType, data))
 		if err != nil {
 			return fmt.Errorf("app: building %s event: %w", eventType, err)
 		}
@@ -351,11 +351,29 @@ func (s *Service) writeTenantEvent(ctx context.Context, tx pgx.Tx, tenantID uuid
 	if err != nil {
 		return fmt.Errorf("app: generating event id: %w", err)
 	}
-	env, err := platformevents.New(eventID, eventType, 1, tenantID, s.clk.Now(), "", data)
+	env, err := platformevents.New(eventID, eventType, 1, tenantID, s.clk.Now(), "", withEnvironment(eventType, data))
 	if err != nil {
 		return fmt.Errorf("app: building %s event: %w", eventType, err)
 	}
 	return outbox.Write(ctx, tx, "tenant", tenantID, env)
+}
+
+// clientEvents are accounts' events sent to clients (docs/events,
+// x-vaspro-webhook). Each says its environment, and accounts' are always
+// live: an account has no sandbox side (task 8.2d).
+var clientEvents = map[string]bool{
+	"tenant.created": true, "tenant.tier_changed": true, "tenant.type_changed": true,
+	"service.selected": true, "service.deselected": true, "service.enabled": true, "service.locked": true,
+	"membership.invited": true, "membership.joined": true, "membership.removed": true, "membership.role_changed": true,
+	"kyc.check_decided": true,
+}
+
+// withEnvironment adds "environment": "live" to a client event's data.
+func withEnvironment(eventType string, data map[string]any) map[string]any {
+	if clientEvents[eventType] {
+		data["environment"] = "live"
+	}
+	return data
 }
 
 // addUserDetails fills in members' emails and names from identity. A

@@ -60,6 +60,18 @@ func (ns NullMessagingMessageStatus) Value() (driver.Value, error) {
 	return string(ns.MessagingMessageStatus), nil
 }
 
+type MessagingAutoBuy struct {
+	ID            uuid.UUID      `json:"id"`
+	TenantID      uuid.UUID      `json:"tenant_id"`
+	MessageID     pgtype.UUID    `json:"message_id"`
+	BatchID       pgtype.UUID    `json:"batch_id"`
+	Tokens        pgtype.Numeric `json:"tokens"`
+	CostMinor     int64          `json:"cost_minor"`
+	Currency      string         `json:"currency"`
+	TransactionID uuid.UUID      `json:"transaction_id"`
+	CreatedAt     time.Time      `json:"created_at"`
+}
+
 type MessagingCampaign struct {
 	ID            uuid.UUID          `json:"id"`
 	TenantID      uuid.UUID          `json:"tenant_id"`
@@ -203,6 +215,7 @@ type MessagingMessage struct {
 	CreatedAt       time.Time              `json:"created_at"`
 	UpdatedAt       time.Time              `json:"updated_at"`
 	Version         int32                  `json:"version"`
+	ExplorerUserID  pgtype.UUID            `json:"explorer_user_id"`
 }
 
 type MessagingOutboxEvent struct {

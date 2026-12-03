@@ -28,22 +28,24 @@ type WebhooksDelivery struct {
 	ReplayedBy    pgtype.UUID        `json:"replayed_by"`
 	CreatedAt     time.Time          `json:"created_at"`
 	CompletedAt   pgtype.Timestamptz `json:"completed_at"`
+	ChangeXid     int64              `json:"change_xid"`
 }
 
 type WebhooksDeliveryAttempt struct {
-	ID                uuid.UUID   `json:"id"`
-	TenantID          uuid.UUID   `json:"tenant_id"`
-	DeliveryID        uuid.UUID   `json:"delivery_id"`
-	Attempt           int32       `json:"attempt"`
-	StartedAt         time.Time   `json:"started_at"`
-	DurationMs        int32       `json:"duration_ms"`
-	RequestHeaders    []byte      `json:"request_headers"`
-	Outcome           string      `json:"outcome"`
-	ResponseStatus    pgtype.Int4 `json:"response_status"`
-	ResponseHeaders   []byte      `json:"response_headers"`
-	ResponseBody      []byte      `json:"response_body"`
-	ResponseTruncated bool        `json:"response_truncated"`
-	Error             pgtype.Text `json:"error"`
+	ID                uuid.UUID          `json:"id"`
+	TenantID          uuid.UUID          `json:"tenant_id"`
+	DeliveryID        uuid.UUID          `json:"delivery_id"`
+	Attempt           int32              `json:"attempt"`
+	StartedAt         time.Time          `json:"started_at"`
+	DurationMs        int32              `json:"duration_ms"`
+	RequestHeaders    []byte             `json:"request_headers"`
+	Outcome           string             `json:"outcome"`
+	ResponseStatus    pgtype.Int4        `json:"response_status"`
+	ResponseHeaders   []byte             `json:"response_headers"`
+	ResponseBody      []byte             `json:"response_body"`
+	ResponseTruncated bool               `json:"response_truncated"`
+	Error             pgtype.Text        `json:"error"`
+	TrimmedAt         pgtype.Timestamptz `json:"trimmed_at"`
 }
 
 type WebhooksEndpoint struct {
@@ -61,6 +63,7 @@ type WebhooksEndpoint struct {
 	UpdatedAt      time.Time          `json:"updated_at"`
 	DeletedAt      pgtype.Timestamptz `json:"deleted_at"`
 	Version        int32              `json:"version"`
+	Environment    string             `json:"environment"`
 }
 
 type WebhooksEndpointSecret struct {

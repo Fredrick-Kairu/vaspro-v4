@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	vaslog "github.com/Fredrick-Kairu/vaspro-v4/internal/platform/log"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/problem"
@@ -123,5 +125,25 @@ func TestRespond_NoRequestIDInContext_OmitsField(t *testing.T) {
 	}
 	if _, ok := body["request_id"]; ok {
 		t.Fatalf("expected no request_id field when none is in context, got: %v", body["request_id"])
+	}
+}
+
+// TestRespond_RetryAfter: a problem with RetryAfter sends the header in
+// whole seconds, rounded up, and keeps it out of the body (task 8.2c-2).
+func TestRespond_RetryAfter(t *testing.T) {
+	p := problem.New(problem.RATE4290, "too many")
+	p.RetryAfter = 61500 * time.Millisecond
+	w := httptest.NewRecorder()
+	problem.Respond(w, httptest.NewRequest(http.MethodGet, "/", nil), p)
+	if got := w.Header().Get("Retry-After"); got != "62" {
+		t.Fatalf("Retry-After %q, want 62", got)
+	}
+	if strings.Contains(w.Body.String(), "retry_after") || strings.Contains(w.Body.String(), "RetryAfter") {
+		t.Fatalf("the body carries it: %s", w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	problem.Respond(w, httptest.NewRequest(http.MethodGet, "/", nil), problem.New(problem.RATE4290, "no wait given"))
+	if got := w.Header().Get("Retry-After"); got != "" {
+		t.Fatalf("Retry-After %q with none set", got)
 	}
 }

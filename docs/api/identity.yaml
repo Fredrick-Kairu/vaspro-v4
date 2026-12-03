@@ -33,7 +33,7 @@ paths:
             example:
               email: "Ada@Example.com"
               full_name: "Ada Lovelace"
-              phone_e164: "+254700000000"
+              phone_e164: "+254700000001"
       responses:
         "202":
           description: Accepted — check the email for a verification code.
@@ -228,14 +228,15 @@ paths:
   /v1/auth/sessions/current/tenant:
     put:
       operationId: selectSessionTenant
+      x-vaspro-public: portal
       summary: Select the account this session works in
       description: >
         API clients and SMPP accounts belong to a client account, so a
-        session selects one before managing them (task 2.2c). Identity
-        asks accounts whether the user may work in it (an active member,
-        or a member of a sub-account's reseller), and asks again before
-        each use, so a removed member loses access at once. An account
-        the user can't reach is VAL-4003, the same answer accounts gives.
+        session selects one before managing them. Identity asks accounts
+        whether the user may work in it (an active member, or a member
+        of a sub-account's reseller), and asks again before each use, so
+        a removed member loses access at once. An account the user can't
+        reach is VAL-4003, the same answer accounts gives.
       security:
         - sessionBearer: []
       parameters:
@@ -255,6 +256,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SessionTenant'
+              example:
+                tenant_id: "0192c3a1-7f00-7000-8000-0000000000a1"
         "400":
           $ref: '#/components/responses/Problem'
         "401":
@@ -362,11 +365,12 @@ paths:
   /v1/auth/step-up/totp:
     post:
       operationId: createStepUpTotpVerification
+      x-vaspro-public: portal
       summary: Step up with the account's existing TOTP code
       description: >
-        Requires Authorization: Bearer <session_token>. Marks the current
-        session's step-up as fresh for 5 minutes (task 1.6) — reuses
-        the account's existing TOTP enrollment, the same check
+        Requires Authorization: Bearer <session_token>. Marks the
+        current session's step-up as fresh for 5 minutes — reuses the
+        account's existing TOTP enrollment, the same check
         createTotpChallengeVerification uses at sign-in. Repeated wrong
         codes lock out the same way repeated wrong sign-in attempts do.
       security:
@@ -399,6 +403,7 @@ paths:
   /v1/auth/step-up/email:
     post:
       operationId: createStepUpEmail
+      x-vaspro-public: portal
       summary: Request a step-up code by email
       description: >
         Requires Authorization: Bearer <session_token>. For an account
@@ -418,6 +423,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SignupAccepted'
+              example:
+                message: If this is your account, a code is on its way to your email.
         "401":
           $ref: '#/components/responses/Problem'
         default:
@@ -425,10 +432,11 @@ paths:
   /v1/auth/step-up/email/confirmation:
     post:
       operationId: createStepUpEmailConfirmation
+      x-vaspro-public: portal
       summary: Confirm a step-up email code
       description: >
-        Requires Authorization: Bearer <session_token>. Marks the current
-        session's step-up as fresh for 5 minutes (task 1.6).
+        Requires Authorization: Bearer <session_token>. Marks the
+        current session's step-up as fresh for 5 minutes.
       security:
         - sessionBearer: []
       parameters:
@@ -961,14 +969,17 @@ paths:
   /v1/auth/api-clients:
     post:
       operationId: createApiClient
+      x-vaspro-public: portal
       summary: Create an API client
       description: >
-        Requires Authorization: Bearer <session_token> and step-up MFA
-        proved within the last 5 minutes (task 1.6; AUTH-4012 if not)
-        — creating a credential is on system design §3's step-up
-        list. Scopes, IP allowlist, expiry and spend cap are stored
-        as configuration; nothing in Phase 1 enforces them yet (no
-        gateway, no billing). The secret is returned exactly once.
+        Creates an API client in the session's selected account, as a
+        sandbox or live credential. Needs credentials:manage and a
+        step-up proved within the last 5 minutes (AUTH-4012 if not).
+        The gateway enforces the client's scopes, IP allowlist and
+        expiry on every call; the spend cap is recorded but not yet
+        enforced. Scopes are only what you ask for: payments:topup and
+        payments:checkout are never granted by default. The secret is
+        returned exactly once.
       security:
         - sessionBearer: []
       parameters:
@@ -997,6 +1008,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiClientWithSecret'
+              example:
+                id: "0192c3a1-7f00-7000-8000-0000000000c1"
+                name: Order notifications
+                environment: sandbox
+                scopes: [sms:send, sms:read]
+                ip_allowlist: []
+                created_at: "2026-11-16T09:00:00Z"
+                secret:
+                  id: "0192c3a1-7f00-7000-8000-0000000000c2"
+                  secret: sk_sandbox_EXAMPLEexampleEXAMPLEexampleEXAMPLE0 # gitleaks:allow (a made-up example)
+                  last4: "LE0"
         "400":
           $ref: '#/components/responses/Problem'
         "401":
@@ -1005,6 +1027,7 @@ paths:
           $ref: '#/components/responses/Problem'
     get:
       operationId: listApiClients
+      x-vaspro-public: portal
       summary: List the signed-in account's API clients
       security:
         - sessionBearer: []
@@ -1021,6 +1044,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiClientList'
+              example:
+                clients:
+                  - id: "0192c3a1-7f00-7000-8000-0000000000c1"
+                    name: Order notifications
+                    environment: sandbox
+                    scopes: [sms:send, sms:read]
+                    ip_allowlist: []
+                    created_at: "2026-11-16T09:00:00Z"
         "401":
           $ref: '#/components/responses/Problem'
         default:
@@ -1028,6 +1059,7 @@ paths:
   /v1/auth/api-clients/{id}:
     get:
       operationId: getApiClient
+      x-vaspro-public: portal
       summary: Get one API client, including its active secrets' metadata
       description: >
         Secret metadata only (id, last4, created_at, expires_at) —
@@ -1054,6 +1086,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiClientDetail'
+              example:
+                id: "0192c3a1-7f00-7000-8000-0000000000c1"
+                name: Order notifications
+                environment: sandbox
+                scopes: [sms:send, sms:read]
+                ip_allowlist: []
+                created_at: "2026-11-16T09:00:00Z"
+                secrets:
+                  - id: "0192c3a1-7f00-7000-8000-0000000000c2"
+                    last4: "9f2a"
+                    created_at: "2026-11-16T09:00:00Z"
         "401":
           $ref: '#/components/responses/Problem'
         "404":
@@ -1062,12 +1105,12 @@ paths:
           $ref: '#/components/responses/Problem'
     delete:
       operationId: revokeApiClient
+      x-vaspro-public: portal
       summary: Revoke an API client
       description: >
-        Revokes the whole client — every secret it has stops working,
-        independent of each secret's own state. Destroying a
-        credential isn't on system design §3's step-up list, so this
-        doesn't require step-up.
+        Revokes the whole client: every secret it has stops working at
+        once. A token already issued lasts until its own expiry, at most
+        an hour. Needs credentials:manage; revoking needs no step-up.
       security:
         - sessionBearer: []
       parameters:
@@ -1092,17 +1135,73 @@ paths:
           $ref: '#/components/responses/Problem'
         default:
           $ref: '#/components/responses/Problem'
+  /v1/auth/explorer-tokens:
+    post:
+      operationId: createExplorerToken
+      x-vaspro-public: portal
+      summary: A short-lived token for one of the account's sandbox clients, for the API explorer
+      description: >
+        Lets the portal's API explorer run calls as one of the selected
+        account's sandbox API clients without ever holding its secret.
+        The token is that client's: its scopes (or fewer, with `scope`),
+        its IP allowlist, its limits, sandbox cap and wallet. It lasts an
+        hour with no refresh; mint another. It also names your session:
+        signing out, or losing access to the account, ends it at once.
+        Calls made with it are recorded as the explorer's and yours. Live
+        clients are refused (AUTH-4016). Needs credentials:read. A retry
+        with the same Idempotency-Key answers access_token null; mint a
+        new one.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExplorerTokenRequest'
+            example:
+              client_id: "0192c3a1-7f00-7000-8000-0000000000c1"
+              scope: sms:send sms:read
+      responses:
+        "201":
+          description: The token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExplorerToken'
+              example:
+                access_token: "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImtpZC0xIn0..." # gitleaks:allow (truncated example, not a token)
+                token_type: Bearer
+                expires_in: 3600
+                scope: sms:send sms:read
+        "400":
+          $ref: '#/components/responses/Problem'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          description: AUTH-4016 for a live client; AUTH-4023 with no account selected; AUTH-4024 without credentials:read.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
   /v1/auth/api-clients/{id}/secrets:
     post:
       operationId: createApiClientSecret
+      x-vaspro-public: portal
       summary: Rotate an API client's secret
       description: >
-        Requires step-up MFA proved within the last 5 minutes (task
-        1.6; AUTH-4012 if not) — same reasoning as createApiClient.
-        Issues a new secret; the previous active one keeps working for
-        a 7-day overlap rather than being revoked immediately. Fails
-        with VAL-4000 if the client already has 2 active secrets —
-        revoke one first.
+        Requires step-up MFA proved within the last 5 minutes (AUTH-4012
+        if not) — same reasoning as createApiClient. Issues a new
+        secret; the previous active one keeps working for a 7-day
+        overlap rather than being revoked immediately. Fails with
+        VAL-4000 if the client already has 2 active secrets — revoke one
+        first.
       security:
         - sessionBearer: []
       parameters:
@@ -1125,6 +1224,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiClientSecretResult'
+              example:
+                id: "0192c3a1-7f00-7000-8000-0000000000c3"
+                secret: sk_sandbox_EXAMPLEexampleEXAMPLEexampleEXAMPLE1 # gitleaks:allow (a made-up example)
+                last4: "LE1"
         "400":
           $ref: '#/components/responses/Problem'
         "401":
@@ -1136,6 +1239,7 @@ paths:
   /v1/auth/api-clients/{id}/secrets/{secretId}:
     delete:
       operationId: revokeApiClientSecret
+      x-vaspro-public: portal
       summary: Revoke one of an API client's secrets
       description: >
         Revokes a single secret without touching the client or its
@@ -1417,29 +1521,34 @@ paths:
   /v1/oauth/token:
     post:
       operationId: createOAuthToken
+      x-vaspro-public: client
       summary: Exchange an API client's credentials for a JWT (RFC 6749 client-credentials grant)
+      # The client is looked up through a narrow, SELECT-only role
+      # (identity_token_exchange, migration 20261022223744): there's no
+      # session or tenant yet. The gateway enforces the scopes and the
+      # IP allowlist the token carries.
       description: >
-        No Authorization header and no Idempotency-Key — a deliberate,
-        narrow exception to this API's usual conventions (api.md),
-        so that an off-the-shelf OAuth2 client library can call this
-        endpoint unmodified. Request and error shapes follow RFC 6749
-        exactly (form-encoded request, {"error": "..."} on failure),
-        not this API's usual JSON/problem+json conventions. Looks up
-        the client via a narrow, SELECT-only role
-        (identity_token_exchange, migration 20261022223744), since
-        there is no session/tenant context yet to check ownership
-        against. Does not enforce scopes, IP allowlist or spend cap —
-        nothing in Phase 1 does (same boundary task 1.7 already
-        documented); only validates the credentials, that the client
-        isn't revoked/expired, and that any requested scope is one the
-        client actually has. Revoking a client or secret does not
-        recall an already-issued token before its own 1-hour expiry.
+        Exchanges an API client's ID and secret for an access token
+        (OAuth 2.0 client credentials, RFC 6749). This one endpoint takes
+        no Authorization header and no Idempotency-Key, so an
+        off-the-shelf OAuth 2.0 library can call it unchanged; its
+        request is form-encoded and its errors are RFC 6749's
+        {"error": "..."}, not problem+json. Ask for fewer scopes than the
+        client has with `scope`; leave it out for all of them. The token
+        lasts an hour; revoking the client or its secret doesn't recall a
+        token already issued. A sandbox client's token works only in the
+        sandbox, a live client's only live.
       requestBody:
         required: true
         content:
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/OAuthTokenRequest'
+            example:
+              grant_type: client_credentials
+              client_id: "0192c3a1-7f00-7000-8000-0000000000c1"
+              client_secret: sk_sandbox_EXAMPLEexampleEXAMPLEexampleEXAMPLE0 # gitleaks:allow (a made-up example)
+              scope: sms:send sms:read
       responses:
         "200":
           description: Access token issued.
@@ -1451,7 +1560,7 @@ paths:
                 access_token: "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImtpZC0xIn0..." # gitleaks:allow (truncated example, not a token)
                 token_type: "Bearer"
                 expires_in: 3600
-                scope: "reports:read"
+                scope: "sms:send sms:read"
         "400":
           description: Malformed request, unsupported grant type, or a requested scope the client doesn't have.
           content:
@@ -1498,10 +1607,10 @@ components:
       required: true
       schema:
         type: string
-      description: Required on every write (.claude/rules/api.md).
+      description: Required on every write.
   responses:
     Problem:
-      description: application/problem+json error (system design §8).
+      description: application/problem+json error.
       content:
         application/problem+json:
           schema:
@@ -1517,7 +1626,7 @@ components:
           type: string
         phone_e164:
           type: string
-          description: E.164 format, optional (data model §3).
+          description: E.164 format, optional.
     SignupAccepted:
       type: object
       properties:
@@ -1596,7 +1705,7 @@ components:
       properties:
         url:
           type: [string, "null"]
-          description: otpauth:// URL for an authenticator app to scan. Shown once; null on a retry with the same Idempotency-Key (task 5.5).
+          description: otpauth:// URL for an authenticator app to scan. Shown once; null on a retry with the same Idempotency-Key.
         recovery_codes:
           type: [array, "null"]
           items:
@@ -1752,7 +1861,7 @@ components:
         spend_cap_minor:
           type: integer
           format: int64
-          description: Minor units of spend_cap_currency; stored as configuration only — not enforced in Phase 1.
+          description: Minor units of spend_cap_currency. Recorded with the client; not yet enforced.
         spend_cap_currency:
           type: string
           description: Required if spend_cap_minor is set.
@@ -1823,7 +1932,7 @@ components:
           type: string
         secret:
           type: [string, "null"]
-          description: Shown exactly once — store it somewhere safe. Null on a retry with the same Idempotency-Key (task 5.5); rotate to get a new one.
+          description: Shown exactly once — store it somewhere safe. Null on a retry with the same Idempotency-Key; rotate to get a new one.
         last4:
           type: string
         expires_at:
@@ -1876,8 +1985,8 @@ components:
           description: >
             Each entry is a CIDR (e.g. "203.0.113.0/24") or a bare IP
             address. Required and non-empty: SMPP accounts always need
-            one (data model §3), since the protocol's own password is
-            capped at 8 characters.
+            one, since the protocol's own password is capped at 8
+            characters.
         max_binds:
           type: integer
           description: Maximum simultaneous binds for this account.
@@ -1924,7 +2033,32 @@ components:
           properties:
             password:
               type: [string, "null"]
-              description: Shown exactly once — store it somewhere safe. Null on a retry with the same Idempotency-Key (task 5.5); reset it to get a new one.
+              description: Shown exactly once — store it somewhere safe. Null on a retry with the same Idempotency-Key; reset it to get a new one.
+    ExplorerTokenRequest:
+      type: object
+      required: [client_id]
+      additionalProperties: false
+      properties:
+        client_id:
+          type: string
+          description: A sandbox API client of the selected account.
+        scope:
+          type: string
+          description: Space-separated; fewer than the client has. Leave it out for all of them.
+    ExplorerToken:
+      type: object
+      required: [access_token, token_type, expires_in, scope]
+      properties:
+        access_token:
+          type: [string, "null"]
+          description: Send as Authorization Bearer. Null on a retry with the same Idempotency-Key.
+        token_type:
+          type: string
+        expires_in:
+          type: integer
+          description: Seconds.
+        scope:
+          type: string
     OAuthTokenRequest:
       type: object
       required: [grant_type, client_id, client_secret]

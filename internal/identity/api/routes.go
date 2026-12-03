@@ -77,6 +77,7 @@ var oneTimeCredentials = []idempotency.Option{
 	idempotency.WithRedactedFields(postTo(`^/v1/auth/api-clients/[^/]+/secrets$`), "secret"),
 	idempotency.WithRedactedFields(postTo(`^/v1/auth/smpp-accounts(/[^/]+/password)?$`), "password"),
 	idempotency.WithRedactedFields(postTo(`^/v1/auth/totp-enrollments$`), "url", "recovery_codes"),
+	idempotency.WithRedactedFields(postTo(`^/v1/auth/explorer-tokens$`), "access_token"),
 }
 
 // postTo matches a POST to a path matching pattern.

@@ -15,7 +15,7 @@ import (
 const createAccount = `-- name: CreateAccount :one
 INSERT INTO ledger.accounts (id, tenant_id, type, service_code, rail, currency)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, tenant_id, type, service_code, rail, currency, status, created_at
+RETURNING id, tenant_id, type, service_code, rail, currency, status, created_at, environment
 `
 
 type CreateAccountParams struct {
@@ -48,12 +48,13 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (L
 		&i.Currency,
 		&i.Status,
 		&i.CreatedAt,
+		&i.Environment,
 	)
 	return i, err
 }
 
 const findClientAccount = `-- name: FindClientAccount :one
-SELECT id, tenant_id, type, service_code, rail, currency, status, created_at FROM ledger.accounts
+SELECT id, tenant_id, type, service_code, rail, currency, status, created_at, environment FROM ledger.accounts
 WHERE tenant_id = $1 AND type = $2 AND currency = $3
   AND service_code IS NOT DISTINCT FROM $4
   AND rail IS NOT DISTINCT FROM $5
@@ -85,12 +86,13 @@ func (q *Queries) FindClientAccount(ctx context.Context, arg FindClientAccountPa
 		&i.Currency,
 		&i.Status,
 		&i.CreatedAt,
+		&i.Environment,
 	)
 	return i, err
 }
 
 const findSystemAccount = `-- name: FindSystemAccount :one
-SELECT id, tenant_id, type, service_code, rail, currency, status, created_at FROM ledger.accounts
+SELECT id, tenant_id, type, service_code, rail, currency, status, created_at, environment FROM ledger.accounts
 WHERE tenant_id IS NULL AND type = $1 AND currency = $2
   AND service_code IS NOT DISTINCT FROM $3
   AND rail IS NOT DISTINCT FROM $4
@@ -120,12 +122,13 @@ func (q *Queries) FindSystemAccount(ctx context.Context, arg FindSystemAccountPa
 		&i.Currency,
 		&i.Status,
 		&i.CreatedAt,
+		&i.Environment,
 	)
 	return i, err
 }
 
 const getAccount = `-- name: GetAccount :one
-SELECT id, tenant_id, type, service_code, rail, currency, status, created_at FROM ledger.accounts WHERE id = $1
+SELECT id, tenant_id, type, service_code, rail, currency, status, created_at, environment FROM ledger.accounts WHERE id = $1
 `
 
 func (q *Queries) GetAccount(ctx context.Context, id uuid.UUID) (LedgerAccount, error) {
@@ -140,6 +143,7 @@ func (q *Queries) GetAccount(ctx context.Context, id uuid.UUID) (LedgerAccount, 
 		&i.Currency,
 		&i.Status,
 		&i.CreatedAt,
+		&i.Environment,
 	)
 	return i, err
 }

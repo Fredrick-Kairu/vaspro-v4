@@ -29,46 +29,50 @@ const maxExpiredPerRun = 1000
 // rule's set amount at the client's price, marks the rule and writes
 // autobuy.triggered. A purchase the main wallet can't pay, or one with
 // no price, is refused before it writes anything, so the hold carries
-// on without it and bought is false.
-func (s *Service) autoBuy(ctx context.Context, tx pgx.Tx, req HoldRequest, rule store.LedgerAutoBuyRule, available decimal.Decimal) (bought bool, err error) {
+// on without it and nothing is bought (nil).
+func (s *Service) autoBuy(ctx context.Context, tx pgx.Tx, req HoldRequest, rule store.LedgerAutoBuyRule, available decimal.Decimal) (*AutoBuyPurchase, error) {
 	buy, reason := domain.AutoBuy(domain.AutoBuyRule{
 		Enabled: rule.Enabled, BelowTokens: toDecimal(rule.BelowTokens), BuyTokens: toDecimal(rule.BuyTokens),
 	}, available, req.Tokens)
 	if !buy {
-		return false, nil
+		return nil, nil
 	}
 	purchase, err := s.purchaseInTx(ctx, tx, PurchaseRequest{
 		TenantID: req.TenantID, ServiceCode: req.Account.ServiceCode, Currency: req.Account.Currency,
 		Tokens:         toDecimal(rule.BuyTokens),
 		IdempotencyKey: "autobuy:" + req.ReferenceType + ":" + req.ReferenceID.String(),
+		priceCurrency:  req.priceCurrency,
 	})
 	switch {
 	case errors.Is(err, ErrInsufficientBalance), errors.Is(err, ErrNoPrice):
 		s.log.InfoContext(ctx, "ledger: auto-buy couldn't buy; the hold goes on without it",
 			"tenant_id", req.TenantID, "service_code", req.Account.ServiceCode, "error", err)
-		return false, nil
+		return nil, nil
 	case err != nil:
-		return false, err
+		return nil, err
 	}
 
 	q := store.New(tx)
 	now := s.clk.Now()
 	if err := q.MarkAutoBuyTriggered(ctx, store.MarkAutoBuyTriggeredParams{ID: rule.ID, LastTriggeredAt: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
-		return false, err
+		return nil, err
 	}
 	eventID, err := ids.New()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	env, err := platformevents.New(eventID, "autobuy.triggered", 1, req.TenantID, now, "", map[string]any{
 		"tenant_id": req.TenantID, "rule_id": rule.ID, "service_code": rule.ServiceCode, "currency": rule.Currency,
-		"tokens": toDecimal(rule.BuyTokens).String(), "lot_id": purchase.LotID, "transaction_id": purchase.TransactionID,
+		"environment": environmentOf(rule.Currency), "tokens": toDecimal(rule.BuyTokens).String(), "lot_id": purchase.LotID, "transaction_id": purchase.TransactionID,
 		"reason": reason, "hold_reference_type": req.ReferenceType, "hold_reference_id": req.ReferenceID,
 	})
 	if err != nil {
-		return false, fmt.Errorf("app: building autobuy.triggered: %w", err)
+		return nil, fmt.Errorf("app: building autobuy.triggered: %w", err)
 	}
-	return true, outbox.Write(ctx, tx, "auto_buy_rule", rule.ID, env)
+	if err := outbox.Write(ctx, tx, "auto_buy_rule", rule.ID, env); err != nil {
+		return nil, err
+	}
+	return &AutoBuyPurchase{Tokens: toDecimal(rule.BuyTokens), CostMinor: purchase.CostMinor, LotID: purchase.LotID, TransactionID: purchase.TransactionID}, nil
 }
 
 // ExpireHolds expires active holds past their expiry plus a grace of

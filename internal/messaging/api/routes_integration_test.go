@@ -58,6 +58,10 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sandboxes, err := packs.LoadSandboxes("../../../packs")
+	if err != nil {
+		t.Fatal(err)
+	}
 	routes, err := routing.KE()
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +75,7 @@ func newEnv(t *testing.T) env {
 	a, err := app.New(app.Deps{
 		Pool: pool, Clock: clk, Access: e.access, Accounts: accounts, Contacts: messagingdeps.NewContacts(), Ledger: ledger,
 		Identity: e.identity, Limits: adapters.NewLimitStore(testkit.StartRedis(t)),
-		Packs: map[string]*packs.Pack{"KE": ke}, Routes: routes, HashKey: make([]byte, 32),
+		Packs: map[string]*packs.Pack{"KE": ke}, Routes: routes, HashKey: make([]byte, 32), Sandboxes: sandboxes,
 		Reports: app.ReportConfig{
 			Rules:    domain.DLRRules{BillUnknownFailure: true, Backoff: ke.SMS.ResubmitBackoff, MaxAttempts: ke.SMS.HandoffAttempts},
 			TokenKey: reportKey, SourceCIDRs: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
@@ -427,5 +431,47 @@ func TestCampaignsHTTP(t *testing.T) {
 	up := "/v1/messaging/tenants/" + e.tenant.String() + "/recipient-uploads"
 	if status, body := e.do(t, http.MethodPost, up, me, "u1", bodies["createRecipientUpload"]); status != 400 || body["code"] != "VAL-4000" {
 		t.Fatalf("uploads with no storage: %d %v", status, body)
+	}
+}
+
+// TestSendShowsItsAutoBuyAndLinks: every message links to itself and its
+// timeline; a sandbox send whose hold bought the wallet's starting
+// tokens says so, with a link to the balances where the purchase shows
+// (task 8.2b, OQ-36).
+func TestSendShowsItsAutoBuyAndLinks(t *testing.T) {
+	e := newEnv(t)
+	base := "/v1/messaging/tenants/" + e.tenant.String()
+	sandbox := client(uuid.New(), e.tenant, "sandbox")
+
+	status, m := e.do(t, http.MethodPost, base+"/messages", sandbox, "s1", map[string]any{
+		"to": "0700000001", "sender_id": "VASPRO", "text": "Test message", "purpose": "transactional",
+	})
+	if status != http.StatusAccepted {
+		t.Fatalf("send: %d %v", status, m)
+	}
+	ab, _ := m["auto_buy"].(map[string]any)
+	if ab["tokens"] != "1000" || ab["currency"] != "XTS" || ab["cost_minor"] != float64(80000) || ab["transaction_id"] == "" {
+		t.Fatalf("auto_buy %v", m["auto_buy"])
+	}
+	links, _ := m["links"].(map[string]any)
+	self := base + "/messages/" + m["id"].(string)
+	if links["self"] != self || links["timeline"] != self+"/timeline" || links["balances"] != "/v1/ledger/tenants/"+e.tenant.String()+"/balances" {
+		t.Fatalf("links %v", links)
+	}
+	status, tl := e.do(t, http.MethodGet, self+"/timeline", sandbox, "", nil)
+	entries, _ := tl["entries"].([]any)
+	if status != http.StatusOK || len(entries) < 2 {
+		t.Fatalf("timeline %d %v", status, tl)
+	}
+	if first := entries[0].(map[string]any); first["kind"] != "auto_buy" || first["tokens"] != "1000" || first["currency"] != "XTS" {
+		t.Fatalf("the timeline starts %v", first)
+	}
+
+	status, again := e.do(t, http.MethodPost, base+"/messages", sandbox, "s2", map[string]any{
+		"to": "0700000002", "sender_id": "VASPRO", "text": "Test message", "purpose": "transactional",
+	})
+	links, _ = again["links"].(map[string]any)
+	if status != http.StatusAccepted || again["auto_buy"] != nil || links["balances"] != nil || links["self"] == nil {
+		t.Fatalf("a send that bought nothing: %d %v", status, again)
 	}
 }

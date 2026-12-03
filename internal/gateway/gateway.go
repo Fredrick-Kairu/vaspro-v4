@@ -7,12 +7,14 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"time"
 
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/go-chi/chi/v5"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/bus"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/cache"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/clock"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/config"
@@ -91,12 +93,50 @@ type Config struct {
 	// gateway's own connection, not identity's; it owns no schema to
 	// share a service's Redis namespace with.
 	RedisURL string `env:"GATEWAY_REDIS_URL,required"`
+
+	// GatewayOpenAPIPath is the spec of what the gateway answers itself
+	// (GET /v1/notices, task 8.1).
+	GatewayOpenAPIPath string `env:"GATEWAY_GATEWAY_OPENAPI_PATH"`
+	// NATSURL, when set, is where calls to deprecated operations are
+	// recorded (GATEWAY_EVENTS, ADR 0015). Without it they're only
+	// answered with their headers.
+	NATSURL string `env:"GATEWAY_NATS_URL"`
+	// CORSOrigins are the portal's origins, exactly (task 8.3, OQ-40):
+	// comma-separated, no wildcard. Empty sends no CORS headers, so the
+	// portal must then be served from the gateway's own origin.
+	CORSOrigins []string `env:"GATEWAY_CORS_ORIGINS" envSeparator:","`
+}
+
+// corsConfig is the gateway's CORS for the portal's origins: the
+// headers a call needs, the ones a page must read, no cookies.
+func corsConfig(origins []string) httpx.CORSConfig {
+	return httpx.CORSConfig{
+		AllowedOrigins: origins,
+		AllowedMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete},
+		AllowedHeaders: []string{"Authorization", "Content-Type", "Idempotency-Key"},
+		ExposedHeaders: []string{"Retry-After", "Deprecation", "Sunset", "Location"},
+		MaxAge:         10 * time.Minute,
+	}
 }
 
 // Service wires the gateway's dependencies together.
 type Service struct {
-	cfg Config
-	rtr http.Handler
+	cfg      Config
+	rtr      http.Handler
+	recorder *BusRecorder
+}
+
+// Option changes how New builds the gateway.
+type Option func(*options)
+
+type options struct {
+	recorder DeprecationRecorder
+}
+
+// WithDeprecationRecorder records every call to a deprecated operation
+// (ADR 0015).
+func WithDeprecationRecorder(r DeprecationRecorder) Option {
+	return func(o *options) { o.recorder = r }
 }
 
 // New builds a Service from already-connected dependencies. protected
@@ -104,7 +144,11 @@ type Service struct {
 // own doc); tests pass their own to exercise the pipeline against a
 // real identity route. sessions checks dashboard sessions for every
 // backend but identity.
-func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, protected []ProtectedRoute, sessions SessionResolver) (*Service, error) {
+func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, protected []ProtectedRoute, sessions SessionResolver, opts ...Option) (*Service, error) {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	identityTarget, err := url.Parse(cfg.IdentityBaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("gateway: parsing GATEWAY_IDENTITY_BASE_URL: %w", err)
@@ -161,19 +205,38 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 	if err != nil {
 		return nil, err
 	}
+	gatewayPath := cfg.GatewayOpenAPIPath
+	if gatewayPath == "" { // beside the other specs
+		gatewayPath = filepath.Join(filepath.Dir(cfg.IdentityOpenAPIPath), "gateway.yaml")
+	}
+	_, gatewayRoutes, err := loadSpecAndRoutes(gatewayPath)
+	if err != nil {
+		return nil, err
+	}
+	// Deprecation (ADR 0015): headers from the specs, and each call
+	// recorded with its caller once authentication has named it.
+	allRoutes := []routers.Router{identityRoutes, accountsRoutes, ledgerRoutes, paymentsRoutes, webhooksRoutes, contactsRoutes, messagingRoutes}
+	notices, err := noticesFrom(identitySpec, accountsSpec, ledgerSpec, paymentsSpec, webhooksSpec, contactsSpec, messagingSpec)
+	if err != nil {
+		return nil, err
+	}
+	dep := deprecated(allRoutes, o.recorder, clk)
 
 	jwks := newJWKSCache(cfg.IdentityBaseURL+"/.well-known/jwks.json", clk)
 	limiter := NewRedisRateLimiter(c)
-	identityProxy := requireValidRequestShape(identitySpec)(newReverseProxy(identityTarget))
-	accountsProxy := newReverseProxy(accountsTarget)
-	ledgerProxy := newReverseProxy(ledgerTarget)
-	paymentsProxy := newReverseProxy(paymentsTarget)
-	webhooksProxy := newReverseProxy(webhooksTarget)
-	contactsProxy := newReverseProxy(contactsTarget)
-	messagingProxy := newReverseProxy(messagingTarget)
+	identityProxy := requireValidRequestShape(identitySpec)(dep(newReverseProxy(identityTarget)))
+	accountsProxy := dep(newReverseProxy(accountsTarget))
+	ledgerProxy := dep(newReverseProxy(ledgerTarget))
+	paymentsProxy := dep(newReverseProxy(paymentsTarget))
+	webhooksProxy := dep(newReverseProxy(webhooksTarget))
+	contactsProxy := dep(newReverseProxy(contactsTarget))
+	messagingProxy := dep(newReverseProxy(messagingTarget))
 
 	r := chi.NewRouter()
 	r.Use(httpx.RequestID)
+	if len(cfg.CORSOrigins) > 0 {
+		r.Use(httpx.CORS(corsConfig(cfg.CORSOrigins)))
+	}
 	r.Use(httpx.Recover(logger))
 	r.Use(httpx.Timeout(30 * time.Second))
 	r.Use(refuseOversizedUploads)
@@ -184,7 +247,7 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 
 	proxied := chi.NewRouter()
 	proxied.Use(stripForwardedIdentity)
-	proxied.Use(audit(logger, []routers.Router{identityRoutes, accountsRoutes, ledgerRoutes, paymentsRoutes, webhooksRoutes, contactsRoutes, messagingRoutes}))
+	proxied.Use(audit(logger, append(allRoutes, gatewayRoutes)))
 	proxied.Use(rateLimit(limiter, rateLimitByIP, globalRateLimit, globalRateWindow))
 	proxied.Use(requireIdempotencyKeyHeader)
 
@@ -212,7 +275,9 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 
 	// payments: the same, against payments' spec (task 4.3).
 	proxied.Route("/v1/payments", func(r chi.Router) {
-		r.Use(requireSessionUnlessPublic(sessions, paymentsRoutes))
+		// A session, or an API client's token where the spec allows one
+		// (top-ups and checkout links, task 8.2c).
+		r.Use(requireSessionOrClient(sessions, paymentsRoutes, jwks, clk, oauthIssuer, oauthAudience, limiter))
 		r.Use(requireValidRequestShape(paymentsSpec))
 		r.Handle("/*", paymentsProxy)
 	})
@@ -246,6 +311,10 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 		r.Handle("/*", messagingProxy)
 	})
 
+	// The gateway's own answers (docs/api/gateway.yaml): the portal's
+	// deprecation notices, for a signed-in user.
+	proxied.With(requireSessionUnlessPublic(sessions, gatewayRoutes)).Get("/v1/notices", noticesHandler(notices).ServeHTTP)
+
 	// identity: everything else. Identity checks its own sessions.
 	mountProtectedRoutes(proxied, protected, jwks, clk, oauthIssuer, oauthAudience, limiter, identityProxy)
 	proxied.NotFound(identityProxy.ServeHTTP)
@@ -253,7 +322,11 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 
 	r.Mount("/", proxied)
 
-	return &Service{cfg: cfg, rtr: r}, nil
+	svc := &Service{cfg: cfg, rtr: r}
+	if br, ok := o.recorder.(*BusRecorder); ok {
+		svc.recorder = br
+	}
+	return svc, nil
 }
 
 // Bootstrap loads Config from the environment and connects every
@@ -271,7 +344,17 @@ func Bootstrap(_ context.Context) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return New(cfg, c, clock.Real{}, slog.Default(), nil, sessions)
+	var opts []Option
+	if cfg.NATSURL != "" {
+		b, err := bus.Connect(context.Background(), cfg.NATSURL)
+		if err != nil {
+			return nil, fmt.Errorf("gateway: connecting to GATEWAY_NATS_URL: %w", err)
+		}
+		opts = append(opts, WithDeprecationRecorder(NewBusRecorder(&streamPublisher{b: b}, slog.Default(), 10000)))
+	} else {
+		slog.Warn("gateway: GATEWAY_NATS_URL unset: calls to deprecated operations get their headers but aren't recorded")
+	}
+	return New(cfg, c, clock.Real{}, slog.Default(), nil, sessions, opts...)
 }
 
 // Router is the gateway's HTTP handler, exported so tests can drive it
@@ -288,5 +371,27 @@ func (s *Service) Run(ctx context.Context) error {
 		return fmt.Errorf("gateway: listening on %s: %w", s.cfg.HTTPAddr, err)
 	}
 	srv := &http.Server{Handler: s.rtr, ReadHeaderTimeout: 5 * time.Second}
+	if s.recorder != nil {
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go s.recorder.Run(ctx)
+	}
 	return server.Serve(ctx, srv, ln, 10*time.Second)
+}
+
+// streamPublisher ensures GATEWAY_EVENTS before the first publish, so
+// the gateway starts whether or not the bus is up.
+type streamPublisher struct {
+	b     *bus.Bus
+	ready bool
+}
+
+func (p *streamPublisher) Publish(ctx context.Context, subject string, data []byte) error {
+	if !p.ready {
+		if err := p.b.EnsureStream(ctx, "GATEWAY_EVENTS", []string{"gateway.>"}); err != nil {
+			return err
+		}
+		p.ready = true
+	}
+	return p.b.Publish(ctx, subject, data)
 }

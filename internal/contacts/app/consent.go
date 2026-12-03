@@ -170,7 +170,7 @@ func (s *Service) applyChange(ctx context.Context, q *store.Queries, tx pgx.Tx, 
 		return row, nil
 	}
 	data := map[string]any{
-		"tenant_id": c.tenant, "channel": c.channel, "purpose": c.purpose, "actor": c.actor, "source": c.source, "withdrawn_at": at.UTC(),
+		"tenant_id": c.tenant, "environment": "live", "channel": c.channel, "purpose": c.purpose, "actor": c.actor, "source": c.source, "withdrawn_at": at.UTC(),
 	}
 	if contact, err := q.GetContactByPhone(ctx, c.phone); err == nil {
 		data["contact_id"] = contact.ID

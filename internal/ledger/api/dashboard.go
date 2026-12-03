@@ -17,12 +17,12 @@ import (
 // the access check answers it as not found.
 
 func (h *Handlers) ListBalances(ctx context.Context, request ListBalancesRequestObject) (ListBalancesResponseObject, error) {
-	bals, err := h.app.TenantBalances(ctx, callerFromContext(ctx), parseOrNil(request.TenantId))
+	v, err := h.app.TenantBalances(ctx, callerFromContext(ctx), parseOrNil(request.TenantId))
 	if err != nil {
 		return nil, toProblem(err)
 	}
-	out := ListBalances200JSONResponse{Balances: make([]Balance, len(bals))}
-	for i, b := range bals {
+	out := ListBalances200JSONResponse{Balances: make([]Balance, len(v.Balances)), SandboxCreditResetsAt: v.SandboxCreditResetsAt}
+	for i, b := range v.Balances {
 		out.Balances[i] = balanceResponse(b)
 	}
 	return out, nil

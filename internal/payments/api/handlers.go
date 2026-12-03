@@ -34,8 +34,16 @@ func (h *Handlers) GetTopupDetails(ctx context.Context, request GetTopupDetailsR
 }
 
 func (h *Handlers) CreateTopup(ctx context.Context, request CreateTopupRequestObject) (CreateTopupResponseObject, error) {
-	top, err := h.app.StartTopup(ctx, callerFromContext(ctx), parseOrNil(request.TenantId), request.Params.IdempotencyKey,
-		request.Body.AmountMinor, request.Body.PayerPhone)
+	var (
+		top app.Topup
+		err error
+	)
+	if c, ok := clientFromContext(ctx); ok {
+		top, err = h.app.StartClientTopup(ctx, c, parseOrNil(request.TenantId), request.Params.IdempotencyKey, request.Body.AmountMinor, request.Body.PayerPhone)
+	} else {
+		top, err = h.app.StartTopup(ctx, callerFromContext(ctx), parseOrNil(request.TenantId), request.Params.IdempotencyKey,
+			request.Body.AmountMinor, request.Body.PayerPhone)
+	}
 	if err != nil {
 		return nil, toProblem(err)
 	}
@@ -43,7 +51,15 @@ func (h *Handlers) CreateTopup(ctx context.Context, request CreateTopupRequestOb
 }
 
 func (h *Handlers) GetTopup(ctx context.Context, request GetTopupRequestObject) (GetTopupResponseObject, error) {
-	top, err := h.app.GetTopup(ctx, callerFromContext(ctx), parseOrNil(request.TenantId), parseOrNil(request.TopupId))
+	var (
+		top app.Topup
+		err error
+	)
+	if c, ok := clientFromContext(ctx); ok {
+		top, err = h.app.GetClientTopup(ctx, c, parseOrNil(request.TenantId), parseOrNil(request.TopupId))
+	} else {
+		top, err = h.app.GetTopup(ctx, callerFromContext(ctx), parseOrNil(request.TenantId), parseOrNil(request.TopupId))
+	}
 	if err != nil {
 		return nil, toProblem(err)
 	}
@@ -184,7 +200,15 @@ func (h *Handlers) CreateCheckoutLink(ctx context.Context, request CreateCheckou
 	if request.Body.ExpiresInMinutes != nil {
 		ttl = time.Duration(*request.Body.ExpiresInMinutes) * time.Minute
 	}
-	l, err := h.app.CreateCheckoutLink(ctx, callerFromContext(ctx), parseOrNil(request.TenantId), request.Body.AmountMinor, ttl)
+	var (
+		l   app.CheckoutLink
+		err error
+	)
+	if c, ok := clientFromContext(ctx); ok {
+		l, err = h.app.CreateClientCheckoutLink(ctx, c, parseOrNil(request.TenantId), request.Body.AmountMinor, ttl)
+	} else {
+		l, err = h.app.CreateCheckoutLink(ctx, callerFromContext(ctx), parseOrNil(request.TenantId), request.Body.AmountMinor, ttl)
+	}
 	if err != nil {
 		return nil, toProblem(err)
 	}
@@ -267,6 +291,22 @@ func toProblem(err error) error {
 	switch {
 	case errors.Is(err, app.ErrNotFound):
 		return problem.New(problem.VAL4003, "not found")
+	case errors.Is(err, app.ErrNotReserved):
+		return problem.New(problem.VAL4029, "a sandbox top-up prompts only the reserved test numbers")
+	case errors.Is(err, app.ErrPayerNotAllowed):
+		return problem.New(problem.VAL4030, "a live API top-up prompts only a number on the account's payer allowlist")
+	case errors.Is(err, app.ErrAllowlistFull):
+		return problem.New(problem.VAL4031, "the payer allowlist holds at most 20 numbers")
+	case errors.Is(err, app.ErrOverAPIMaximum):
+		return problem.New(problem.PAY6509, "over the maximum for an API top-up")
+	case errors.As(err, new(*app.TooManyTopups)):
+		var tm *app.TooManyTopups
+		errors.As(err, &tm)
+		p := problem.New(problem.RATE4290, "too many API top-ups for this account in the last hour; retry after the time given in Retry-After")
+		p.RetryAfter = tm.RetryAfter
+		return p
+	case errors.Is(err, app.ErrLiveClientTopups):
+		return problem.New(problem.AUTH4016, "this country takes no live API top-ups; use a sandbox credential or the dashboard")
 	case errors.Is(err, app.ErrPermissionDenied):
 		return problem.New(problem.AUTH4024, "your role in this account doesn't allow this")
 	case errors.Is(err, app.ErrNotStaff):

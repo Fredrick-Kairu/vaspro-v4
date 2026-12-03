@@ -52,12 +52,12 @@ paths:
   /v1/accounts/tenants/{id}:
     get:
       operationId: getTenant
+      x-vaspro-public: portal
       summary: Show a client account the caller belongs to
       description: >
         The caller must be an active member of the account, or, for a
-        sub-account, an active member of its reseller (task 2.2b).
-        VAL-4003 when the account doesn't exist or the caller can't see
-        it, alike.
+        sub-account, an active member of its reseller. VAL-4003 when the
+        account doesn't exist or the caller can't see it, alike.
       security:
         - sessionBearer: []
       parameters:
@@ -73,6 +73,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Tenant'
+              example:
+                id: "0192c3a1-7f00-7000-8000-0000000000a1"
+                type: direct
+                display_name: Duka Bora
+                country_code: KE
+                timezone: Africa/Nairobi
+                default_currency: KES
+                region: ke
+                tier: starter
+                status: active
+                created_at: "2026-11-16T09:00:00Z"
         "401":
           $ref: '#/components/responses/Problem'
         "404":
@@ -172,12 +183,13 @@ paths:
   /v1/accounts/me/memberships:
     get:
       operationId: listMyMemberships
+      x-vaspro-public: portal
       summary: List the accounts the caller belongs to
       description: >
         Every account the caller is an active or invited member of, with
-        their role: one email can belong to several accounts (system
-        design §2). Sub-accounts reached only through a reseller aren't
-        listed; list them from the reseller.
+        their role: one email can belong to several accounts.
+        Sub-accounts reached only through a reseller aren't listed; list
+        them from the reseller.
       security:
         - sessionBearer: []
       responses:
@@ -187,6 +199,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MyMembershipList'
+              example:
+                memberships:
+                  - tenant_id: "0192c3a1-7f00-7000-8000-0000000000a1"
+                    display_name: Duka Bora
+                    type: direct
+                    tier: starter
+                    role_id: "00000000-0000-0000-0000-000000000001"
+                    status: active
         "401":
           $ref: '#/components/responses/Problem'
         default:
@@ -365,15 +385,16 @@ paths:
   /v1/accounts/tenants/{id}/services:
     get:
       operationId: listServices
+      x-vaspro-public: portal
       summary: The service catalogue for an account
       description: >
         Every service available in the account's country, with the tier
-        it needs there (from the country pack, task 2.4), whether the
-        account selected it, and whether it's locked: selected but above
-        the account's tier. required_tier is the lowest tier that
-        unlocks everything selected (system design §2: verification
-        stops there). Every service works in the sandbox; enabled means
-        live use. Needs account:read.
+        it needs there (from the country pack), whether the account
+        selected it, and whether it's locked: selected but above the
+        account's tier. required_tier is the lowest tier that unlocks
+        everything selected: verification for the account stops there.
+        Every service works in the sandbox; enabled means live
+        use. Needs account:read.
       security:
         - sessionBearer: []
       parameters:
@@ -385,6 +406,70 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ServiceCatalogue'
+              example:
+                tier: sandbox
+                required_tier: starter
+                services:
+                  - code: sms
+                    name: SMS
+                    min_tier: starter
+                    selected: true
+                    status: selected
+                    locked: true
+                  - code: whatsapp
+                    name: WhatsApp
+                    min_tier: business
+                    selected: false
+                    locked: true
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/accounts/tenants/{id}/go-live:
+    get:
+      operationId: getGoLiveChecklist
+      x-vaspro-public: portal
+      summary: The go-live checklist
+      description: >
+        What the account needs before it can have live API credentials,
+        worked out now: the tier (Starter or above), a first live top-up
+        by M-Pesa, the sender ID (VASPRO's shared one until your own),
+        and a live webhook endpoint that has passed its verification.
+        Creating a live API client is refused with AUTH-4027 until every
+        item is done; existing live credentials keep working. notices
+        are things to know before going live. Needs account:read.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+      responses:
+        "200":
+          description: The checklist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoLiveChecklist'
+              example:
+                complete: false
+                items:
+                  - key: kyc_tier
+                    done: true
+                    detail: Your account's tier allows live use.
+                  - key: first_topup
+                    done: false
+                    detail: Top up your wallet with M-Pesa.
+                  - key: sender_id
+                    done: true
+                    detail: You send on VASPRO's shared sender ID; your own sender IDs come later.
+                  - key: callback_url
+                    done: false
+                    detail: Add a live webhook endpoint and pass its verification.
+                notices:
+                  - Live wallets have no auto-buy rule unless you set one, so a send with no tokens left is refused (BAL-4002).
         "401":
           $ref: '#/components/responses/Problem'
         "403":
@@ -489,6 +574,7 @@ paths:
           $ref: '#/components/responses/Problem'
     get:
       operationId: listKycChecks
+      x-vaspro-public: portal
       summary: List an account's KYC checks
       description: Newest first. Needs account:read. Holds no personal data.
       security:
@@ -502,6 +588,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/KycCheckList'
+              example:
+                checks:
+                  - id: "0192c3a1-7f00-7000-8000-0000000000b1"
+                    kind: individual
+                    status: passed
+                    decided_at: "2026-11-16T09:10:00Z"
+                    created_at: "2026-11-16T09:05:00Z"
         "401":
           $ref: '#/components/responses/Problem'
         "403":
@@ -1101,10 +1194,10 @@ components:
       required: true
       schema:
         type: string
-      description: Required on every write (.claude/rules/api.md).
+      description: Required on every write.
   responses:
     Problem:
-      description: application/problem+json error (system design §8).
+      description: application/problem+json error.
       content:
         application/problem+json:
           schema:
@@ -1193,6 +1286,33 @@ components:
         locked:
           type: boolean
           description: Selected, but the account's tier is below min_tier.
+    GoLiveChecklist:
+      type: object
+      required: [complete, items, notices]
+      properties:
+        complete:
+          type: boolean
+          description: Every item done; live API credentials may be created.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/GoLiveItem'
+        notices:
+          type: array
+          items:
+            type: string
+    GoLiveItem:
+      type: object
+      required: [key, done, detail]
+      properties:
+        key:
+          type: string
+          enum: [kyc_tier, first_topup, sender_id, callback_url]
+        done:
+          type: boolean
+        detail:
+          type: string
+          description: What it means, or what to do.
     ServiceCatalogue:
       type: object
       required: [tier, required_tier, services]
@@ -1336,7 +1456,7 @@ components:
           format: date-time
         reason:
           type: string
-          description: The reviewer's reason, once staff have decided (task 2.9).
+          description: The reviewer's reason, once staff have decided.
         created_at:
           type: string
           format: date-time

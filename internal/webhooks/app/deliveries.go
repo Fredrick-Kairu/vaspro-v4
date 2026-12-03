@@ -32,6 +32,8 @@ type DeliveryFilter struct {
 	Status     string
 	EventType  string
 	EventID    *uuid.UUID
+	// Environment is live or sandbox, its endpoint's (task 8.4).
+	Environment string
 }
 
 // Attempt is one recorded attempt at a delivery.
@@ -46,6 +48,8 @@ type Attempt struct {
 	ResponseBody      []byte
 	ResponseTruncated bool
 	Error             string
+	// TrimmedAt is when retention cleared the answer's body and headers.
+	TrimmedAt *time.Time
 }
 
 // DeliveryDetail is a delivery, the body it sends, and its attempts.
@@ -55,56 +59,90 @@ type DeliveryDetail struct {
 	AttemptLog []Attempt // every attempt, oldest first
 }
 
+// DeliveryPage is a page of the log: the next page's cursor ("" at the
+// end) and a cursor for its changes from now on (DeliveryChanges).
+type DeliveryPage struct {
+	Deliveries []Delivery
+	Next       string
+	Changes    string
+}
+
 // ListDeliveries is the account's delivery log, newest first
 // (credentials:read): limit rows (DefaultDeliveryPage when 0, at most
-// MaxDeliveryPage) after cursor, and the cursor for the next page, ""
-// at the end.
-func (s *Service) ListDeliveries(ctx context.Context, user, tenant uuid.UUID, f DeliveryFilter, cursor string, limit int) ([]Delivery, string, error) {
+// MaxDeliveryPage) after cursor.
+func (s *Service) ListDeliveries(ctx context.Context, user, tenant uuid.UUID, f DeliveryFilter, cursor string, limit int) (DeliveryPage, error) {
+	limit, err := s.checkLog(ctx, user, tenant, f, limit)
+	if err != nil {
+		return DeliveryPage{}, err
+	}
+	params := store.ListDeliveriesParams{
+		EndpointID: optionalUUID(f.EndpointID), Status: text(f.Status), EventType: text(f.EventType),
+		EventID: optionalUUID(f.EventID), Environment: text(f.Environment),
+		MaxRows: int32(limit) + 1, //nolint:gosec // G115: at most MaxDeliveryPage
+	}
+	if cursor != "" {
+		at, id, err := decodeDeliveryCursor(cursor)
+		if err != nil {
+			return DeliveryPage{}, err
+		}
+		params.BeforeCreatedAt, params.BeforeID = timestamptz(at), pgtype.UUID{Bytes: id, Valid: true}
+	}
+	var (
+		page    DeliveryPage
+		horizon int64
+	)
+	err = s.pool.WithTenantTx(ctx, tenant, func(ctx context.Context, tx pgx.Tx) error {
+		q := store.New(tx)
+		var err error
+		if horizon, err = q.ChangesHorizon(ctx); err != nil {
+			return err
+		}
+		rows, err := q.ListDeliveries(ctx, params)
+		if err != nil {
+			return err
+		}
+		if len(rows) > limit {
+			rows = rows[:limit]
+			last := rows[limit-1].WebhooksDelivery
+			page.Next = encodeDeliveryCursor(last.CreatedAt, last.ID)
+		}
+		page.Deliveries = make([]Delivery, len(rows))
+		for i, r := range rows {
+			page.Deliveries[i] = toDelivery(r.WebhooksDelivery)
+			page.Deliveries[i].Environment = r.Environment
+		}
+		return withLastAttempts(ctx, q, page.Deliveries)
+	})
+	if err != nil {
+		return DeliveryPage{}, fmt.Errorf("app: listing deliveries: %w", err)
+	}
+	page.Changes = changesCursor{from: horizon}.encode()
+	return page, nil
+}
+
+// checkLog authorizes a read of the log and checks its filter and limit,
+// answering the limit to use.
+func (s *Service) checkLog(ctx context.Context, user, tenant uuid.UUID, f DeliveryFilter, limit int) (int, error) {
 	if err := s.requireTenant(ctx, user, tenant, PermCredentialsRead); err != nil {
-		return nil, "", err
+		return 0, err
 	}
 	if limit == 0 {
 		limit = DefaultDeliveryPage
 	}
 	if limit < 1 || limit > MaxDeliveryPage {
-		return nil, "", fmt.Errorf("%w: limit must be 1 to %d", ErrValidation, MaxDeliveryPage)
+		return 0, fmt.Errorf("%w: limit must be 1 to %d", ErrValidation, MaxDeliveryPage)
 	}
 	switch f.Status {
 	case "", "pending", "succeeded", "dead":
 	default:
-		return nil, "", fmt.Errorf("%w: status must be pending, succeeded or dead", ErrValidation)
+		return 0, fmt.Errorf("%w: status must be pending, succeeded or dead", ErrValidation)
 	}
-	params := store.ListDeliveriesParams{
-		EndpointID: optionalUUID(f.EndpointID), Status: text(f.Status), EventType: text(f.EventType),
-		EventID: optionalUUID(f.EventID), MaxRows: int32(limit) + 1, //nolint:gosec // G115: at most MaxDeliveryPage
+	switch f.Environment {
+	case "", domain.EnvLive, domain.EnvSandbox:
+	default:
+		return 0, fmt.Errorf("%w: environment must be live or sandbox", ErrValidation)
 	}
-	if cursor != "" {
-		at, id, err := decodeDeliveryCursor(cursor)
-		if err != nil {
-			return nil, "", err
-		}
-		params.BeforeCreatedAt, params.BeforeID = timestamptz(at), pgtype.UUID{Bytes: id, Valid: true}
-	}
-	var rows []store.WebhooksDelivery
-	err := s.pool.WithTenantTx(ctx, tenant, func(ctx context.Context, tx pgx.Tx) error {
-		var err error
-		rows, err = store.New(tx).ListDeliveries(ctx, params)
-		return err
-	})
-	if err != nil {
-		return nil, "", fmt.Errorf("app: listing deliveries: %w", err)
-	}
-	next := ""
-	if len(rows) > limit {
-		rows = rows[:limit]
-		last := rows[limit-1]
-		next = encodeDeliveryCursor(last.CreatedAt, last.ID)
-	}
-	out := make([]Delivery, len(rows))
-	for i, r := range rows {
-		out[i] = toDelivery(r)
-	}
-	return out, next, nil
+	return limit, nil
 }
 
 // encodeDeliveryCursor names the last row of a page: its creation time
@@ -154,7 +192,12 @@ func (s *Service) GetDelivery(ctx context.Context, user, tenant, id uuid.UUID) (
 		if err != nil {
 			return fmt.Errorf("app: reading attempts: %w", err)
 		}
+		env, err := q.GetEndpointEnvironment(ctx, d.EndpointID)
+		if err != nil {
+			return fmt.Errorf("app: reading the delivery's environment: %w", err)
+		}
 		out = DeliveryDetail{Delivery: toDelivery(d), Body: d.Body, AttemptLog: make([]Attempt, 0, len(attempts))}
+		out.Environment = env
 		for _, a := range attempts {
 			att, err := toAttempt(a)
 			if err != nil {
@@ -171,6 +214,7 @@ func toAttempt(a store.WebhooksDeliveryAttempt) (Attempt, error) {
 	out := Attempt{
 		Attempt: int(a.Attempt), StartedAt: a.StartedAt, DurationMs: int(a.DurationMs), Outcome: a.Outcome,
 		ResponseBody: a.ResponseBody, ResponseTruncated: a.ResponseTruncated, Error: a.Error.String,
+		TrimmedAt: timePtr(a.TrimmedAt),
 	}
 	if err := json.Unmarshal(a.RequestHeaders, &out.RequestHeaders); err != nil {
 		return Attempt{}, fmt.Errorf("app: reading an attempt's request headers: %w", err)
@@ -225,6 +269,7 @@ func (s *Service) SendTestEvent(ctx context.Context, user, tenant, endpoint uuid
 			return fmt.Errorf("app: queueing the test event: %w", err)
 		}
 		out = toDelivery(d)
+		out.Environment = ep.Environment
 		return nil
 	})
 	if err != nil {

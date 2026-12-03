@@ -1,0 +1,84 @@
+# ledger (task 8.7, ADR 0016). Its settings: the ConfigMap vaspro-ledger
+# (this folder's kustomization and the overlay). Its secrets come from the
+# Secret vaspro-ledger, made from the secrets manager as
+# docs/runbooks/staging.md says, never committed (the ranges are
+# Safaricom's and the SMS engine owners', not secret but not ours):
+#   LEDGER_DATABASE_URL
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ledger
+  labels:
+    app.kubernetes.io/name: ledger
+  annotations:
+    # The keys its Secret holds; test/contract checks every required
+    # setting is here or in its ConfigMap.
+    vaspro.io/secret-keys: "LEDGER_DATABASE_URL"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ledger
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ledger
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ledger
+          image: vaspro-ledger
+          ports:
+            - name: http
+              containerPort: 8083
+            - name: grpc
+              containerPort: 9092
+          envFrom:
+            - configMapRef:
+                name: vaspro-ledger
+            - secretRef:
+                name: vaspro-ledger
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ledger
+  labels:
+    app.kubernetes.io/name: ledger
+spec:
+  selector:
+    app.kubernetes.io/name: ledger
+  ports:
+    - name: http
+      port: 8083
+      targetPort: http
+    - name: grpc
+      port: 9092
+      targetPort: grpc

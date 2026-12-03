@@ -83,6 +83,9 @@ type Claims struct {
 	Environment string
 	Scopes      []string
 	IPAllowlist []string
+	// The explorer's (task 8.3): the session and user the token was
+	// minted for, and Via "explorer". Empty for an ordinary client.
+	SessionID, UserID, Via string
 }
 
 func (c Claims) hasScope(scope string) bool {
@@ -151,6 +154,12 @@ func requireJWT(jwks *jwksCache, clk clock.Clock, issuer, audience string) func(
 			var ipAllowlist string
 			if err := token.Get("ip_allowlist", &ipAllowlist); err == nil && ipAllowlist != "" {
 				claims.IPAllowlist = strings.Split(ipAllowlist, " ")
+			}
+			_ = token.Get("sid", &claims.SessionID)
+			_ = token.Get("uid", &claims.UserID)
+			_ = token.Get("via", &claims.Via)
+			if n := noteFrom(r.Context()); n != nil {
+				n.clientID = claims.ClientID
 			}
 
 			next.ServeHTTP(w, r.WithContext(withClaims(r.Context(), claims)))

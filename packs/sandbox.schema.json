@@ -8,7 +8,9 @@
     "country_code",
     "daily_cap",
     "numbers",
-    "failures"
+    "failures",
+    "monthly_credit_minor",
+    "stk_outcomes"
   ],
   "additionalProperties": false,
   "properties": {
@@ -139,6 +141,141 @@
           }
         }
       }
+    },
+    "monthly_credit_minor": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000000,
+      "description": "The sandbox main wallet's monthly level in XTS minor units: the first sandbox operation of a month tops it up to this (task 8.0, OQ-35)."
+    },
+    "stk_outcomes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "properties": {
+        "0": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "1": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "2": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "3": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "4": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "5": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "6": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "7": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "8": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "9": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        }
+      },
+      "description": "What the sandbox's STK simulator does for a top-up whose whole amount ends in each digit (task 8.2c, OQ-37): success; insufficient_funds (PAY-6505); no_callback (the push is never answered: the sweep's query finds nothing and it expires, PAY-6508); cancelled (PAY-6503); wrong_pin (PAY-6506); timeout (Daraja's ResultCode 1037, the payer didn't respond: PAY-6504)."
     }
   }
 }

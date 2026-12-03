@@ -115,7 +115,7 @@ func (c *ClickHouse) DailyActivity(ctx context.Context, tenant uuid.UUID, from, 
 		       toInt64(sumIf(JSONExtractInt(data, 'value_minor'), type = 'usage.posted')) AS usage_minor,
 		       toInt64(sumIf(JSONExtractInt(data, 'events'), type = 'usage.posted')) AS usage_events
 		FROM events FINAL
-		WHERE tenant_id = ?
+		WHERE tenant_id = ? AND environment = 'live'
 		  AND type IN ('wallet.credited', 'tokens.purchased', 'usage.posted')
 		  AND toDate(occurred_at, ?) BETWEEN toDate(?) AND toDate(?)
 		GROUP BY day, currency
@@ -146,7 +146,7 @@ func (c *ClickHouse) TopupsByRail(ctx context.Context, from, to time.Time, zone 
 		       toInt64(count()) AS topups,
 		       toInt64(sum(JSONExtractInt(data, 'amount_minor'))) AS amount_minor
 		FROM events FINAL
-		WHERE type = 'wallet.credited' AND JSONExtractString(data, 'transaction_type') = 'topup'
+		WHERE type = 'wallet.credited' AND JSONExtractString(data, 'transaction_type') = 'topup' AND environment = 'live'
 		  AND toDate(occurred_at, ?) BETWEEN toDate(?) AND toDate(?)
 		GROUP BY day, rail, currency
 		ORDER BY day, rail, currency`,
@@ -172,7 +172,7 @@ func (c *ClickHouse) EventsPerType(ctx context.Context, from, to time.Time) ([]E
 	rows, err := c.db.QueryContext(ctx, `
 		SELECT toDate(occurred_at, 'UTC') AS day, type, toInt64(count()) AS events
 		FROM events FINAL
-		WHERE toDate(occurred_at, 'UTC') BETWEEN toDate(?) AND toDate(?)
+		WHERE environment = 'live' AND toDate(occurred_at, 'UTC') BETWEEN toDate(?) AND toDate(?)
 		GROUP BY day, type
 		ORDER BY day, type`,
 		from.Format(dateLayout), to.Format(dateLayout))
@@ -187,6 +187,47 @@ func (c *ClickHouse) EventsPerType(ctx context.Context, from, to time.Time) ([]E
 			return nil, fmt.Errorf("adapters: reading events per type: %w", err)
 		}
 		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// DeprecatedCalls is one caller's calls to one deprecated operation
+// (ADR 0015).
+type DeprecatedCalls struct {
+	OperationID string
+	TenantID    uuid.UUID
+	ClientID    string
+	UserID      string
+	Environment string
+	Calls       int64
+	FirstCall   time.Time
+	LastCall    time.Time
+}
+
+// DeprecatedCalls lists who called deprecated operations from through to
+// (UTC days, inclusive), sandbox and live, most calls first.
+func (c *ClickHouse) DeprecatedCalls(ctx context.Context, from, to time.Time) ([]DeprecatedCalls, error) {
+	rows, err := c.db.QueryContext(ctx, `
+		SELECT JSONExtractString(data, 'operation_id') AS op, tenant_id,
+		  JSONExtractString(data, 'client_id') AS client, JSONExtractString(data, 'user_id') AS usr,
+		  environment, toInt64(count()) AS calls, min(occurred_at) AS first, max(occurred_at) AS last
+		FROM events FINAL
+		WHERE type = 'api.deprecated_call' AND toDate(occurred_at, 'UTC') BETWEEN toDate(?) AND toDate(?)
+		GROUP BY op, tenant_id, client, usr, environment
+		ORDER BY calls DESC, op, client, usr`,
+		from.Format(dateLayout), to.Format(dateLayout))
+	if err != nil {
+		return nil, fmt.Errorf("adapters: deprecated calls: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []DeprecatedCalls
+	for rows.Next() {
+		var d DeprecatedCalls
+		if err := rows.Scan(&d.OperationID, &d.TenantID, &d.ClientID, &d.UserID, &d.Environment, &d.Calls, &d.FirstCall, &d.LastCall); err != nil {
+			return nil, fmt.Errorf("adapters: reading deprecated calls: %w", err)
+		}
+		d.FirstCall, d.LastCall = d.FirstCall.UTC(), d.LastCall.UTC()
+		out = append(out, d)
 	}
 	return out, rows.Err()
 }

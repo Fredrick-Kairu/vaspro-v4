@@ -22,6 +22,25 @@ type AccessChecker interface {
 	CheckAccess(ctx context.Context, userID, tenantID uuid.UUID, permission string) (app.TenantAccess, error)
 	// DescribeTenant answers with no user (task 7.4).
 	DescribeTenant(ctx context.Context, tenantID uuid.UUID) (app.TenantProfile, error)
+	// CheckGoLive answers the go-live checklist with no user (task 8.5).
+	CheckGoLive(ctx context.Context, tenantID uuid.UUID) (domain.GoLiveChecklist, error)
+}
+
+// CheckGoLive implements accountsv1.AccountsServiceServer (task 8.5).
+func (s *Server) CheckGoLive(ctx context.Context, req *accountsv1.CheckGoLiveRequest) (*accountsv1.CheckGoLiveResponse, error) {
+	tenantID, err := uuid.Parse(req.GetTenantId())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "tenant_id must be a UUID")
+	}
+	c, err := s.access.CheckGoLive(ctx, tenantID)
+	switch {
+	case err == nil:
+	case errors.Is(err, app.ErrNotFound):
+		return nil, status.Error(codes.NotFound, "no such account")
+	default:
+		return nil, status.Error(codes.Unavailable, "the go-live checklist can't be worked out now")
+	}
+	return &accountsv1.CheckGoLiveResponse{Complete: c.Complete(), Missing: c.Missing()}, nil
 }
 
 // DescribeTenant implements accountsv1.AccountsServiceServer (task 7.4).

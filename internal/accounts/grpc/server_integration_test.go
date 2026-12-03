@@ -4,7 +4,9 @@ package grpc_test
 
 import (
 	"context"
+	"errors"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,11 +24,18 @@ import (
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/packs"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/testkit"
 	accountsv1 "github.com/Fredrick-Kairu/vaspro-v4/proto/accounts/v1"
+	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/golive"
 )
 
 // newClient serves accounts' gRPC API over an in-memory listener,
 // backed by a real app.Service on real Postgres.
 func newClient(t *testing.T) (accountsv1.AccountsServiceClient, *app.Service, *vasdb.Pool) {
+	t.Helper()
+	return newClientWith(t, nil)
+}
+
+// newClientWith is newClient with a go-live source (task 8.5).
+func newClientWith(t *testing.T, goLive *golive.Fake) (accountsv1.AccountsServiceClient, *app.Service, *vasdb.Pool) {
 	t.Helper()
 	ctx := context.Background()
 	pg := testkit.StartPostgres(t, testkit.WithMigrations("../../../migrations/accounts"))
@@ -39,7 +48,11 @@ func newClient(t *testing.T) (accountsv1.AccountsServiceClient, *app.Service, *v
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := app.New(app.Deps{Pool: pool, Clock: testkit.NewClock(time.Now().UTC()), Packs: map[string]*packs.Pack{"KE": ke}})
+	deps := app.Deps{Pool: pool, Clock: testkit.NewClock(time.Now().UTC()), Packs: map[string]*packs.Pack{"KE": ke}}
+	if goLive != nil {
+		deps.GoLive = goLive
+	}
+	svc := app.New(deps)
 
 	lis := bufconn.Listen(1 << 20)
 	srv := gogrpc.NewServer()
@@ -154,5 +167,41 @@ func TestDescribeTenant_OverGRPC(t *testing.T) {
 	}
 	if _, err := client.DescribeTenant(ctx, &accountsv1.DescribeTenantRequest{TenantId: "nope"}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("a malformed ID: %v", err)
+	}
+}
+
+// TestCheckGoLive_OverGRPC: identity's question before a live API client
+// (task 8.5): complete, or what's missing; an unknown account NOT_FOUND;
+// a source down UNAVAILABLE.
+func TestCheckGoLive_OverGRPC(t *testing.T) {
+	gl := golive.New()
+	client, svc, _ := newClientWith(t, gl)
+	ctx := context.Background()
+	owner := uuid.New()
+	tenant, err := svc.CreateTenant(ctx, owner, domain.NewTenantInput{DisplayName: "Agency", CountryCode: "KE"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := client.CheckGoLive(ctx, &accountsv1.CheckGoLiveRequest{TenantId: tenant.ID.String()})
+	if err != nil || got.GetComplete() || strings.Join(got.GetMissing(), ",") != "kyc_tier,first_topup,callback_url" {
+		t.Fatalf("a new account: %+v %v", got, err)
+	}
+	if err := svc.ChangeTier(ctx, app.ChangeTierRequest{TenantID: tenant.ID, To: domain.TierStarter, Reason: "kyc", ChangedBy: &owner}); err != nil {
+		t.Fatal(err)
+	}
+	gl.ToppedUp(tenant.ID)
+	gl.Verified(tenant.ID)
+	if got, err = client.CheckGoLive(ctx, &accountsv1.CheckGoLiveRequest{TenantId: tenant.ID.String()}); err != nil || !got.GetComplete() || len(got.GetMissing()) != 0 {
+		t.Fatalf("done: %+v %v", got, err)
+	}
+	if _, err := client.CheckGoLive(ctx, &accountsv1.CheckGoLiveRequest{TenantId: uuid.NewString()}); status.Code(err) != codes.NotFound {
+		t.Fatalf("an unknown account: %v", err)
+	}
+	if _, err := client.CheckGoLive(ctx, &accountsv1.CheckGoLiveRequest{TenantId: "nope"}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("a malformed ID: %v", err)
+	}
+	gl.FailWith(errors.New("the ledger is down"))
+	if _, err := client.CheckGoLive(ctx, &accountsv1.CheckGoLiveRequest{TenantId: tenant.ID.String()}); status.Code(err) != codes.Unavailable {
+		t.Fatalf("a source down: %v", err)
 	}
 }

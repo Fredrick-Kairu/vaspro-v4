@@ -28,6 +28,8 @@ type recordingLedger struct {
 	mu     sync.Mutex
 	got    []proto.Message
 	reason string
+	// autoBuy, when set, is what the next hold answers it bought.
+	autoBuy *ledgerv1.AutoBuyPurchase
 }
 
 func (r *recordingLedger) answer(req proto.Message) error {
@@ -49,7 +51,7 @@ func (r *recordingLedger) RateFor(_ context.Context, req *ledgerv1.RateForReques
 }
 
 func (r *recordingLedger) PlaceHold(_ context.Context, req *ledgerv1.PlaceHoldRequest) (*ledgerv1.PlaceHoldResponse, error) {
-	return &ledgerv1.PlaceHoldResponse{}, r.answer(req)
+	return &ledgerv1.PlaceHoldResponse{AutoBuy: r.autoBuy}, r.answer(req)
 }
 
 func (r *recordingLedger) CaptureHold(_ context.Context, req *ledgerv1.CaptureHoldRequest) (*ledgerv1.CaptureHoldResponse, error) {
@@ -101,8 +103,8 @@ func TestGRPCLedger(t *testing.T) {
 	}
 
 	ref := HoldRef{Type: HoldMessage, ID: msg}
-	if err := l.HoldTokens(ctx, TokenHold{Tenant: tenant, Ref: ref, Currency: "KES", Tokens: decimal.RequireFromString("4.5"), ExpiresAt: at.Add(49 * time.Hour)}); err != nil {
-		t.Fatal(err)
+	if b, err := l.HoldTokens(ctx, TokenHold{Tenant: tenant, Ref: ref, Currency: "KES", Tokens: decimal.RequireFromString("4.5"), ExpiresAt: at.Add(49 * time.Hour)}); err != nil || b != nil {
+		t.Fatalf("%+v, %v", b, err)
 	}
 	if want := (&ledgerv1.PlaceHoldRequest{
 		TenantId: tenant.String(), Account: &ledgerv1.AccountRef{Type: "service_wallet", ServiceCode: "sms", Currency: "KES"},
@@ -110,6 +112,15 @@ func TestGRPCLedger(t *testing.T) {
 	}); !proto.Equal(srv.last(), want) {
 		t.Errorf("HoldTokens sent %v, want %v", srv.last(), want)
 	}
+
+	// A hold whose auto-buy bought first says what it bought (task 8.2b).
+	txn := uuid.New()
+	srv.autoBuy = &ledgerv1.AutoBuyPurchase{Tokens: "1000", CostMinor: 80000, LotId: uuid.NewString(), TransactionId: txn.String()}
+	b, err := l.HoldTokens(ctx, TokenHold{Tenant: tenant, Ref: HoldRef{Type: HoldMessage, ID: uuid.New()}, Currency: "XTS", Tokens: decimal.NewFromInt(1), ExpiresAt: at.Add(time.Hour)})
+	if err != nil || b == nil || !b.Tokens.Equal(decimal.NewFromInt(1000)) || b.CostMinor != 80000 || b.TransactionID != txn {
+		t.Fatalf("the auto-buy %+v, %v", b, err)
+	}
+	srv.autoBuy = nil
 
 	batch := HoldRef{Type: HoldBatch, ID: uuid.New()}
 	if err := l.SettleHold(ctx, tenant, batch, decimal.RequireFromString("380"), 380); err != nil {
@@ -136,7 +147,7 @@ func TestGRPCLedger_Errors(t *testing.T) {
 			if reason == "BAL-4008" {
 				_, err = l.RateFor(ctx, RateQuery{Tenant: uuid.New(), Country: "KE", At: time.Now()})
 			} else {
-				err = l.HoldTokens(ctx, TokenHold{Tenant: uuid.New(), Ref: HoldRef{Type: HoldMessage, ID: uuid.New()}, Currency: "KES", Tokens: decimal.NewFromInt(1), ExpiresAt: time.Now()})
+				_, err = l.HoldTokens(ctx, TokenHold{Tenant: uuid.New(), Ref: HoldRef{Type: HoldMessage, ID: uuid.New()}, Currency: "KES", Tokens: decimal.NewFromInt(1), ExpiresAt: time.Now()})
 			}
 			if !errors.Is(err, want) {
 				t.Fatalf("%v, want %v", err, want)
@@ -144,7 +155,7 @@ func TestGRPCLedger_Errors(t *testing.T) {
 		})
 	}
 	l := ledgerClient(t, &recordingLedger{reason: "SYS-9000"})
-	err := l.HoldTokens(ctx, TokenHold{Tenant: uuid.New(), Ref: HoldRef{Type: HoldMessage, ID: uuid.New()}, Currency: "KES", Tokens: decimal.NewFromInt(1), ExpiresAt: time.Now()})
+	_, err := l.HoldTokens(ctx, TokenHold{Tenant: uuid.New(), Ref: HoldRef{Type: HoldMessage, ID: uuid.New()}, Currency: "KES", Tokens: decimal.NewFromInt(1), ExpiresAt: time.Now()})
 	if err == nil || errors.Is(err, ErrNoRate) || errors.Is(err, ErrInsufficientTokens) {
 		t.Fatalf("another code: %v", err)
 	}

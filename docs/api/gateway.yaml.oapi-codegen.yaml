@@ -1,0 +1,4 @@
+package: noticesapi
+output: internal/gateway/noticesapi/api_gen.go
+generate:
+  models: true

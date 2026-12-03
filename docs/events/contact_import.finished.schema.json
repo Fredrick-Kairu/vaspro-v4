@@ -5,9 +5,10 @@
   "x-vaspro-webhook": true,
   "description": "Published by contacts when an import reaches a final status (data model §8 and §10; task 6.2): completed, completed with errors, failed, cancelled, or expired because the file was never uploaded. The file and its error report are deleted at delete_after. No file name, number or row data appears here. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
   "type": "object",
-  "required": ["tenant_id", "import_id", "status", "rows_total", "rows_valid", "rows_failed", "finished_at", "delete_after"],
+  "required": ["environment", "tenant_id", "import_id", "status", "rows_total", "rows_valid", "rows_failed", "finished_at", "delete_after"],
   "properties": {
     "tenant_id": {"type": "string", "format": "uuid"},
+    "environment": {"type": "string", "enum": ["live"], "description": "Always live: this event has no sandbox side (task 8.2d). Webhooks sends it only to live endpoints."},
     "import_id": {"type": "string", "format": "uuid"},
     "status": {"type": "string", "enum": ["completed", "completed_with_errors", "failed", "cancelled", "expired"]},
     "rows_total": {"type": "integer", "minimum": 0, "description": "Data rows read, blank ones included; 0 when the file was never read."},

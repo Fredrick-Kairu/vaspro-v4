@@ -13,6 +13,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const changesHorizon = `-- name: ChangesHorizon :one
+SELECT pg_snapshot_xmin(pg_current_snapshot())::text::bigint AS xmin
+`
+
+// ChangesHorizon is the oldest transaction still running: everything
+// stamped below it has committed. Read before the rows it bounds.
+func (q *Queries) ChangesHorizon(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, changesHorizon)
+	var xmin int64
+	err := row.Scan(&xmin)
+	return xmin, err
+}
+
 const claimDueDeliveries = `-- name: ClaimDueDeliveries :many
 UPDATE webhooks.deliveries SET leased_until = $1::timestamptz
 WHERE id IN (
@@ -22,7 +35,7 @@ WHERE id IN (
   ORDER BY d.next_attempt_at
   LIMIT $3
   FOR UPDATE SKIP LOCKED)
-RETURNING id, tenant_id, endpoint_id, event_id, event_type, occurred_at, body, status, dead_reason, attempts, next_attempt_at, leased_until, replay_of, replayed_by, created_at, completed_at
+RETURNING id, tenant_id, endpoint_id, event_id, event_type, occurred_at, body, status, dead_reason, attempts, next_attempt_at, leased_until, replay_of, replayed_by, created_at, completed_at, change_xid
 `
 
 type ClaimDueDeliveriesParams struct {
@@ -59,6 +72,7 @@ func (q *Queries) ClaimDueDeliveries(ctx context.Context, arg ClaimDueDeliveries
 			&i.ReplayedBy,
 			&i.CreatedAt,
 			&i.CompletedAt,
+			&i.ChangeXid,
 		); err != nil {
 			return nil, err
 		}
@@ -76,7 +90,7 @@ INSERT INTO webhooks.deliveries (id, tenant_id, endpoint_id, event_id, event_typ
 SELECT $1, d.tenant_id, d.endpoint_id, d.event_id, d.event_type, d.occurred_at, d.body,
   $2::timestamptz, d.id, $3::uuid
 FROM webhooks.deliveries d WHERE d.id = $4
-RETURNING id, tenant_id, endpoint_id, event_id, event_type, occurred_at, body, status, dead_reason, attempts, next_attempt_at, leased_until, replay_of, replayed_by, created_at, completed_at
+RETURNING id, tenant_id, endpoint_id, event_id, event_type, occurred_at, body, status, dead_reason, attempts, next_attempt_at, leased_until, replay_of, replayed_by, created_at, completed_at, change_xid
 `
 
 type CreateReplayParams struct {
@@ -112,8 +126,38 @@ func (q *Queries) CreateReplay(ctx context.Context, arg CreateReplayParams) (Web
 		&i.ReplayedBy,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.ChangeXid,
 	)
 	return i, err
+}
+
+const deleteFinishedDeliveries = `-- name: DeleteFinishedDeliveries :execrows
+WITH doomed AS (
+  SELECT d.id FROM webhooks.deliveries d
+  WHERE d.completed_at <= $1::timestamptz
+    AND NOT EXISTS (SELECT 1 FROM webhooks.deliveries r WHERE r.replay_of = d.id)
+  ORDER BY d.completed_at LIMIT $2
+  FOR UPDATE SKIP LOCKED
+), attempts AS (
+  DELETE FROM webhooks.delivery_attempts WHERE delivery_id IN (SELECT id FROM doomed)
+)
+DELETE FROM webhooks.deliveries WHERE id IN (SELECT id FROM doomed)
+`
+
+type DeleteFinishedDeliveriesParams struct {
+	Cutoff  time.Time `json:"cutoff"`
+	MaxRows int32     `json:"max_rows"`
+}
+
+// DeleteFinishedDeliveries deletes deliveries that finished by the
+// cutoff, with their attempts, up to max_rows at a time. One a replay
+// still refers to waits until the replay itself goes. webhooks_system.
+func (q *Queries) DeleteFinishedDeliveries(ctx context.Context, arg DeleteFinishedDeliveriesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFinishedDeliveries, arg.Cutoff, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const endDelivery = `-- name: EndDelivery :execrows
@@ -140,7 +184,7 @@ func (q *Queries) EndDelivery(ctx context.Context, arg EndDeliveryParams) (int64
 }
 
 const getDelivery = `-- name: GetDelivery :one
-SELECT id, tenant_id, endpoint_id, event_id, event_type, occurred_at, body, status, dead_reason, attempts, next_attempt_at, leased_until, replay_of, replayed_by, created_at, completed_at FROM webhooks.deliveries WHERE id = $1
+SELECT id, tenant_id, endpoint_id, event_id, event_type, occurred_at, body, status, dead_reason, attempts, next_attempt_at, leased_until, replay_of, replayed_by, created_at, completed_at, change_xid FROM webhooks.deliveries WHERE id = $1
 `
 
 func (q *Queries) GetDelivery(ctx context.Context, id uuid.UUID) (WebhooksDelivery, error) {
@@ -163,15 +207,28 @@ func (q *Queries) GetDelivery(ctx context.Context, id uuid.UUID) (WebhooksDelive
 		&i.ReplayedBy,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.ChangeXid,
 	)
 	return i, err
+}
+
+const getEndpointEnvironment = `-- name: GetEndpointEnvironment :one
+SELECT environment FROM webhooks.endpoints WHERE id = $1
+`
+
+// GetEndpointEnvironment is a delivery's environment, its endpoint's.
+func (q *Queries) GetEndpointEnvironment(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getEndpointEnvironment, id)
+	var environment string
+	err := row.Scan(&environment)
+	return environment, err
 }
 
 const insertDelivery = `-- name: InsertDelivery :one
 INSERT INTO webhooks.deliveries (id, tenant_id, endpoint_id, event_id, event_type, occurred_at, body, next_attempt_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz)
 ON CONFLICT (endpoint_id, event_id) WHERE replay_of IS NULL DO NOTHING
-RETURNING id, tenant_id, endpoint_id, event_id, event_type, occurred_at, body, status, dead_reason, attempts, next_attempt_at, leased_until, replay_of, replayed_by, created_at, completed_at
+RETURNING id, tenant_id, endpoint_id, event_id, event_type, occurred_at, body, status, dead_reason, attempts, next_attempt_at, leased_until, replay_of, replayed_by, created_at, completed_at, change_xid
 `
 
 type InsertDeliveryParams struct {
@@ -216,6 +273,7 @@ func (q *Queries) InsertDelivery(ctx context.Context, arg InsertDeliveryParams) 
 		&i.ReplayedBy,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.ChangeXid,
 	)
 	return i, err
 }
@@ -243,16 +301,62 @@ func (q *Queries) KillPendingDeliveries(ctx context.Context, arg KillPendingDeli
 	return result.RowsAffected(), nil
 }
 
+const lastAttempts = `-- name: LastAttempts :many
+SELECT DISTINCT ON (delivery_id) delivery_id, attempt, started_at, duration_ms, outcome, response_status
+FROM webhooks.delivery_attempts
+WHERE delivery_id = ANY($1::uuid[])
+ORDER BY delivery_id, attempt DESC
+`
+
+type LastAttemptsRow struct {
+	DeliveryID     uuid.UUID   `json:"delivery_id"`
+	Attempt        int32       `json:"attempt"`
+	StartedAt      time.Time   `json:"started_at"`
+	DurationMs     int32       `json:"duration_ms"`
+	Outcome        string      `json:"outcome"`
+	ResponseStatus pgtype.Int4 `json:"response_status"`
+}
+
+// LastAttempts is each delivery's latest attempt, for the log's rows.
+func (q *Queries) LastAttempts(ctx context.Context, deliveryIds []uuid.UUID) ([]LastAttemptsRow, error) {
+	rows, err := q.db.Query(ctx, lastAttempts, deliveryIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LastAttemptsRow
+	for rows.Next() {
+		var i LastAttemptsRow
+		if err := rows.Scan(
+			&i.DeliveryID,
+			&i.Attempt,
+			&i.StartedAt,
+			&i.DurationMs,
+			&i.Outcome,
+			&i.ResponseStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDeliveries = `-- name: ListDeliveries :many
-SELECT id, tenant_id, endpoint_id, event_id, event_type, occurred_at, body, status, dead_reason, attempts, next_attempt_at, leased_until, replay_of, replayed_by, created_at, completed_at FROM webhooks.deliveries
-WHERE ($1::uuid IS NULL OR endpoint_id = $1::uuid)
-  AND ($2::text IS NULL OR status = $2::text)
-  AND ($3::text IS NULL OR event_type = $3::text)
-  AND ($4::uuid IS NULL OR event_id = $4::uuid)
-  AND ($5::timestamptz IS NULL
-       OR (created_at, id) < ($5::timestamptz, $6::uuid))
-ORDER BY created_at DESC, id DESC
-LIMIT $7
+SELECT d.id, d.tenant_id, d.endpoint_id, d.event_id, d.event_type, d.occurred_at, d.body, d.status, d.dead_reason, d.attempts, d.next_attempt_at, d.leased_until, d.replay_of, d.replayed_by, d.created_at, d.completed_at, d.change_xid, e.environment FROM webhooks.deliveries d
+JOIN webhooks.endpoints e ON e.id = d.endpoint_id AND e.tenant_id = d.tenant_id
+WHERE ($1::uuid IS NULL OR d.endpoint_id = $1::uuid)
+  AND ($2::text IS NULL OR d.status = $2::text)
+  AND ($3::text IS NULL OR d.event_type = $3::text)
+  AND ($4::uuid IS NULL OR d.event_id = $4::uuid)
+  AND ($5::text IS NULL OR e.environment = $5::text)
+  AND ($6::timestamptz IS NULL
+       OR (d.created_at, d.id) < ($6::timestamptz, $7::uuid))
+ORDER BY d.created_at DESC, d.id DESC
+LIMIT $8
 `
 
 type ListDeliveriesParams struct {
@@ -260,20 +364,27 @@ type ListDeliveriesParams struct {
 	Status          pgtype.Text        `json:"status"`
 	EventType       pgtype.Text        `json:"event_type"`
 	EventID         pgtype.UUID        `json:"event_id"`
+	Environment     pgtype.Text        `json:"environment"`
 	BeforeCreatedAt pgtype.Timestamptz `json:"before_created_at"`
 	BeforeID        pgtype.UUID        `json:"before_id"`
 	MaxRows         int32              `json:"max_rows"`
 }
 
+type ListDeliveriesRow struct {
+	WebhooksDelivery WebhooksDelivery `json:"webhooks_delivery"`
+	Environment      string           `json:"environment"`
+}
+
 // ListDeliveries is the client's delivery log, newest first, with
-// optional filters and a (created_at, id) cursor: rows strictly after
-// the cursor's in that order.
-func (q *Queries) ListDeliveries(ctx context.Context, arg ListDeliveriesParams) ([]WebhooksDelivery, error) {
+// optional filters (the environment is its endpoint's) and a
+// (created_at, id) cursor: rows strictly after the cursor's in that order.
+func (q *Queries) ListDeliveries(ctx context.Context, arg ListDeliveriesParams) ([]ListDeliveriesRow, error) {
 	rows, err := q.db.Query(ctx, listDeliveries,
 		arg.EndpointID,
 		arg.Status,
 		arg.EventType,
 		arg.EventID,
+		arg.Environment,
 		arg.BeforeCreatedAt,
 		arg.BeforeID,
 		arg.MaxRows,
@@ -282,26 +393,112 @@ func (q *Queries) ListDeliveries(ctx context.Context, arg ListDeliveriesParams) 
 		return nil, err
 	}
 	defer rows.Close()
-	var items []WebhooksDelivery
+	var items []ListDeliveriesRow
 	for rows.Next() {
-		var i WebhooksDelivery
+		var i ListDeliveriesRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.EndpointID,
-			&i.EventID,
-			&i.EventType,
-			&i.OccurredAt,
-			&i.Body,
-			&i.Status,
-			&i.DeadReason,
-			&i.Attempts,
-			&i.NextAttemptAt,
-			&i.LeasedUntil,
-			&i.ReplayOf,
-			&i.ReplayedBy,
-			&i.CreatedAt,
-			&i.CompletedAt,
+			&i.WebhooksDelivery.ID,
+			&i.WebhooksDelivery.TenantID,
+			&i.WebhooksDelivery.EndpointID,
+			&i.WebhooksDelivery.EventID,
+			&i.WebhooksDelivery.EventType,
+			&i.WebhooksDelivery.OccurredAt,
+			&i.WebhooksDelivery.Body,
+			&i.WebhooksDelivery.Status,
+			&i.WebhooksDelivery.DeadReason,
+			&i.WebhooksDelivery.Attempts,
+			&i.WebhooksDelivery.NextAttemptAt,
+			&i.WebhooksDelivery.LeasedUntil,
+			&i.WebhooksDelivery.ReplayOf,
+			&i.WebhooksDelivery.ReplayedBy,
+			&i.WebhooksDelivery.CreatedAt,
+			&i.WebhooksDelivery.CompletedAt,
+			&i.WebhooksDelivery.ChangeXid,
+			&i.Environment,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDeliveryChanges = `-- name: ListDeliveryChanges :many
+SELECT d.id, d.tenant_id, d.endpoint_id, d.event_id, d.event_type, d.occurred_at, d.body, d.status, d.dead_reason, d.attempts, d.next_attempt_at, d.leased_until, d.replay_of, d.replayed_by, d.created_at, d.completed_at, d.change_xid, e.environment FROM webhooks.deliveries d
+JOIN webhooks.endpoints e ON e.id = d.endpoint_id AND e.tenant_id = d.tenant_id
+WHERE d.change_xid >= $1::bigint
+  AND ($2::bigint IS NULL
+       OR (d.change_xid, d.id) > ($2::bigint, $3::uuid))
+  AND ($4::uuid IS NULL OR d.endpoint_id = $4::uuid)
+  AND ($5::text IS NULL OR d.status = $5::text)
+  AND ($6::text IS NULL OR d.event_type = $6::text)
+  AND ($7::uuid IS NULL OR d.event_id = $7::uuid)
+  AND ($8::text IS NULL OR e.environment = $8::text)
+ORDER BY d.change_xid, d.id
+LIMIT $9
+`
+
+type ListDeliveryChangesParams struct {
+	FromXid     int64       `json:"from_xid"`
+	AfterXid    pgtype.Int8 `json:"after_xid"`
+	AfterID     pgtype.UUID `json:"after_id"`
+	EndpointID  pgtype.UUID `json:"endpoint_id"`
+	Status      pgtype.Text `json:"status"`
+	EventType   pgtype.Text `json:"event_type"`
+	EventID     pgtype.UUID `json:"event_id"`
+	Environment pgtype.Text `json:"environment"`
+	MaxRows     int32       `json:"max_rows"`
+}
+
+type ListDeliveryChangesRow struct {
+	WebhooksDelivery WebhooksDelivery `json:"webhooks_delivery"`
+	Environment      string           `json:"environment"`
+}
+
+// ListDeliveryChanges is the inspector's change feed (task 8.4): the
+// deliveries written by transactions from from_xid on, in the order they
+// were stamped, after a position within that.
+func (q *Queries) ListDeliveryChanges(ctx context.Context, arg ListDeliveryChangesParams) ([]ListDeliveryChangesRow, error) {
+	rows, err := q.db.Query(ctx, listDeliveryChanges,
+		arg.FromXid,
+		arg.AfterXid,
+		arg.AfterID,
+		arg.EndpointID,
+		arg.Status,
+		arg.EventType,
+		arg.EventID,
+		arg.Environment,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDeliveryChangesRow
+	for rows.Next() {
+		var i ListDeliveryChangesRow
+		if err := rows.Scan(
+			&i.WebhooksDelivery.ID,
+			&i.WebhooksDelivery.TenantID,
+			&i.WebhooksDelivery.EndpointID,
+			&i.WebhooksDelivery.EventID,
+			&i.WebhooksDelivery.EventType,
+			&i.WebhooksDelivery.OccurredAt,
+			&i.WebhooksDelivery.Body,
+			&i.WebhooksDelivery.Status,
+			&i.WebhooksDelivery.DeadReason,
+			&i.WebhooksDelivery.Attempts,
+			&i.WebhooksDelivery.NextAttemptAt,
+			&i.WebhooksDelivery.LeasedUntil,
+			&i.WebhooksDelivery.ReplayOf,
+			&i.WebhooksDelivery.ReplayedBy,
+			&i.WebhooksDelivery.CreatedAt,
+			&i.WebhooksDelivery.CompletedAt,
+			&i.WebhooksDelivery.ChangeXid,
+			&i.Environment,
 		); err != nil {
 			return nil, err
 		}
@@ -363,6 +560,32 @@ func (q *Queries) RecordDeliveryResult(ctx context.Context, arg RecordDeliveryRe
 		arg.DeadReason,
 		arg.ID,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const trimAttempts = `-- name: TrimAttempts :execrows
+UPDATE webhooks.delivery_attempts
+SET response_body = NULL, response_headers = NULL, response_truncated = false, trimmed_at = $1::timestamptz
+WHERE id IN (
+  SELECT a.id FROM webhooks.delivery_attempts a
+  WHERE a.trimmed_at IS NULL AND a.started_at <= $2::timestamptz
+  ORDER BY a.started_at LIMIT $3
+  FOR UPDATE SKIP LOCKED)
+`
+
+type TrimAttemptsParams struct {
+	At      time.Time `json:"at"`
+	Cutoff  time.Time `json:"cutoff"`
+	MaxRows int32     `json:"max_rows"`
+}
+
+// TrimAttempts clears the answers of attempts started by the cutoff,
+// up to max_rows at a time. webhooks_system.
+func (q *Queries) TrimAttempts(ctx context.Context, arg TrimAttemptsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, trimAttempts, arg.At, arg.Cutoff, arg.MaxRows)
 	if err != nil {
 		return 0, err
 	}

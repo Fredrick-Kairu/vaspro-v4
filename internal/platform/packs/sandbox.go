@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 )
 
@@ -14,8 +15,14 @@ type Sandbox struct {
 	// DailyCap is how many sandbox messages an account may send a day
 	// (task 7.13).
 	DailyCap int
-	ranges   []sandboxRange
-	failures map[string]SandboxFailure
+	// MonthlyCreditMinor is the sandbox main wallet's monthly level, in
+	// XTS minor units (task 8.0).
+	MonthlyCreditMinor int64
+	// stkOutcomes are the STK simulator's outcomes by the amount's last
+	// digit (task 8.2c).
+	stkOutcomes map[string]string
+	ranges      []sandboxRange
+	failures    map[string]SandboxFailure
 }
 
 // SandboxFailure is what the simulator reports for a failing outcome: the
@@ -29,6 +36,16 @@ type SandboxFailure struct {
 func (s *Sandbox) Failure(outcome string) (SandboxFailure, bool) {
 	f, ok := s.failures[outcome]
 	return f, ok
+}
+
+// STKOutcome is what the STK simulator does with a top-up of whole
+// amount (in the currency's units), by its last digit (task 8.2c).
+func (s *Sandbox) STKOutcome(amount int64) string {
+	d := amount % 10
+	if d < 0 {
+		d = -d
+	}
+	return s.stkOutcomes[strconv.FormatInt(d, 10)]
 }
 
 // SandboxNumber is what a reserved number does: its outcome, and for a
@@ -65,10 +82,12 @@ func ParseSandbox(schemaJSON, doc []byte) (*Sandbox, error) {
 		return nil, err
 	}
 	var js struct {
-		CountryCode string                    `json:"country_code"`
-		DailyCap    int                       `json:"daily_cap"`
-		Failures    map[string]SandboxFailure `json:"failures"`
-		Numbers     []struct {
+		CountryCode        string                    `json:"country_code"`
+		DailyCap           int                       `json:"daily_cap"`
+		MonthlyCreditMinor int64                     `json:"monthly_credit_minor"`
+		Failures           map[string]SandboxFailure `json:"failures"`
+		STKOutcomes        map[string]string         `json:"stk_outcomes"`
+		Numbers            []struct {
 			From         string `json:"from"`
 			To           string `json:"to"`
 			Outcome      string `json:"outcome"`
@@ -78,7 +97,7 @@ func ParseSandbox(schemaJSON, doc []byte) (*Sandbox, error) {
 	if err := json.Unmarshal(docJSON, &js); err != nil {
 		return nil, fmt.Errorf("packs: decoding sandbox: %w", err)
 	}
-	s := &Sandbox{CountryCode: js.CountryCode, DailyCap: js.DailyCap, failures: js.Failures}
+	s := &Sandbox{CountryCode: js.CountryCode, DailyCap: js.DailyCap, MonthlyCreditMinor: js.MonthlyCreditMinor, failures: js.Failures, stkOutcomes: js.STKOutcomes}
 	for _, n := range js.Numbers {
 		if len(n.From) != len(n.To) {
 			return nil, fmt.Errorf("packs: sandbox range %s–%s mixes lengths", n.From, n.To)
@@ -118,4 +137,23 @@ func (s *Sandbox) Lookup(e164 string) (SandboxNumber, bool) {
 		}
 	}
 	return SandboxNumber{}, false
+}
+
+// LoadSandboxes loads every <dir>/<cc>/sandbox.yaml against
+// <dir>/sandbox.schema.json, by country code. A country with no file
+// has no sandbox.
+func LoadSandboxes(dir string) (map[string]*Sandbox, error) {
+	paths, err := filepath.Glob(filepath.Join(dir, "*", "sandbox.yaml"))
+	if err != nil {
+		return nil, fmt.Errorf("packs: finding sandbox files: %w", err)
+	}
+	out := map[string]*Sandbox{}
+	for _, path := range paths {
+		sb, err := LoadSandbox(filepath.Join(dir, "sandbox.schema.json"), path)
+		if err != nil {
+			return nil, err
+		}
+		out[sb.CountryCode] = sb
+	}
+	return out, nil
 }

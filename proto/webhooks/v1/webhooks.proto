@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package webhooks.v1;
+
+option go_package = "github.com/Fredrick-Kairu/vaspro-v4/proto/webhooks/v1;webhooksv1";
+
+// WebhooksService is webhooks' internal API for other VASPRO services
+// (task 8.5); accounts is its caller. It is never exposed to clients, and
+// it trusts the tenant a request names, so its port must be reachable
+// only from VASPRO services.
+service WebhooksService {
+  // HasVerifiedEndpoint answers whether the tenant has an active endpoint
+  // of the environment that has passed its challenge (the go-live
+  // checklist's callback URL). A bad tenant or environment is
+  // INVALID_ARGUMENT.
+  rpc HasVerifiedEndpoint(HasVerifiedEndpointRequest) returns (HasVerifiedEndpointResponse);
+}
+
+message HasVerifiedEndpointRequest {
+  string tenant_id = 1;
+  string environment = 2; // live or sandbox
+}
+
+message HasVerifiedEndpointResponse {
+  bool has = 1;
+}

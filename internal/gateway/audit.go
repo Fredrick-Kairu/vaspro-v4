@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
@@ -47,7 +48,8 @@ func audit(logger *slog.Logger, specs []routers.Router) func(http.Handler) http.
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-			next.ServeHTTP(rec, r)
+			note := &auditNote{}
+			next.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), auditNoteKey{}, note)))
 
 			attrs := []slog.Attr{
 				slog.String("route", routeTemplate(specs, r)),
@@ -58,8 +60,11 @@ func audit(logger *slog.Logger, specs []routers.Router) func(http.Handler) http.
 			if ip, ok := callerIP(r); ok {
 				attrs = append(attrs, slog.String("ip", ip.String()))
 			}
-			if claims, ok := claimsFromContext(r.Context()); ok && claims.ClientID != "" {
-				attrs = append(attrs, slog.String("client_id", claims.ClientID))
+			if note.clientID != "" {
+				attrs = append(attrs, slog.String("client_id", note.clientID))
+			}
+			if note.via != "" {
+				attrs = append(attrs, slog.String("via", note.via), slog.String("explorer_user_id", note.explorerUserID))
 			}
 			logger.LogAttrs(r.Context(), slog.LevelInfo, "gateway: request", attrs...)
 		})
@@ -75,4 +80,18 @@ func routeTemplate(specs []routers.Router, r *http.Request) string {
 		}
 	}
 	return "unmatched"
+}
+
+// auditNote is what authentication learns for audit's line: it runs
+// inside audit, on a copy of the request audit can't see, so it writes
+// here.
+type auditNote struct {
+	clientID, via, explorerUserID string
+}
+
+type auditNoteKey struct{}
+
+func noteFrom(ctx context.Context) *auditNote {
+	n, _ := ctx.Value(auditNoteKey{}).(*auditNote)
+	return n
 }
