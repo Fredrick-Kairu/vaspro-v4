@@ -1,9 +1,21 @@
 # Build status
 
 **Updated:** 2026-12-03
-**Current phase:** Phase 8's backend complete (8.0–8.7, H), committed on `p8/phase-8` and going to `main` by PR; its exit gate waits for the portal's screens. Phase 7 merged to `main` 2026-12-01 (PR #10, merge `30b410e`) with 7.9 open for Safaricom 6D's format and three exit-gate boxes open (real SMS on staging, the shadow report, the MANIFEST captures). Phase 6 merged to `main` 2026-11-18 (PR #9, merge `2767420`), with its v3 dry-run exit-gate box open until a v3 export exists. Phase 4's "real Daraja sandbox top-up on staging" box stays open until staging (Phase 8), and 4.7 (Airtel) is deferred. Phase 3's finance review and v3 dry-run boxes, Phase 2's dry-run box and Phase 0's clean-machine `make up` check are still open too (see Blockers).
-**Current task:** Phase 8's backend is complete: 8.0–8.7 and H done. **The exit gate waits for the portal's screens** (the frontend team, OQ-34). Next: the Phase 8 PR into `main` (with your confirmation), then `ops/dev-environment` brought up to `main` (Phases 7 and 8 on the dev server) and `git push release`. **Messaging's 1,000,000-recipient load test wasn't rerun alone before the commit** (your call, 3 Dec). Phase 7's exit-gate boxes wait on staging, the engine owners' captures and a v3 traffic copy; 7.9 waits on Safaricom 6D's format. 7.9 stays open in ROADMAP for Safaricom 6D's report format.
-**Branch:** `p8/phase-8`, from `p7/phase-7` with `origin/main` merged in after #10; one commit for the phase. It carries 6.2a's test fix (`72c5d6c`), which reaches `main` with Phase 8's PR. When it's first pushed, delete `p7/phase-7` and `p6/phase-6` on origin.
+**Current phase:** Phase 9 (Billing and invoicing) next, not started. **Phase 8 merged to `main` 2026-12-03** (PR #11, merge `015a0a0`): backend complete (8.0–8.7, H); its exit gate waits for the portal's screens (the frontend team, OQ-34). Phase 7 merged 2026-12-01 (PR #10, merge `30b410e`) with 7.9 open for Safaricom 6D's format and three exit-gate boxes open (real SMS on staging, the shadow report, the MANIFEST captures). Phase 6 merged 2026-11-18 (PR #9), its v3 dry-run box open until a v3 export exists. Phase 4's "real Daraja sandbox top-up on staging" box waits for a staging cluster, and 4.7 (Airtel) is deferred. Phase 3's finance review and v3 dry-run boxes, Phase 2's dry-run box and Phase 0's clean-machine `make up` check are still open too (see Blockers).
+**Current task:** none. Next: plan Phase 9 (ROADMAP's Phase 9 section and the design sections it lists), with its questions, before any code.
+**Branch:** `p9/phase-9`, from `origin/main` at `015a0a0`; not pushed. This STATUS update is its first change, and rides to `main` with Phase 9's PR. When it's first pushed, delete `p7/phase-7` and `p8/phase-8` on origin if they're still there.
+
+## Phase 8 merged and deployed (2026-12-03)
+- **PR #11** `p8/phase-8` into `main`, merged with your confirmation at `e62a1d9` (merge `015a0a0`), after its CI was green: Fast, Integration (23m, after one rerun: Maven Central answered **429 Too Many Requests** to the Java SDK smoke test's plugin download; the push run of the same commit had passed), Security (trivy now scanning every image), Build, Staging, SDKs, Developer site, End to end. It carried 6.2a's test fix (`72c5d6c`).
+  - **Not rerun before the commit:** messaging's 1,000,000-recipient load test alone (your call).
+  - **The Java smoke test downloads from Maven Central on every run**, so a rate limit can fail CI again; caching the Maven repository in CI would fix it.
+  - From now on, every push to `main` publishes the images to GHCR (`ghcr.io/fredrick-kairu/vaspro-<name>`); check the packages' visibility on GitHub.
+- **Release:** `git push release` brought `techplain-ltd/vaspro_v4` from Phase 3 (`46760ec`) to `015a0a0`, a fast-forward of Phases 4–8.
+- **Dev environment:** `ops/dev-environment` at `808d6eb` (`main` merged in, messaging added; that branch's STATUS has the details):
+  - the gateway's CORS is Phase 8's `GATEWAY_CORS_ORIGINS`, fed from the server's existing `GATEWAY_CORS_ALLOWED_ORIGINS`; its trusted-proxy setting is kept;
+  - messaging runs with an empty RabbitMQ standing in for the engine's broker: sandbox sends work in full, live sends are never handed off;
+  - **a bug found and fixed there:** the dev images (Alpine) had no time-zone data, so messaging wouldn't start and the ledger's sandbox credit and webhooks' daily report failed. Every dev image now installs `tzdata`. `main`'s distroless images already include it;
+  - on the server: `git pull`, `deploy/compose/dev-secrets.sh --add-missing`, `make dev-up`.
 
 ## PR #10 (Phase 7)
 - Opened 1 Dec: `p7/phase-7` into `main` (`ba86503`).
@@ -4081,12 +4093,16 @@ Order changed from ROADMAP: 2.5 moves up to second, since 2.4 and 2.6 both need 
 - **Merged to `main`** (2026-10-29), each PR's own CI green (End to end included) before merging, merge commits throughout: #1 `p1/identity-schema` (Phase 0 + Phase 1, merge `531d2fe`), #2 `p1/totp-replay` (merge `7484ee6`), #3 `p1/pr-policy` (CLAUDE.md's GitHub PR policy, merge `db95bb3`). Every task branch, including the old local `p0/skeleton` (all 44 commits already on `main` under rebased IDs), is deleted. `main` has no branch protection: GitHub doesn't offer it for private repos on the free plan.
 
 ## Next up
-1. The dev server and release for Phases 5 and 6 together (`env.example` for `GATEWAY_WEBHOOKS_BASE_URL`, `WEBHOOKS_*`, `CLICKHOUSE_URL`, `GATEWAY_CONTACTS_BASE_URL`, `CONTACTS_*` including `CONTACTS_GRPC_ADDR`; object storage's public endpoint and CORS; `make migrate` with `CLICKHOUSE_URL`; `API.md` regenerated).
-2. Add the `DARAJA_SANDBOX_*` repository secrets so the nightly sandbox job runs (you); the exit gate's sandbox-on-staging box waits for staging (Phase 8).
-3. On the dev server, for M-Pesa top-ups: set up VASPRO's paybill with sandbox credentials (runbook "Payments") and set `PAYMENTS_DARAJA_CALLBACK_CIDRS` to Safaricom's published ranges.
-4. Keep `ops/dev-environment` current after each merge to `main`: `env.example` and the compose file for new settings, `API.md` regenerated.
-5. 2.11's and 3.10's builds once a v3 export exists; finance's review of Phase 3.
-7. Still open from Phase 0: the clean-machine `make up` M0 check.
+1. **Phase 9, Billing and invoicing:** plan it from ROADMAP's Phase 9 section, with its questions, before any code.
+2. On the dev server: `git pull`, `deploy/compose/dev-secrets.sh --add-missing`, `make dev-up` (Phases 7 and 8).
+3. The frontend team builds the portal's screens from `docs/frontend/portal-handoff.md`; then Phase 8's exit gate (a developer completes the quickstart using only the portal).
+4. Staging: a cluster and a host (`docs/runbooks/staging.md`), Safaricom's callback ranges and the SMS engine's report ranges; then Phase 4's and Phase 7's staging boxes.
+5. The SDKs' package names and registry accounts, to publish them (OQ-43).
+6. Phase 7: Safaricom 6D's report format (7.9), the engine owners' captures (the MANIFEST rows), a v3 traffic copy for the shadow run.
+7. Add the `DARAJA_SANDBOX_*` repository secrets so the nightly sandbox job runs (you).
+8. 2.11's, 3.10's and 6.6's builds once a v3 export exists; finance's review of Phase 3.
+9. Still open from Phase 0: the clean-machine `make up` M0 check.
+10. Old branches on origin: `p2/phase-2` is merged and can go; `p3/status-merged` has a commit `main` doesn't (look before deleting).
 
 ## Blockers
 - The M-Pesa org-portal statement columns (4.6) are assumed until an anonymised export confirms them (OQ-22).
