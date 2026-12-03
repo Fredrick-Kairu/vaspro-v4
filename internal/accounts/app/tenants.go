@@ -109,6 +109,7 @@ func (s *Service) CreateTenant(ctx context.Context, userID uuid.UUID, in domain.
 		}
 		env, err := platformevents.New(eventID, "tenant.created", 1, tenantID, s.clk.Now(), "", map[string]any{
 			"tenant_id":    tenantID,
+			"environment":  "live",
 			"type":         domain.TenantDirect,
 			"display_name": row.DisplayName,
 			"country_code": row.CountryCode,

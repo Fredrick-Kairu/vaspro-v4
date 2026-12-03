@@ -35,6 +35,10 @@ type TenantInfo struct {
 // removed member loses access at once.
 type Accounts interface {
 	TenantAccess(ctx context.Context, userID, tenantID uuid.UUID, permission string) (TenantInfo, error)
+	// DescribeTenant is an account's country and currency, asked with no
+	// user: an API client's top-up (task 8.2c). ErrNoTenantAccess for an
+	// account that doesn't exist.
+	DescribeTenant(ctx context.Context, tenantID uuid.UUID) (TenantInfo, error)
 }
 
 // GRPCAccounts is Accounts over accounts' gRPC API.
@@ -69,6 +73,18 @@ func (a *GRPCAccounts) TenantAccess(ctx context.Context, userID, tenantID uuid.U
 	}
 	if err != nil {
 		return TenantInfo{}, fmt.Errorf("adapters: checking account access: %w", err)
+	}
+	return TenantInfo{CountryCode: resp.GetCountryCode(), Currency: resp.GetCurrency()}, nil
+}
+
+// DescribeTenant implements Accounts.
+func (a *GRPCAccounts) DescribeTenant(ctx context.Context, tenantID uuid.UUID) (TenantInfo, error) {
+	resp, err := a.client.DescribeTenant(ctx, &accountsv1.DescribeTenantRequest{TenantId: tenantID.String()})
+	if status.Code(err) == codes.NotFound {
+		return TenantInfo{}, ErrNoTenantAccess
+	}
+	if err != nil {
+		return TenantInfo{}, fmt.Errorf("adapters: describing the account: %w", err)
 	}
 	return TenantInfo{CountryCode: resp.GetCountryCode(), Currency: resp.GetCurrency()}, nil
 }

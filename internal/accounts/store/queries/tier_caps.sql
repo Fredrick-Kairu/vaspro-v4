@@ -6,3 +6,9 @@ RETURNING *;
 -- name: GetTierCap :one
 SELECT * FROM accounts.tier_caps
 WHERE country_code = $1 AND tier = $2 AND metric = $3 AND period = $4;
+
+-- name: ListTierCaps :many
+-- A country and tier's caps (task 7.4), day before month.
+SELECT * FROM accounts.tier_caps
+WHERE country_code = $1 AND tier = $2
+ORDER BY metric, period;

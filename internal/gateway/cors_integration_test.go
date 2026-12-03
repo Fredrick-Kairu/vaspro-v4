@@ -20,19 +20,21 @@ func newCORSGateway(t *testing.T, origins []string) (http.Handler, *recordingBac
 	root := repoRoot(t)
 	identity := newRecordingBackend(t)
 	cfg := Config{
-		IdentityBaseURL:     identity.URL,
-		IdentityOpenAPIPath: filepath.Join(root, "docs/api/identity.yaml"),
-		AccountsBaseURL:     newRecordingBackend(t).URL,
-		AccountsOpenAPIPath: filepath.Join(root, "docs/api/accounts.yaml"),
-		LedgerBaseURL:       newRecordingBackend(t).URL,
-		LedgerOpenAPIPath:   filepath.Join(root, "docs/api/ledger.yaml"),
-		PaymentsBaseURL:     newRecordingBackend(t).URL,
-		PaymentsOpenAPIPath: filepath.Join(root, "docs/api/payments.yaml"),
-		WebhooksBaseURL:     newRecordingBackend(t).URL,
-		WebhooksOpenAPIPath: filepath.Join(root, "docs/api/webhooks.yaml"),
-		ContactsBaseURL:     newRecordingBackend(t).URL,
-		ContactsOpenAPIPath: filepath.Join(root, "docs/api/contacts.yaml"),
-		CORSAllowedOrigins:  origins,
+		IdentityBaseURL:      identity.URL,
+		IdentityOpenAPIPath:  filepath.Join(root, "docs/api/identity.yaml"),
+		AccountsBaseURL:      newRecordingBackend(t).URL,
+		AccountsOpenAPIPath:  filepath.Join(root, "docs/api/accounts.yaml"),
+		LedgerBaseURL:        newRecordingBackend(t).URL,
+		LedgerOpenAPIPath:    filepath.Join(root, "docs/api/ledger.yaml"),
+		PaymentsBaseURL:      newRecordingBackend(t).URL,
+		PaymentsOpenAPIPath:  filepath.Join(root, "docs/api/payments.yaml"),
+		WebhooksBaseURL:      newRecordingBackend(t).URL,
+		WebhooksOpenAPIPath:  filepath.Join(root, "docs/api/webhooks.yaml"),
+		ContactsBaseURL:      newRecordingBackend(t).URL,
+		ContactsOpenAPIPath:  filepath.Join(root, "docs/api/contacts.yaml"),
+		MessagingBaseURL:     newRecordingBackend(t).URL,
+		MessagingOpenAPIPath: filepath.Join(root, "docs/api/messaging.yaml"),
+		CORSOrigins:          origins,
 	}
 	svc, err := New(cfg, testkit.StartRedis(t), clock.Real{}, slog.Default(), nil, fakeSessions{})
 	if err != nil {

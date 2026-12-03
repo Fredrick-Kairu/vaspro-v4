@@ -1,6 +1,6 @@
 # Dev environment
 
-A shared environment where testers exercise the APIs and the frontend team builds against them. It runs what's built so far: **identity**, **accounts**, the **ledger**, **payments**, **webhooks** and **contacts** behind the **gateway**, with a fake KYC vendor and ClickHouse for webhooks' reports, on a private Docker network.
+A shared environment where testers exercise the APIs and the frontend team builds against them. It runs what's built so far: **identity**, **accounts**, the **ledger**, **payments**, **webhooks**, **contacts** and **messaging** behind the **gateway**, with a fake KYC vendor, ClickHouse for webhooks' reports and an empty RabbitMQ standing in for the SMS engine's broker, on a private Docker network.
 
 Only three ports are published, all on the host's loopback:
 
@@ -17,7 +17,7 @@ The host's own nginx serves them as `https://<API_DOMAIN>` and `https://<MAIL_DO
 - **never restart nginx**, which would drop the other project's connections;
 - never edit the other project's files.
 
-This isn't staging (ROADMAP §5, OD-02): there are no real rails, no SMS engine and no real KYC vendor, and every secret is a development value.
+This isn't staging (ROADMAP §5, OD-02; staging's manifests are `deploy/k8s`, ADR 0016): there are no real rails, no SMS engine and no real KYC vendor, and every secret is a development value.
 
 Files:
 
@@ -151,12 +151,14 @@ Nothing else is published. Everything else is reachable only on the `vaspro-dev`
 | accounts | `accounts:8082` HTTP, `accounts:9091` gRPC | |
 | ledger | `ledger:8083` HTTP, `ledger:9092` gRPC | |
 | payments | `payments:8084` HTTP | Top-ups, M-Pesa callbacks, reconciliation, checkout pages |
-| webhooks | `webhooks:8085` HTTP | Clients' endpoints, deliveries, the delivery log and reports |
+| webhooks | `webhooks:8085` HTTP, `webhooks:9094` gRPC | Clients' endpoints, deliveries, the delivery log and reports; the go-live checklist's verified-endpoint check |
 | contacts | `contacts:8086` HTTP, `contacts:9093` gRPC | Contacts, groups, segments, imports, consent, preference pages (`/p/`) |
+| messaging | `messaging:8087` HTTP | SMS sends, campaigns, the timeline, delivery reports (`/v1/messaging/dlr/`) |
+| rabbitmq | `rabbitmq:5672` | Messaging's broker stand-in; none of the engine's exchanges (see "Messaging") |
 | clickhouse | `clickhouse:9000` | Every event, for webhooks' reports |
 | kyc-vendor | `kyc-vendor:8090` | The fake KYC vendor |
 | postgres | `postgres:5432` | One database; one schema per service |
-| redis | `redis:6379` | DB 0 identity sessions, DB 1 gateway rate limits, DB 2 payments' Daraja tokens |
+| redis | `redis:6379` | DB 0 identity sessions, DB 1 gateway rate limits, DB 2 payments' Daraja tokens, DB 3 messaging's limits |
 | nats | `nats:4222` | Event bus (JetStream) |
 | object-storage | `object-storage:8333` | SeaweedFS S3: the documents and contacts buckets |
 | clamav | `clamav:3310` | Virus scanning of documents and imports |
@@ -183,16 +185,16 @@ Identity still records the gateway's own address for sign-ins and new-IP login a
 
 Compose enforces it with `depends_on`:
 
-1. postgres, redis, nats, object-storage, clamav, clickhouse, mailpit become healthy;
+1. postgres, redis, nats, rabbitmq, object-storage, clamav, clickhouse, mailpit become healthy;
 2. `db-setup` runs once and must exit 0;
-3. identity, accounts, ledger, payments, webhooks and contacts start; each waits for its own infrastructure and reports ready;
-4. the gateway starts once all six are ready, and the kyc-vendor starts alongside it.
+3. identity, accounts, ledger, payments, webhooks, contacts and messaging start; each waits for its own infrastructure and reports ready;
+4. the gateway starts once all seven are ready, and the kyc-vendor starts alongside it.
 
-Identity and accounts dial each other's gRPC lazily, so neither waits for the other; payments, webhooks and contacts dial theirs lazily too. Webhooks waits for each service's event stream to exist, retrying, so start order doesn't matter there. The host's nginx is independent and only needs the two loopback ports.
+Identity and accounts dial each other's gRPC lazily, so neither waits for the other; payments, webhooks, contacts and messaging dial theirs lazily too, and so does accounts' go-live checklist (the ledger and webhooks). Webhooks waits for each service's event stream to exist, retrying, so start order doesn't matter there. The host's nginx is independent and only needs the two loopback ports.
 
 ## Database
 
-`db-setup` runs as the PostgreSQL superuser and can be run again safely. For each of `identity`, `accounts`, `ledger`, `payments`, `webhooks` and `contacts`, it creates:
+`db-setup` runs as the PostgreSQL superuser and can be run again safely. For each of `identity`, `accounts`, `ledger`, `payments`, `webhooks`, `contacts` and `messaging`, it creates:
 
 - `<svc>_owner`: runs the goose migrations, so it owns the schema and its tables. It has `CREATEROLE`, because the migrations create their own narrow roles, and `BYPASSRLS`, because migrations seed rows no tenant may write (accounts' built-in roles). Nothing else connects as it.
 - `<svc>_app`: the service's login role. It owns nothing, so row-level security and the ledger's grants bind it.
@@ -204,12 +206,12 @@ Grants made after the migrations:
 - identity and accounts: DML on every table and sequence in their schema, plus default privileges, so new migrations' tables are covered.
 - ledger: `ledger_app` is granted `ledger_service`. The ledger's migrations already give that role exactly what the service may do: no UPDATE or DELETE on the journal, and no writes to `balance_minor`.
 - payments: `payments_app` is granted `payments_service`, in the same way: its updates are limited to status and posting columns, and it deletes nothing but idempotency keys.
-- webhooks and contacts: `webhooks_app` and `contacts_app` are granted `webhooks_service` and `contacts_service`, in the same way. For example, contacts' consent history is insert-only, and a contact's number is never rewritten.
+- webhooks, contacts and messaging: `webhooks_app`, `contacts_app` and `messaging_app` are granted `webhooks_service`, `contacts_service` and `messaging_service`, in the same way. For example, contacts' consent history is insert-only, and a contact's number is never rewritten.
 - These narrow roles, `WITH INHERIT FALSE`, reached only through `SET ROLE` inside `WithRoleTx`:
   - for `identity_app`: `identity_token_exchange` and `identity_sso_domain_lookup`;
   - for `accounts_app`: `accounts_membership_lookup`, `accounts_kyc_webhook`, `accounts_registration_lookup` and `accounts_staff_review`.
 
-  The ledger's `ledger_system`, `ledger_price_review`, `ledger_settlement`, `ledger_reversal_review` and `ledger_audit` reach `ledger_app` through `ledger_service`; payments' `payments_system` and `payments_operations` reach `payments_app` through `payments_service`; and `webhooks_system` and `contacts_system` reach their app roles the same way.
+  The ledger's `ledger_system`, `ledger_price_review`, `ledger_settlement`, `ledger_reversal_review` and `ledger_audit` reach `ledger_app` through `ledger_service`; payments' `payments_system` and `payments_operations` reach `payments_app` through `payments_service`; and `webhooks_system`, `contacts_system` and `messaging_system` reach their app roles the same way.
 
 Then ClickHouse's migrations (webhooks' `events` table), as ClickHouse's own user; goose records them in ClickHouse's `goose_db_version`.
 
@@ -244,22 +246,24 @@ The database URLs aren't in `.env`: compose builds them from the `*_DB_PASSWORD`
 
 Secrets in `.env`, all generated by `dev-secrets.sh`:
 
-- the twelve database passwords;
+- the fourteen database passwords;
 - the identity keys `IDENTITY_TOTP_KMS_KEY`, `IDENTITY_SIGNING_KEYS_KMS_KEY` and `IDENTITY_CHALLENGE_SIGNING_KEY`;
 - `ACCOUNTS_DOCUMENTS_KMS_KEY`;
 - `ACCOUNTS_KYC_WEBHOOK_SECRET`, which the fake vendor shares;
 - payments' `PAYMENTS_CREDENTIALS_KMS_KEY`, `PAYMENTS_CALLBACK_SECRET`, `PAYMENTS_CHECKOUT_SECRET` and `PAYMENTS_CREDENTIAL_FINGERPRINT_KEY` (the last only the `vaspro` CLI uses);
 - webhooks' `WEBHOOKS_SECRETS_KMS_KEY` and `WEBHOOKS_SECRET_FINGERPRINT_KEY`;
-- contacts' `CONTACTS_FILES_KMS_KEY` and `CONTACTS_DOWNLOAD_KEY`.
+- contacts' `CONTACTS_FILES_KMS_KEY` and `CONTACTS_DOWNLOAD_KEY`;
+- messaging's `MESSAGING_RECIPIENT_HASH_KEY` and `MESSAGING_DLR_TOKEN_KEY`.
 
 The keys are base64 of 32 random bytes. `.env` is gitignored: never commit it, and don't reuse its values anywhere else. Mailpit's password isn't in `.env`; it's in nginx's htpasswd file.
 
 ### CORS
 
-`GATEWAY_CORS_ALLOWED_ORIGINS` lists the exact browser origins (scheme, host and port) allowed to call the API. There are no wildcards. Listed origins get `Access-Control-Allow-Origin` echoed back, and their preflights are answered with:
+`GATEWAY_CORS_ALLOWED_ORIGINS` lists the exact browser origins (scheme, host and port) allowed to call the API: the dashboard's and the developer portal's. There are no wildcards. The gateway's own setting is `GATEWAY_CORS_ORIGINS` (Phase 8); the compose file passes this `.env` value to it under that name, so existing `.env` files keep working. Listed origins get `Access-Control-Allow-Origin` echoed back, and their preflights are answered with:
 
-- methods GET, POST, PUT, PATCH, DELETE and OPTIONS;
+- methods GET, POST, PUT, PATCH and DELETE;
 - headers `Authorization`, `Content-Type`, `Idempotency-Key` and `X-Request-Id`;
+- `Retry-After`, `Deprecation`, `Sunset` and `Location` readable by the page;
 - a 10-minute max age.
 
 Any other origin gets no CORS headers, so the browser blocks it. When the variable is empty, the gateway adds no CORS headers at all, and an OPTIONS request is refused by request validation (400) as before. The gateway handles CORS itself, so the nginx site adds no CORS headers.
@@ -357,7 +361,23 @@ Contacts, attributes, groups, segments, consent and suppressions are under `/v1/
 - **The file and its error report are deleted 2 days after the import finishes;** the import, its counts and its errors stay.
 - From a script, post the form with curl, one `-F` per field, then `-F file=@contacts.csv` last.
 
-**Preference pages** (`POST …/preference-links`) open at `https://<API_DOMAIN>/p/<token>`, through the gateway with no session, like checkout pages. Replies such as STOP are recorded by messaging (Phase 7) over contacts' gRPC, which isn't published.
+**Preference pages** (`POST …/preference-links`) open at `https://<API_DOMAIN>/p/<token>`, through the gateway with no session, like checkout pages.
+
+## Messaging
+
+SMS sends, batches, campaigns and each message's timeline are under `/v1/messaging/tenants/{tenantId}/` (a dashboard session, or an API client's token with `sms:send` or `sms:read`).
+
+- **Sandbox** (a sandbox API client, or the developer portal's explorer token) works in full: send to the reserved numbers `+254700000001`–`099`, and the simulator delivers, fails or delays each as `packs/ke/sandbox.yaml` scripts, charging the account's monthly sandbox credit ("KES (test)"). The developer site's sandbox guide has the table.
+- **Live sends** are accepted and held, but stay `accepted`: the dev RabbitMQ has none of the SMS engine's exchanges, so messaging logs `alert=sms_engine_topology_missing` every `MESSAGING_ENGINE_RETRY` and never hands off. They expire at 48 hours and their holds are released. This environment never connects to the real engine.
+- **Delivery reports** come back to `https://<API_DOMAIN>/v1/messaging/dlr/…`. With `MESSAGING_DLR_SOURCE_CIDRS` empty, every live report is refused; sandbox reports don't use that route.
+
+## The developer portal's APIs (Phase 8)
+
+- **Explorer:** `POST /v1/auth/explorer-tokens` gives an hour-long token for a sandbox client, tied to the session.
+- **Webhook inspector:** the delivery log by environment, polled with `changed_since`.
+- **Go-live checklist:** `GET /v1/accounts/tenants/{id}/go-live`. **Dev top-ups count as the first top-up here** (`LEDGER_DEV_TOPUPS=true`), so an account can be taken all the way to live credentials.
+- **Notices:** `GET /v1/notices` (none yet).
+- The frontend's guide is `docs/frontend/portal-handoff.md`.
 
 ## Rotating keys and passwords
 
@@ -375,8 +395,8 @@ Contacts, attributes, groups, segments, consent and suppressions are under `/v1/
 
 - **Identity sees the gateway's IP** for sign-ins and login alerts (see "Client addresses").
 - **Unreachable fake-vendor link.** The KYC "hosted flow" URL points into the private network, and the fake serves no page there. Testers decide checks with `make dev-kyc`.
-- **Unused infrastructure.** RabbitMQ and Grafana aren't in this stack, because nothing built uses them yet. ClickHouse is, for webhooks' reports; its events are kept with no limit yet.
+- **Unused infrastructure.** Grafana isn't in this stack. RabbitMQ is only messaging's stand-in broker (see "Messaging"). ClickHouse is there for webhooks' reports; its events are kept with no limit yet.
 - **One country.** Contacts reads imports, STOP replies and preference pages with the one loaded pack (Kenya), an open point in data model §10.
-- **No messaging yet.** Consent is recorded and checked, but nothing sends a message until Phase 7.
+- **No live SMS.** Sandbox messages go through the simulator; live ones are never handed off here (see "Messaging").
 - **No Daraja fake here.** Payments talks to Safaricom's real sandbox, so M-Pesa flows need sandbox credentials and Safaricom's callback ranges. Outcomes can't be scripted the way the tests do with `tools/fakes/daraja`.
 - **UGX wallets don't settle.** Only Kenya has a pack, so the ledger logs a settlement failure for such wallets each window (see STATUS 3.5).

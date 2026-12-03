@@ -146,6 +146,11 @@ func (s *Service) CreateApiClient(
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrValidation, err)
 	}
+	if env == store.IdentityEnvironmentLive {
+		if err := s.requireGoLive(ctx, tenantID); err != nil {
+			return nil, err
+		}
+	}
 
 	secret, last4, err := domain.GenerateApiClientSecret(string(env))
 	if err != nil {
@@ -442,4 +447,24 @@ func derefString(v *string) string {
 		return ""
 	}
 	return *v
+}
+
+// ErrGoLiveIncomplete: live API credentials need the account's go-live
+// checklist complete (task 8.5, AUTH-4027); the error names what's missing.
+var ErrGoLiveIncomplete = errors.New("app: the go-live checklist isn't complete")
+
+// requireGoLive asks accounts for the account's go-live checklist; with
+// accounts unreachable (or not configured) it refuses.
+func (s *Service) requireGoLive(ctx context.Context, tenantID uuid.UUID) error {
+	if s.access == nil {
+		return errors.New("app: accounts isn't configured, so the go-live checklist can't be checked")
+	}
+	missing, err := s.access.CheckGoLive(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("app: checking the go-live checklist: %w", err)
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%w: still to do: %s", ErrGoLiveIncomplete, strings.Join(missing, ", "))
+	}
+	return nil
 }

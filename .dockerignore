@@ -13,3 +13,5 @@ coverage.out
 .env.*
 **/.env
 secrets
+**/node_modules
+**/*.log

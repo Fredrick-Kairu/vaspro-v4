@@ -53,6 +53,36 @@ func (q *Queries) CreateAutoBuyRule(ctx context.Context, arg CreateAutoBuyRulePa
 	return i, err
 }
 
+const createAutoBuyRuleIfMissing = `-- name: CreateAutoBuyRuleIfMissing :exec
+INSERT INTO ledger.auto_buy_rules (id, tenant_id, service_code, currency, below_tokens, buy_tokens, enabled)
+VALUES ($1, $2, $3, $4, $5, $6, true)
+ON CONFLICT (tenant_id, service_code, currency) DO NOTHING
+`
+
+type CreateAutoBuyRuleIfMissingParams struct {
+	ID          uuid.UUID      `json:"id"`
+	TenantID    uuid.UUID      `json:"tenant_id"`
+	ServiceCode string         `json:"service_code"`
+	Currency    string         `json:"currency"`
+	BelowTokens pgtype.Numeric `json:"below_tokens"`
+	BuyTokens   pgtype.Numeric `json:"buy_tokens"`
+}
+
+// The sandbox SMS wallet's starting rule (task 8.2b, OQ-36): written
+// only when the tenant has none, so a rule the developer changed or
+// turned off stays as they left it.
+func (q *Queries) CreateAutoBuyRuleIfMissing(ctx context.Context, arg CreateAutoBuyRuleIfMissingParams) error {
+	_, err := q.db.Exec(ctx, createAutoBuyRuleIfMissing,
+		arg.ID,
+		arg.TenantID,
+		arg.ServiceCode,
+		arg.Currency,
+		arg.BelowTokens,
+		arg.BuyTokens,
+	)
+	return err
+}
+
 const getAutoBuyRule = `-- name: GetAutoBuyRule :one
 SELECT id, tenant_id, service_code, currency, below_tokens, buy_tokens, enabled, last_triggered_at FROM ledger.auto_buy_rules WHERE tenant_id = $1 AND service_code = $2 AND currency = $3
 `

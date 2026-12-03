@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -44,6 +45,74 @@ type Pack struct {
 	// OptOut is consent and opt-out here (task 6.0); nil when the
 	// country has no rules yet.
 	OptOut *OptOut
+	// SMS is SMS sending here (task 7.3); nil when the country can't
+	// send SMS yet.
+	SMS *SMS
+	// RateCards are the standard rate cards the ledger syncs (task 7.6).
+	RateCards []RateCard
+	// APITopups are the guardrails on live API top-ups (task 8.2c-2); nil
+	// when the country takes none.
+	APITopups *APITopups
+}
+
+// APITopups bounds live top-ups an API client starts (OQ-38): at most
+// MaxAmountMinor each, and PerHour per account in a rolling hour.
+type APITopups struct {
+	MaxAmountMinor int64
+	PerHour        int
+}
+
+// RateCard is how many tokens one event of a service uses (task 7.6).
+// Operator and Variant are empty for any.
+type RateCard struct {
+	Service  string
+	Operator string
+	Variant  string
+	// TokensPerEvent is a decimal, more than 0, at most 6 places.
+	TokensPerEvent string
+	// EffectiveFrom is midnight UTC of the card's date.
+	EffectiveFrom time.Time
+}
+
+// SMS is a country's SMS rules (task 7.3, data model §11).
+type SMS struct {
+	// Validity is how long a sent message waits for a final delivery
+	// report before it's expired.
+	Validity time.Duration
+	// ExpiredBillable charges an expired message.
+	ExpiredBillable bool
+	// SenderIDs are the sender IDs VASPRO sends on here, as written; a
+	// client's sender matches one ignoring case.
+	SenderIDs []string
+	// HandoffAttempts is the most times a message is handed to the
+	// engine.
+	HandoffAttempts int
+	// BillUnknownFailure charges a failure whose reason isn't known
+	// (DLR-7099) when the SMSC had accepted the message (task 7.9).
+	BillUnknownFailure bool
+	// ResubmitBackoff is the wait before each retry of a submission the
+	// SMSC refused, the last repeated.
+	ResubmitBackoff []time.Duration
+	// DLRReasons maps a failed report's stat/err to its DLR- reason.
+	DLRReasons []DLRReason
+	// PermanentErrors are err codes whose refusals aren't retried.
+	PermanentErrors []PermanentError
+}
+
+// DLRReason is one stat/err → DLR- reason, for one operator or all.
+// Stat or Err (or both) is set.
+type DLRReason struct {
+	Network string `json:"network"`
+	Stat    string `json:"stat"`
+	Err     string `json:"err"`
+	Code    string `json:"code"`
+}
+
+// PermanentError is an err code, for one operator or all, whose refused
+// submissions aren't handed off again.
+type PermanentError struct {
+	Network string `json:"network"`
+	Err     string `json:"err"`
 }
 
 // Rail is one payment rail in a country (data model §7's payments.rails).
@@ -147,6 +216,27 @@ type jsonPack struct {
 		Stop                     []string `json:"stop"`
 		Start                    []string `json:"start"`
 	} `json:"opt_out"`
+	APITopups *struct {
+		MaxAmountMinor int64 `json:"max_amount_minor"`
+		PerHour        int   `json:"per_hour"`
+	} `json:"api_topups"`
+	RateCards []struct {
+		Service        string `json:"service"`
+		Operator       string `json:"operator"`
+		Variant        string `json:"variant"`
+		TokensPerEvent string `json:"tokens_per_event"`
+		EffectiveFrom  string `json:"effective_from"`
+	} `json:"rate_cards"`
+	SMS *struct {
+		Validity           string           `json:"validity"`
+		ExpiredBillable    bool             `json:"expired_billable"`
+		SenderIDs          []string         `json:"sender_ids"`
+		HandoffAttempts    int              `json:"handoff_attempts"`
+		BillUnknownFailure bool             `json:"bill_unknown_failure"`
+		ResubmitBackoff    []string         `json:"resubmit_backoff"`
+		DLRReasons         []DLRReason      `json:"dlr_reasons"`
+		PermanentErrors    []PermanentError `json:"permanent_errors"`
+	} `json:"sms"`
 	Tax struct {
 		VATRateBasisPoints    int64  `json:"vat_rate_basis_points"`
 		VATInclusiveByDefault bool   `json:"vat_inclusive_by_default"`
@@ -184,30 +274,9 @@ type jsonPack struct {
 // Pack. Pure function over bytes, so it's testable without touching the
 // filesystem (same shape as tools/errcodes.Generate).
 func Parse(schemaJSON, packYAML []byte) (*Pack, error) {
-	packJSON, err := yaml.YAMLToJSON(packYAML)
+	packJSON, err := validateYAML(schemaJSON, packYAML, "pack")
 	if err != nil {
-		return nil, fmt.Errorf("packs: pack is not valid YAML: %w", err)
-	}
-
-	schemaDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schemaJSON))
-	if err != nil {
-		return nil, fmt.Errorf("packs: schema is not valid JSON: %w", err)
-	}
-	compiler := jsonschema.NewCompiler()
-	if err := compiler.AddResource("pack-schema.json", schemaDoc); err != nil {
-		return nil, fmt.Errorf("packs: loading schema: %w", err)
-	}
-	schema, err := compiler.Compile("pack-schema.json")
-	if err != nil {
-		return nil, fmt.Errorf("packs: compiling schema: %w", err)
-	}
-
-	instance, err := jsonschema.UnmarshalJSON(bytes.NewReader(packJSON))
-	if err != nil {
-		return nil, fmt.Errorf("packs: pack is not valid JSON after YAML conversion: %w", err)
-	}
-	if err := schema.Validate(instance); err != nil {
-		return nil, fmt.Errorf("packs: pack failed schema validation: %w", err)
+		return nil, err
 	}
 
 	var jp jsonPack
@@ -249,16 +318,32 @@ func Parse(schemaJSON, packYAML []byte) (*Pack, error) {
 		optOut = &OptOut{PromotionalRequiresOptIn: jp.OptOut.PromotionalRequiresOptIn, Stop: jp.OptOut.Stop, Start: jp.OptOut.Start}
 	}
 
+	sms, err := parseSMS(jp)
+	if err != nil {
+		return nil, err
+	}
+	rateCards, err := parseRateCards(jp)
+	if err != nil {
+		return nil, err
+	}
+
 	var kyb *KYB
 	if jp.KYB != nil {
 		kyb = &KYB{Registry: jp.KYB.Registry, TaxIDLabel: jp.KYB.TaxIDLabel, RequiredDocuments: jp.KYB.RequiredDocuments}
 	}
 
+	var apiTopups *APITopups
+	if a := jp.APITopups; a != nil {
+		apiTopups = &APITopups{MaxAmountMinor: a.MaxAmountMinor, PerHour: a.PerHour}
+	}
 	return &Pack{
+		APITopups:   apiTopups,
 		Ledger:      Ledger{ReversalFinanceLeadMinor: jp.Ledger.ReversalFinanceLeadMinor},
 		Rails:       rails,
 		KYB:         kyb,
 		OptOut:      optOut,
+		SMS:         sms,
+		RateCards:   rateCards,
 		Services:    services,
 		Version:     jp.Version,
 		CountryCode: jp.CountryCode,
@@ -312,4 +397,108 @@ func LoadPinned(schemaPath, packPath, wantVersion string) (*Pack, error) {
 		return nil, fmt.Errorf("packs: %s: version pin mismatch: want %q, got %q", packPath, wantVersion, p.Version)
 	}
 	return p, nil
+}
+
+// maxSMSValidity is the longest a message may wait for its report.
+const maxSMSValidity = 7 * 24 * time.Hour
+
+func parseSMS(jp jsonPack) (*SMS, error) {
+	if jp.SMS == nil {
+		return nil, nil
+	}
+	validity, err := time.ParseDuration(jp.SMS.Validity)
+	if err != nil || validity <= 0 || validity > maxSMSValidity {
+		return nil, fmt.Errorf("packs: sms validity %q must be more than 0 and at most %s", jp.SMS.Validity, maxSMSValidity)
+	}
+	seen := map[string]bool{}
+	for _, s := range jp.SMS.SenderIDs {
+		k := strings.ToLower(s)
+		if seen[k] {
+			return nil, fmt.Errorf("packs: sender ID %q is listed twice (ignoring case)", s)
+		}
+		seen[k] = true
+	}
+	var backoff []time.Duration
+	for _, b := range jp.SMS.ResubmitBackoff {
+		d, err := time.ParseDuration(b)
+		if err != nil || d <= 0 || d > 24*time.Hour {
+			return nil, fmt.Errorf("packs: resubmit_backoff %q must be more than 0 and at most 24h", b)
+		}
+		backoff = append(backoff, d)
+	}
+	reasons := map[DLRReason]bool{}
+	for _, r := range jp.SMS.DLRReasons {
+		k := DLRReason{Network: r.Network, Stat: r.Stat, Err: r.Err}
+		if reasons[k] {
+			return nil, fmt.Errorf("packs: dlr_reasons lists network %q, stat %q, err %q twice", r.Network, r.Stat, r.Err)
+		}
+		reasons[k] = true
+	}
+	permanent := map[PermanentError]bool{}
+	for _, e := range jp.SMS.PermanentErrors {
+		if permanent[e] {
+			return nil, fmt.Errorf("packs: permanent_errors lists network %q, err %q twice", e.Network, e.Err)
+		}
+		permanent[e] = true
+	}
+	return &SMS{
+		Validity:           validity,
+		ExpiredBillable:    jp.SMS.ExpiredBillable,
+		SenderIDs:          jp.SMS.SenderIDs,
+		HandoffAttempts:    jp.SMS.HandoffAttempts,
+		BillUnknownFailure: jp.SMS.BillUnknownFailure,
+		ResubmitBackoff:    backoff,
+		DLRReasons:         jp.SMS.DLRReasons,
+		PermanentErrors:    jp.SMS.PermanentErrors,
+	}, nil
+}
+
+func parseRateCards(jp jsonPack) ([]RateCard, error) {
+	var out []RateCard
+	for _, c := range jp.RateCards {
+		if strings.Trim(strings.ReplaceAll(c.TokensPerEvent, ".", ""), "0") == "" {
+			return nil, fmt.Errorf("packs: rate card for %s: tokens_per_event must be more than 0", c.Service)
+		}
+		from, err := time.Parse(time.DateOnly, c.EffectiveFrom)
+		if err != nil {
+			return nil, fmt.Errorf("packs: rate card for %s: effective_from %q: %w", c.Service, c.EffectiveFrom, err)
+		}
+		card := RateCard{Service: c.Service, Operator: c.Operator, Variant: c.Variant, TokensPerEvent: c.TokensPerEvent, EffectiveFrom: from}
+		for _, o := range out {
+			if o.Service == card.Service && o.Operator == card.Operator && o.Variant == card.Variant && o.EffectiveFrom.Equal(card.EffectiveFrom) {
+				return nil, fmt.Errorf("packs: two rate cards for %s, %q, %q from %s", card.Service, card.Operator, card.Variant, c.EffectiveFrom)
+			}
+		}
+		out = append(out, card)
+	}
+	return out, nil
+}
+
+// validateYAML converts a YAML document to JSON and checks it against a
+// JSON Schema; what names the document in errors.
+func validateYAML(schemaJSON, doc []byte, what string) ([]byte, error) {
+	docJSON, err := yaml.YAMLToJSON(doc)
+	if err != nil {
+		return nil, fmt.Errorf("packs: %s is not valid YAML: %w", what, err)
+	}
+	schemaDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schemaJSON))
+	if err != nil {
+		return nil, fmt.Errorf("packs: schema is not valid JSON: %w", err)
+	}
+	compiler := jsonschema.NewCompiler()
+	if err := compiler.AddResource("schema.json", schemaDoc); err != nil {
+		return nil, fmt.Errorf("packs: loading schema: %w", err)
+	}
+	schema, err := compiler.Compile("schema.json")
+	if err != nil {
+		return nil, fmt.Errorf("packs: compiling schema: %w", err)
+	}
+	instance, err := jsonschema.UnmarshalJSON(bytes.NewReader(docJSON))
+	if err != nil {
+		return nil, fmt.Errorf("packs: %s is not valid JSON after YAML conversion: %w", what, err)
+	}
+	if err := schema.Validate(instance); err != nil {
+		return nil, fmt.Errorf("packs: %s failed schema validation: %w", what, err)
+	}
+	return docJSON, nil
 }

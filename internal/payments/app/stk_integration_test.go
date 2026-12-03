@@ -383,8 +383,10 @@ func TestSTKTopup_LostCallbacks(t *testing.T) {
 		sh.clk.Advance(app.DefaultSTKGiveUp)
 		sh.sweep(t)
 		got := sh.get(t, user, tenant, top.ID)
-		if got.Status != "expired" || got.ErrorCode != "PAY-6504" {
-			t.Fatalf("got %s %s, want expired PAY-6504", got.Status, got.ErrorCode)
+		// Never answered: PAY-6508 since 8.2c, told apart from a rail
+		// saying the payer didn't respond (PAY-6504, OQ-37).
+		if got.Status != "expired" || got.ErrorCode != "PAY-6508" {
+			t.Fatalf("got %s %s, want expired PAY-6508", got.Status, got.ErrorCode)
 		}
 		assertEventValid(t, sh.harness, "payment_intent.failed", top.ID)
 		if _, err := sh.daraja.Release(sh.checkout(t, top.ID)); err != nil {

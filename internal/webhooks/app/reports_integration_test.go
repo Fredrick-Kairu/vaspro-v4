@@ -50,6 +50,12 @@ func newReportFixture(t *testing.T) reportFixture {
 		map[string]any{"transaction_type": "topup", "currency": "KES", "amount_minor": 100000, "rail": "mpesa_ke"})
 	f.msgs = []bus.Message{
 		f.firstA,
+		// Sandbox money (task 8.2d): in the table, never in a report, so
+		// every total below is the same with it.
+		message(t, "ledger.wallet.credited", "wallet.credited", a, day(7, 0),
+			map[string]any{"transaction_type": "topup", "currency": "XTS", "environment": "sandbox", "amount_minor": 777700, "rail": "sandbox"}),
+		message(t, "ledger.tokens.purchased", "tokens.purchased", a, day(7, 30),
+			map[string]any{"currency": "XTS", "environment": "sandbox", "cost_minor": 77700, "tokens": "777"}),
 		message(t, "ledger.wallet.credited", "wallet.credited", a, day(10, 0),
 			map[string]any{"transaction_type": "topup", "currency": "KES", "amount_minor": 50000, "rail": "sandbox"}),
 		message(t, "ledger.tokens.purchased", "tokens.purchased", a, day(11, 0),
@@ -250,5 +256,63 @@ func TestSinkEvents_SkipsAMalformedMessage(t *testing.T) {
 	var source string
 	if err := ch.QueryRowContext(ctx, "SELECT source FROM events FINAL LIMIT 1").Scan(&source); err != nil || source != "ledger" {
 		t.Fatalf("source %q (%v), want the subject's service", source, err)
+	}
+}
+
+// TestDeprecatedCalls: who still calls a deprecated operation (ADR 0015,
+// task 8.1), from the gateway's api.deprecated_call events: per
+// operation and caller, sandbox and live alike, each event counted once.
+func TestDeprecatedCalls(t *testing.T) {
+	var ch *sql.DB
+	h := newHarness(t, withClickHouse(t, &ch))
+	ctx := context.Background()
+	a, b := uuid.New(), uuid.New()
+	call := func(tenant uuid.UUID, op, client, env string, at time.Time) bus.Message {
+		return message(t, "gateway.api.deprecated_call", "api.deprecated_call", tenant, at, map[string]any{
+			"operation_id": op, "method": "GET", "route": "/v1/x", "environment": env, "client_id": client,
+			"deprecated_at": "2027-01-04", "sunset_at": "2027-07-05", "called_at": at.Format(time.RFC3339),
+		})
+	}
+	day := func(d, hr int) time.Time { return time.Date(2027, 2, d, hr, 0, 0, 0, time.UTC) }
+	first := call(a, "getOldThing", "client-a", "live", day(1, 9))
+	msgs := []bus.Message{
+		first, first, // delivered twice: counted once
+		call(a, "getOldThing", "client-a", "live", day(2, 9)),
+		call(a, "getOldThing", "client-s", "sandbox", day(2, 10)),
+		call(b, "listOldThings", "client-b", "live", day(3, 9)),
+		call(b, "listOldThings", "client-b", "live", day(20, 9)), // outside the range asked
+	}
+	if err := h.svc.SinkEvents(ctx, msgs); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.svc.SinkEvents(ctx, []bus.Message{first}); err != nil { // again, in another batch
+		t.Fatal(err)
+	}
+	rows, err := h.svc.DeprecatedCalls(ctx, "2027-02-01", "2027-02-10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, r := range rows {
+		got[r.OperationID+" "+r.TenantID.String()+" "+r.ClientID+" "+r.Environment] = r.Calls
+		if r.OperationID == "getOldThing" && r.ClientID == "client-a" && (!r.FirstCall.Equal(day(1, 9)) || !r.LastCall.Equal(day(2, 9))) {
+			t.Errorf("first %v, last %v", r.FirstCall, r.LastCall)
+		}
+	}
+	want := map[string]int64{
+		"getOldThing " + a.String() + " client-a live":    2,
+		"getOldThing " + a.String() + " client-s sandbox": 1,
+		"listOldThings " + b.String() + " client-b live":  1,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for k, w := range want {
+		if got[k] != w {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+	if _, err := h.svc.DeprecatedCalls(ctx, "2027-02-10", "2027-02-01"); !isValidation(err) {
+		t.Fatalf("a backwards range: %v", err)
 	}
 }

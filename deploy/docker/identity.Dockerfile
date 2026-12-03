@@ -8,7 +8,9 @@ COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/identity ./cmd/identity
 
 FROM alpine:3.22
-RUN adduser -D -H -u 10001 vaspro
+# tzdata: the services work out days and months in an account's zone
+# (Africa/Nairobi); Alpine has no zone data of its own.
+RUN apk add --no-cache tzdata && adduser -D -H -u 10001 vaspro
 WORKDIR /app
 COPY --from=build /out/identity /usr/local/bin/identity
 USER 10001

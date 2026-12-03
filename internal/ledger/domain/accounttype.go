@@ -19,13 +19,16 @@ const (
 	ReversalClearing    AccountType = "reversal_clearing"
 	Revenue             AccountType = "revenue"
 	TaxPayable          AccountType = "tax_payable"
+	// SandboxIssuance is VASPRO's source of sandbox money (XTS only):
+	// the monthly credit comes from it (task 8.2b, data model §12).
+	SandboxIssuance AccountType = "sandbox_issuance"
 )
 
 // AccountTypes lists every type in the enum's order. The store tests
 // check it against ledger.account_type and ledger.normal_side.
 var AccountTypes = []AccountType{
 	MainWallet, ServiceWallet, Bonus, Receivable, RevenueSharePayable, CommissionPayable,
-	ProviderClearing, Suspense, ReversalClearing, Revenue, TaxPayable,
+	ProviderClearing, Suspense, ReversalClearing, Revenue, TaxPayable, SandboxIssuance,
 }
 
 // Side is a journal line's direction, as stored in entries.direction.
@@ -60,6 +63,7 @@ var accountTypeRules = map[AccountType]accountTypeRule{
 	ReversalClearing:    {Credit, false, false},
 	Revenue:             {Credit, false, false},
 	TaxPayable:          {Credit, false, false},
+	SandboxIssuance:     {Debit, false, false},
 }
 
 // NormalSide is the side on which a line raises the account's balance.

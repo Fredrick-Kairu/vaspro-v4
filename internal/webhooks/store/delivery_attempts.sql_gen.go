@@ -17,7 +17,7 @@ const createDeliveryAttempt = `-- name: CreateDeliveryAttempt :one
 INSERT INTO webhooks.delivery_attempts (id, tenant_id, delivery_id, attempt, started_at, duration_ms,
   request_headers, outcome, response_status, response_headers, response_body, response_truncated, error)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-RETURNING id, tenant_id, delivery_id, attempt, started_at, duration_ms, request_headers, outcome, response_status, response_headers, response_body, response_truncated, error
+RETURNING id, tenant_id, delivery_id, attempt, started_at, duration_ms, request_headers, outcome, response_status, response_headers, response_body, response_truncated, error, trimmed_at
 `
 
 type CreateDeliveryAttemptParams struct {
@@ -67,12 +67,13 @@ func (q *Queries) CreateDeliveryAttempt(ctx context.Context, arg CreateDeliveryA
 		&i.ResponseBody,
 		&i.ResponseTruncated,
 		&i.Error,
+		&i.TrimmedAt,
 	)
 	return i, err
 }
 
 const listDeliveryAttempts = `-- name: ListDeliveryAttempts :many
-SELECT id, tenant_id, delivery_id, attempt, started_at, duration_ms, request_headers, outcome, response_status, response_headers, response_body, response_truncated, error FROM webhooks.delivery_attempts WHERE delivery_id = $1 ORDER BY attempt
+SELECT id, tenant_id, delivery_id, attempt, started_at, duration_ms, request_headers, outcome, response_status, response_headers, response_body, response_truncated, error, trimmed_at FROM webhooks.delivery_attempts WHERE delivery_id = $1 ORDER BY attempt
 `
 
 func (q *Queries) ListDeliveryAttempts(ctx context.Context, deliveryID uuid.UUID) ([]WebhooksDeliveryAttempt, error) {
@@ -98,6 +99,7 @@ func (q *Queries) ListDeliveryAttempts(ctx context.Context, deliveryID uuid.UUID
 			&i.ResponseBody,
 			&i.ResponseTruncated,
 			&i.Error,
+			&i.TrimmedAt,
 		); err != nil {
 			return nil, err
 		}

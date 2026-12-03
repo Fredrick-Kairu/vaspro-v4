@@ -251,7 +251,7 @@ type CheckoutPaymentStatus string
 
 // CheckoutPaymentRequest defines model for CheckoutPaymentRequest.
 type CheckoutPaymentRequest struct {
-	// PayerPhone E.164, e.g. +254708374149.
+	// PayerPhone E.164, e.g. +254700000001.
 	PayerPhone string `json:"payer_phone"`
 }
 
@@ -262,6 +262,25 @@ type MatchRequest struct {
 
 	// Reason Why this payment is the client's; kept with the match.
 	Reason string `json:"reason"`
+}
+
+// Payer defines model for Payer.
+type Payer struct {
+	CreatedAt time.Time `json:"created_at"`
+	CreatedBy string    `json:"created_by"`
+	Id        string    `json:"id"`
+	Phone     string    `json:"phone"`
+}
+
+// PayerList defines model for PayerList.
+type PayerList struct {
+	Payers []Payer `json:"payers"`
+}
+
+// PayerRequest defines model for PayerRequest.
+type PayerRequest struct {
+	// Phone E.164, a mobile of the account's country.
+	Phone string `json:"phone"`
 }
 
 // Problem defines model for Problem.
@@ -407,7 +426,7 @@ type TopupRequest struct {
 	// AmountMinor In minor units of the account's currency, a whole number of shillings (STK pushes whole units).
 	AmountMinor int64 `json:"amount_minor"`
 
-	// PayerPhone The phone to prompt, in E.164, e.g. +254708374149.
+	// PayerPhone The phone to prompt, in E.164, e.g. +254700000001.
 	PayerPhone string `json:"payer_phone"`
 }
 
@@ -437,13 +456,13 @@ type ReceiveStkCallbackJSONBody = map[string]interface{}
 
 // CreateCheckoutPaymentParams defines parameters for CreateCheckoutPayment.
 type CreateCheckoutPaymentParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // MatchCollectionNoticeParams defines parameters for MatchCollectionNotice.
 type MatchCollectionNoticeParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -459,13 +478,13 @@ type ListReconExceptionsParamsStatus string
 
 // ResolveReconExceptionParams defines parameters for ResolveReconException.
 type ResolveReconExceptionParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateStatementImportParams defines parameters for CreateStatementImport.
 type CreateStatementImportParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -477,13 +496,25 @@ type ListSuspenseParams struct {
 
 // CreateCheckoutLinkParams defines parameters for CreateCheckoutLink.
 type CreateCheckoutLinkParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// AddPayerParams defines parameters for AddPayer.
+type AddPayerParams struct {
+	// IdempotencyKey Required on every write.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// RemovePayerParams defines parameters for RemovePayer.
+type RemovePayerParams struct {
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateTopupParams defines parameters for CreateTopup.
 type CreateTopupParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -510,6 +541,9 @@ type CreateStatementImportJSONRequestBody = StatementImportRequest
 
 // CreateCheckoutLinkJSONRequestBody defines body for CreateCheckoutLink for application/json ContentType.
 type CreateCheckoutLinkJSONRequestBody = CheckoutLinkRequest
+
+// AddPayerJSONRequestBody defines body for AddPayer for application/json ContentType.
+type AddPayerJSONRequestBody = PayerRequest
 
 // CreateTopupJSONRequestBody defines body for CreateTopup for application/json ContentType.
 type CreateTopupJSONRequestBody = TopupRequest
@@ -552,6 +586,15 @@ type ServerInterface interface {
 	// CreateCheckoutLink Create a checkout link to top up the main wallet
 	// (POST /v1/payments/tenants/{tenantId}/checkout-links)
 	CreateCheckoutLink(w http.ResponseWriter, r *http.Request, tenantId TenantID, params CreateCheckoutLinkParams)
+	// ListPayers The account's payer allowlist
+	// (GET /v1/payments/tenants/{tenantId}/payers)
+	ListPayers(w http.ResponseWriter, r *http.Request, tenantId TenantID)
+	// AddPayer Add a number to the payer allowlist
+	// (POST /v1/payments/tenants/{tenantId}/payers)
+	AddPayer(w http.ResponseWriter, r *http.Request, tenantId TenantID, params AddPayerParams)
+	// RemovePayer Remove a number from the payer allowlist
+	// (DELETE /v1/payments/tenants/{tenantId}/payers/{payerId})
+	RemovePayer(w http.ResponseWriter, r *http.Request, tenantId TenantID, payerId string, params RemovePayerParams)
 	// GetTopupDetails Where and how the account tops up its main wallet
 	// (GET /v1/payments/tenants/{tenantId}/topup-details)
 	GetTopupDetails(w http.ResponseWriter, r *http.Request, tenantId TenantID)
@@ -636,6 +679,24 @@ func (_ Unimplemented) ListSuspense(w http.ResponseWriter, r *http.Request, para
 // CreateCheckoutLink Create a checkout link to top up the main wallet
 // (POST /v1/payments/tenants/{tenantId}/checkout-links)
 func (_ Unimplemented) CreateCheckoutLink(w http.ResponseWriter, r *http.Request, tenantId TenantID, params CreateCheckoutLinkParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListPayers The account's payer allowlist
+// (GET /v1/payments/tenants/{tenantId}/payers)
+func (_ Unimplemented) ListPayers(w http.ResponseWriter, r *http.Request, tenantId TenantID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AddPayer Add a number to the payer allowlist
+// (POST /v1/payments/tenants/{tenantId}/payers)
+func (_ Unimplemented) AddPayer(w http.ResponseWriter, r *http.Request, tenantId TenantID, params AddPayerParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RemovePayer Remove a number from the payer allowlist
+// (DELETE /v1/payments/tenants/{tenantId}/payers/{payerId})
+func (_ Unimplemented) RemovePayer(w http.ResponseWriter, r *http.Request, tenantId TenantID, payerId string, params RemovePayerParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1198,6 +1259,149 @@ func (siw *ServerInterfaceWrapper) CreateCheckoutLink(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListPayers operation middleware
+func (siw *ServerInterfaceWrapper) ListPayers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tenantId" -------------
+	var tenantId TenantID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tenantId", chi.URLParam(r, "tenantId"), &tenantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tenantId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPayers(w, r, tenantId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddPayer operation middleware
+func (siw *ServerInterfaceWrapper) AddPayer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tenantId" -------------
+	var tenantId TenantID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tenantId", chi.URLParam(r, "tenantId"), &tenantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tenantId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddPayerParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddPayer(w, r, tenantId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemovePayer operation middleware
+func (siw *ServerInterfaceWrapper) RemovePayer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tenantId" -------------
+	var tenantId TenantID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tenantId", chi.URLParam(r, "tenantId"), &tenantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tenantId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "payerId" -------------
+	var payerId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "payerId", chi.URLParam(r, "payerId"), &payerId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "payerId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemovePayerParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemovePayer(w, r, tenantId, payerId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetTopupDetails operation middleware
 func (siw *ServerInterfaceWrapper) GetTopupDetails(w http.ResponseWriter, r *http.Request) {
 
@@ -1458,6 +1662,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/v1/payments/staff/recon-exceptions/{exceptionId}/resolution", wrapper.ResolveReconException)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/payments/tenants/{tenantId}/payers", wrapper.ListPayers)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/payments/tenants/{tenantId}/payers", wrapper.AddPayer)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/v1/payments/tenants/{tenantId}/payers/{payerId}", wrapper.RemovePayer)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/v1/payments/tenants/{tenantId}/checkout-links", wrapper.CreateCheckoutLink)
@@ -2545,6 +2758,295 @@ func (response CreateCheckoutLinkdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ListPayersRequestObject struct {
+	TenantId TenantID `json:"tenantId"`
+}
+
+type ListPayersResponseObject interface {
+	VisitListPayersResponse(w http.ResponseWriter) error
+}
+
+type ListPayers200JSONResponse PayerList
+
+func (response ListPayers200JSONResponse) VisitListPayersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPayers401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListPayers401ApplicationProblemPlusJSONResponse) VisitListPayersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPayers403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListPayers403ApplicationProblemPlusJSONResponse) VisitListPayersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPayers404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListPayers404ApplicationProblemPlusJSONResponse) VisitListPayersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPayersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListPayersdefaultApplicationProblemPlusJSONResponse) VisitListPayersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPayerRequestObject struct {
+	TenantId TenantID `json:"tenantId"`
+	Params   AddPayerParams
+	Body     *AddPayerJSONRequestBody
+}
+
+type AddPayerResponseObject interface {
+	VisitAddPayerResponse(w http.ResponseWriter) error
+}
+
+type AddPayer200JSONResponse Payer
+
+func (response AddPayer200JSONResponse) VisitAddPayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPayer201JSONResponse Payer
+
+func (response AddPayer201JSONResponse) VisitAddPayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPayer400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AddPayer400ApplicationProblemPlusJSONResponse) VisitAddPayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPayer401ApplicationProblemPlusJSONResponse Problem
+
+func (response AddPayer401ApplicationProblemPlusJSONResponse) VisitAddPayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPayer403ApplicationProblemPlusJSONResponse Problem
+
+func (response AddPayer403ApplicationProblemPlusJSONResponse) VisitAddPayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPayer404ApplicationProblemPlusJSONResponse Problem
+
+func (response AddPayer404ApplicationProblemPlusJSONResponse) VisitAddPayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPayer409ApplicationProblemPlusJSONResponse Problem
+
+func (response AddPayer409ApplicationProblemPlusJSONResponse) VisitAddPayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPayerdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddPayerdefaultApplicationProblemPlusJSONResponse) VisitAddPayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePayerRequestObject struct {
+	TenantId TenantID `json:"tenantId"`
+	PayerId  string   `json:"payerId"`
+	Params   RemovePayerParams
+}
+
+type RemovePayerResponseObject interface {
+	VisitRemovePayerResponse(w http.ResponseWriter) error
+}
+
+type RemovePayer204Response struct {
+}
+
+func (response RemovePayer204Response) VisitRemovePayerResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemovePayer401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RemovePayer401ApplicationProblemPlusJSONResponse) VisitRemovePayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePayer403ApplicationProblemPlusJSONResponse Problem
+
+func (response RemovePayer403ApplicationProblemPlusJSONResponse) VisitRemovePayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePayer404ApplicationProblemPlusJSONResponse Problem
+
+func (response RemovePayer404ApplicationProblemPlusJSONResponse) VisitRemovePayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePayerdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemovePayerdefaultApplicationProblemPlusJSONResponse) VisitRemovePayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetTopupDetailsRequestObject struct {
 	TenantId TenantID `json:"tenantId"`
 }
@@ -2877,6 +3379,15 @@ type StrictServerInterface interface {
 	// CreateCheckoutLink Create a checkout link to top up the main wallet
 	// (POST /v1/payments/tenants/{tenantId}/checkout-links)
 	CreateCheckoutLink(ctx context.Context, request CreateCheckoutLinkRequestObject) (CreateCheckoutLinkResponseObject, error)
+	// ListPayers The account's payer allowlist
+	// (GET /v1/payments/tenants/{tenantId}/payers)
+	ListPayers(ctx context.Context, request ListPayersRequestObject) (ListPayersResponseObject, error)
+	// AddPayer Add a number to the payer allowlist
+	// (POST /v1/payments/tenants/{tenantId}/payers)
+	AddPayer(ctx context.Context, request AddPayerRequestObject) (AddPayerResponseObject, error)
+	// RemovePayer Remove a number from the payer allowlist
+	// (DELETE /v1/payments/tenants/{tenantId}/payers/{payerId})
+	RemovePayer(ctx context.Context, request RemovePayerRequestObject) (RemovePayerResponseObject, error)
 	// GetTopupDetails Where and how the account tops up its main wallet
 	// (GET /v1/payments/tenants/{tenantId}/topup-details)
 	GetTopupDetails(ctx context.Context, request GetTopupDetailsRequestObject) (GetTopupDetailsResponseObject, error)
@@ -3296,6 +3807,94 @@ func (sh *strictHandler) CreateCheckoutLink(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateCheckoutLinkResponseObject); ok {
 		if err := validResponse.VisitCreateCheckoutLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPayers operation middleware
+func (sh *strictHandler) ListPayers(w http.ResponseWriter, r *http.Request, tenantId TenantID) {
+	var request ListPayersRequestObject
+
+	request.TenantId = tenantId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPayers(ctx, request.(ListPayersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPayers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPayersResponseObject); ok {
+		if err := validResponse.VisitListPayersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddPayer operation middleware
+func (sh *strictHandler) AddPayer(w http.ResponseWriter, r *http.Request, tenantId TenantID, params AddPayerParams) {
+	var request AddPayerRequestObject
+
+	request.TenantId = tenantId
+	request.Params = params
+
+	var body AddPayerJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddPayer(ctx, request.(AddPayerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddPayer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddPayerResponseObject); ok {
+		if err := validResponse.VisitAddPayerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemovePayer operation middleware
+func (sh *strictHandler) RemovePayer(w http.ResponseWriter, r *http.Request, tenantId TenantID, payerId string, params RemovePayerParams) {
+	var request RemovePayerRequestObject
+
+	request.TenantId = tenantId
+	request.PayerId = payerId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemovePayer(ctx, request.(RemovePayerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemovePayer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemovePayerResponseObject); ok {
+		if err := validResponse.VisitRemovePayerResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

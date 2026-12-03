@@ -58,29 +58,17 @@ func (s *Server) ExpandAudience(req *contactsv1.ExpandAudienceRequest, stream go
 	if err != nil {
 		return err
 	}
-	in := app.AudienceRequest{Channel: req.GetChannel(), Purpose: req.GetPurpose(), PageSize: int(req.GetPageSize())}
-	switch a := req.GetAudience().(type) {
-	case *contactsv1.ExpandAudienceRequest_GroupId:
-		id, err := uuid.Parse(a.GroupId)
-		if err != nil {
-			return status.Error(codes.InvalidArgument, "group_id isn't an ID")
-		}
-		in.GroupID = &id
-	case *contactsv1.ExpandAudienceRequest_SegmentId:
-		id, err := uuid.Parse(a.SegmentId)
-		if err != nil {
-			return status.Error(codes.InvalidArgument, "segment_id isn't an ID")
-		}
-		in.SegmentID = &id
-	default:
-		return status.Error(codes.InvalidArgument, "a group_id or segment_id is required")
+	in, err := audienceRequest(req.GetGroupId(), req.GetSegmentId(), req.GetChannel(), req.GetPurpose())
+	if err != nil {
+		return err
 	}
+	in.PageSize, in.Cursor = int(req.GetPageSize()), req.GetCursor()
 	for {
 		page, err := s.svc.ExpandAudience(ctx, tenant, in)
 		if err != nil {
 			return s.toStatus(ctx, err)
 		}
-		out := &contactsv1.ExpandAudienceResponse{Blocked: page.Blocked, Last: page.Next == ""}
+		out := &contactsv1.ExpandAudienceResponse{Blocked: page.Blocked, Last: page.Next == "", NextCursor: page.Next}
 		for _, r := range page.Recipients {
 			out.Recipients = append(out.Recipients, &contactsv1.Recipient{ContactId: r.ContactID.String(), Number: r.Number})
 		}
@@ -92,6 +80,47 @@ func (s *Server) ExpandAudience(req *contactsv1.ExpandAudienceRequest, stream go
 		}
 		in.Cursor = page.Next
 	}
+}
+
+// CountAudience implements contactsv1.ContactsServiceServer.
+func (s *Server) CountAudience(ctx context.Context, req *contactsv1.CountAudienceRequest) (*contactsv1.CountAudienceResponse, error) {
+	tenant, err := tenantID(req.GetTenantId())
+	if err != nil {
+		return nil, err
+	}
+	in, err := audienceRequest(req.GetGroupId(), req.GetSegmentId(), req.GetChannel(), req.GetPurpose())
+	if err != nil {
+		return nil, err
+	}
+	n, err := s.svc.CountAudience(ctx, tenant, in)
+	if err != nil {
+		return nil, s.toStatus(ctx, err)
+	}
+	return &contactsv1.CountAudienceResponse{Allowed: n.Allowed, Blocked: n.Blocked}, nil
+}
+
+// audienceRequest reads a group or segment ID (exactly one).
+func audienceRequest(group, segment, channel, purpose string) (app.AudienceRequest, error) {
+	in := app.AudienceRequest{Channel: channel, Purpose: purpose}
+	switch {
+	case group != "" && segment != "":
+		return in, status.Error(codes.InvalidArgument, "a group_id or segment_id, not both")
+	case group != "":
+		id, err := uuid.Parse(group)
+		if err != nil {
+			return in, status.Error(codes.InvalidArgument, "group_id isn't an ID")
+		}
+		in.GroupID = &id
+	case segment != "":
+		id, err := uuid.Parse(segment)
+		if err != nil {
+			return in, status.Error(codes.InvalidArgument, "segment_id isn't an ID")
+		}
+		in.SegmentID = &id
+	default:
+		return in, status.Error(codes.InvalidArgument, "a group_id or segment_id is required")
+	}
+	return in, nil
 }
 
 // RecordReplyKeyword implements contactsv1.ContactsServiceServer.

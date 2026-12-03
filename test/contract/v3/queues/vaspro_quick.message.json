@@ -1,0 +1,16 @@
+{
+  "campaign_id": "1000001",
+  "message_pages": 1,
+  "sms-id": "QUICKSENDVERIFICATION",
+  "network_regex": 1,
+  "network": "SAFARICOM",
+  "alert_type": "TRANSACTIONAL",
+  "recipients": "254700000001",
+  "outbox_id": "5000000001",
+  "short_code": "TESTSENDER",
+  "gateway": 1,
+  "message": "Test message 0001 for contract samples.",
+  "date_created": "2026-11-23 10:15:00",
+  "dlr_url": "https://client.example.test/dlr",
+  "auth_token": "auth_token_api"
+}

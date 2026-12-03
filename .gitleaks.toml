@@ -10,3 +10,11 @@ paths = ['''(^|/)docs/api/API\.md$''']
 [[allowlists]]
 description = "Webhook test vectors (5.7): the made-up secrets from internal/webhooks/domain/signature_test.go, which JSON can't mark gitleaks:allow"
 paths = ['''^docs/webhooks/verify/testdata/vectors\.json$''']
+
+[[allowlists]]
+description = "The public spec (8.1), generated from docs/api/*.yaml, whose made-up example secrets are marked gitleaks:allow there; YAML comments don't survive the merge"
+paths = ['''^docs/portal/openapi\.public_gen\.yaml$''']
+
+[[allowlists]]
+description = "Build output (make docs): ignored by git, generated from sources that are scanned"
+paths = ['''^dist/''']

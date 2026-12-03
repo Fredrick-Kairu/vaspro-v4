@@ -28,6 +28,9 @@ var ErrPermissionDenied = errors.New("adapters: the role doesn't allow this")
 // empty, whether their role allows it (task 2.3a).
 type TenantAccess interface {
 	CheckTenantAccess(ctx context.Context, userID, tenantID uuid.UUID, permission string) error
+	// CheckGoLive answers the account's go-live checklist (task 8.5): the
+	// items still missing, none when it's complete.
+	CheckGoLive(ctx context.Context, tenantID uuid.UUID) (missing []string, err error)
 }
 
 // GRPCTenantAccess is TenantAccess over accounts' gRPC API.
@@ -64,6 +67,22 @@ func (a *GRPCTenantAccess) CheckTenantAccess(ctx context.Context, userID, tenant
 		return fmt.Errorf("adapters: checking account access: %w", err)
 	}
 	return nil
+}
+
+// CheckGoLive asks accounts; anything but an answer is an error, so the
+// caller fails closed.
+func (a *GRPCTenantAccess) CheckGoLive(ctx context.Context, tenantID uuid.UUID) ([]string, error) {
+	resp, err := a.client.CheckGoLive(ctx, &accountsv1.CheckGoLiveRequest{TenantId: tenantID.String()})
+	if status.Code(err) == codes.NotFound {
+		return nil, ErrNoTenantAccess
+	}
+	if err != nil {
+		return nil, fmt.Errorf("adapters: checking the go-live checklist: %w", err)
+	}
+	if !resp.GetComplete() && len(resp.GetMissing()) == 0 {
+		return nil, errors.New("adapters: accounts answered an incomplete checklist with nothing missing")
+	}
+	return resp.GetMissing(), nil
 }
 
 // Close closes the connection.

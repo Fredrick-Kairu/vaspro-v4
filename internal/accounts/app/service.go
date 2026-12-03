@@ -34,6 +34,9 @@ type Service struct {
 	// documents stores, scans and encrypts uploads (task 2.8); nil when
 	// documents aren't configured.
 	documents *DocumentDeps
+	// goLive answers the go-live checklist's ledger and webhooks items
+	// (task 8.5); nil fails the checklist closed.
+	goLive adapters.GoLiveSources
 }
 
 // Deps is everything New needs. Packs is every loaded country pack,
@@ -46,9 +49,12 @@ type Deps struct {
 	Identity  adapters.Identity
 	KYC       adapters.KYCProvider
 	Documents *DocumentDeps
+	// GoLive answers the go-live checklist's items accounts doesn't hold
+	// (task 8.5); nil fails the checklist closed.
+	GoLive adapters.GoLiveSources
 }
 
 // New builds a Service.
 func New(d Deps) *Service {
-	return &Service{pool: d.Pool, clk: d.Clock, packs: d.Packs, identity: d.Identity, kyc: d.KYC, documents: d.Documents}
+	return &Service{pool: d.Pool, clk: d.Clock, packs: d.Packs, identity: d.Identity, kyc: d.KYC, documents: d.Documents, goLive: d.GoLive}
 }

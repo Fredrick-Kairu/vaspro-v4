@@ -1,0 +1,281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vaspro.io/schemas/sandbox.json",
+  "title": "VASPRO country sandbox numbers",
+  "description": "A country's reserved test numbers and what each does (ROADMAP §8.4, task 7.4). Sandbox credentials may send only to these, and the sandbox simulator and the fakes script their outcomes from this table. Ranges are E.164 numbers of one length, in order, never overlapping. daily_cap is how many sandbox messages an account may send a day; failures script the operator's stat and err for each failing outcome, with the DLR- reason the sandbox maps them to (task 7.13).",
+  "type": "object",
+  "required": [
+    "country_code",
+    "daily_cap",
+    "numbers",
+    "failures",
+    "monthly_credit_minor",
+    "stk_outcomes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "country_code": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}$"
+    },
+    "numbers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "outcome"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\+[1-9][0-9]{6,14}$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\+[1-9][0-9]{6,14}$"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "delivered",
+              "absent_subscriber",
+              "unknown_number",
+              "rejected",
+              "no_report"
+            ]
+          },
+          "delay_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "description": "Only for delivered: the report arrives this long after the hand-off."
+          }
+        }
+      }
+    },
+    "daily_cap": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+    },
+    "failures": {
+      "type": "object",
+      "required": [
+        "absent_subscriber",
+        "unknown_number",
+        "rejected"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "absent_subscriber": {
+          "type": "object",
+          "required": [
+            "stat",
+            "err"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "stat": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,32}$"
+            },
+            "err": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,32}$"
+            },
+            "code": {
+              "type": "string",
+              "pattern": "^DLR-[0-9]{4}$",
+              "description": "The reason a failure with this stat and err is given; none leaves it to the country's dlr_reasons (DLR-7099 when they don't map it)."
+            }
+          }
+        },
+        "unknown_number": {
+          "type": "object",
+          "required": [
+            "stat",
+            "err"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "stat": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,32}$"
+            },
+            "err": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,32}$"
+            },
+            "code": {
+              "type": "string",
+              "pattern": "^DLR-[0-9]{4}$",
+              "description": "The reason a failure with this stat and err is given; none leaves it to the country's dlr_reasons (DLR-7099 when they don't map it)."
+            }
+          }
+        },
+        "rejected": {
+          "type": "object",
+          "required": [
+            "stat",
+            "err"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "stat": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,32}$"
+            },
+            "err": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,32}$"
+            },
+            "code": {
+              "type": "string",
+              "pattern": "^DLR-[0-9]{4}$",
+              "description": "The reason a failure with this stat and err is given; none leaves it to the country's dlr_reasons (DLR-7099 when they don't map it)."
+            }
+          }
+        }
+      }
+    },
+    "monthly_credit_minor": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000000,
+      "description": "The sandbox main wallet's monthly level in XTS minor units: the first sandbox operation of a month tops it up to this (task 8.0, OQ-35)."
+    },
+    "stk_outcomes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "properties": {
+        "0": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "1": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "2": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "3": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "4": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "5": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "6": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "7": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "8": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        },
+        "9": {
+          "type": "string",
+          "enum": [
+            "success",
+            "insufficient_funds",
+            "no_callback",
+            "cancelled",
+            "wrong_pin",
+            "timeout"
+          ]
+        }
+      },
+      "description": "What the sandbox's STK simulator does for a top-up whose whole amount ends in each digit (task 8.2c, OQ-37): success; insufficient_funds (PAY-6505); no_callback (the push is never answered: the sweep's query finds nothing and it expires, PAY-6508); cancelled (PAY-6503); wrong_pin (PAY-6506); timeout (Daraja's ResultCode 1037, the payer didn't respond: PAY-6504)."
+    }
+  }
+}

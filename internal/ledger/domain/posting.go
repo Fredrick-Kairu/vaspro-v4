@@ -21,12 +21,14 @@ const (
 	TxnAdjustment     TxnType = "adjustment"
 	TxnRevenueShare   TxnType = "revenue_share"
 	TxnMigration      TxnType = "migration"
+	// TxnSandboxCredit is the month's sandbox credit (task 8.2b).
+	TxnSandboxCredit TxnType = "sandbox_credit"
 )
 
 var txnTypes = map[TxnType]bool{
 	TxnTopup: true, TxnTokenPurchase: true, TxnUsage: true, TxnRefund: true, TxnBonusGrant: true,
 	TxnInvoicePayment: true, TxnReversal: true, TxnPayback: true, TxnAdjustment: true,
-	TxnRevenueShare: true, TxnMigration: true,
+	TxnRevenueShare: true, TxnMigration: true, TxnSandboxCredit: true,
 }
 
 // ErrInvalidPosting covers a malformed posting or account key.
@@ -99,6 +101,12 @@ func ValidateAccountKey(k AccountKey) error {
 	if k.Rail != "" && !codePattern.MatchString(k.Rail) {
 		return fmt.Errorf("%w: rail %q", ErrInvalidPosting, k.Rail)
 	}
+	if (k.Type == SandboxIssuance) && !IsSandboxCurrency(k.Currency) {
+		return fmt.Errorf("%w: sandbox issuance is in %s only", ErrInvalidPosting, SandboxCurrency)
+	}
+	if k.Type == TaxPayable && IsSandboxCurrency(k.Currency) {
+		return fmt.Errorf("%w: sandbox money carries no tax", ErrInvalidPosting)
+	}
 	return nil
 }
 
@@ -139,6 +147,10 @@ func ValidatePosting(p Posting) error {
 		if p.System && IsClientOwned(l.Account.Type) {
 			return fmt.Errorf("%w: line %d: a system posting can't use a client's %s", ErrInvalidPosting, i, l.Account.Type)
 		}
+	}
+
+	if err := validateEnvironment(p); err != nil {
+		return err
 	}
 
 	perCurrency := map[string]int64{}

@@ -7,6 +7,7 @@ import "slices"
 // A contract test keeps this list equal to the markers.
 var ClientEventTypes = []string{
 	"autobuy.triggered",
+	"campaign.completed",
 	"collection_notice.matched",
 	"consent.withdrawn",
 	"contact_import.finished",
@@ -15,6 +16,14 @@ var ClientEventTypes = []string{
 	"membership.joined",
 	"membership.removed",
 	"membership.role_changed",
+	"message.accepted",
+	"message.delivered",
+	"message.expired",
+	"message.failed",
+	"message.rejected",
+	"message.sent",
+	"messaging_limit.crossed",
+	"payer_allowlist.changed", // task 8.2c-2
 	"payment_intent.failed",
 	"payment_intent.succeeded",
 	"reversal.paid_back",

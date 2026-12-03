@@ -5,10 +5,11 @@
   "x-vaspro-webhook": true,
   "description": "Published by payments when a payment intent (an STK push, card or bank payment) ends confirmed by the rail (task 4.4), in the same transaction as the intent's status. For a wallet top-up the ledger then publishes wallet.credited. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
   "type": "object",
-  "required": ["intent_id", "tenant_id", "purpose", "method", "status", "amount_minor", "currency", "paid_minor", "receipt"],
+  "required": ["environment", "intent_id", "tenant_id", "purpose", "method", "status", "amount_minor", "currency", "paid_minor", "receipt"],
   "properties": {
     "intent_id": {"type": "string", "format": "uuid"},
     "tenant_id": {"type": "string", "format": "uuid"},
+    "environment": {"type": "string", "enum": ["live", "sandbox"], "description": "sandbox for sandbox money or a sandbox credential's work (XTS), live otherwise (task 8.2d): webhooks sends it only to endpoints of this environment."},
     "purpose": {"type": "string", "enum": ["wallet_topup", "invoice", "client_collection", "payment_link"]},
     "method": {"type": "string", "enum": ["stk_push", "card", "bank_transfer"]},
     "status": {"type": "string", "enum": ["succeeded"]},

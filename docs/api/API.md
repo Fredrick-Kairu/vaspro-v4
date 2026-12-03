@@ -258,6 +258,10 @@ The data is test data and may be reset at any time.
 - [`POST /v1/auth/api-clients/{id}/secrets`](#op-createapiclientsecret) Rotate an API client's secret
 - [`DELETE /v1/auth/api-clients/{id}/secrets/{secretId}`](#op-revokeapiclientsecret) Revoke one of an API client's secrets
 
+*Other*
+
+- [`POST /v1/auth/explorer-tokens`](#op-createexplorertoken) A short-lived token for one of the account's sandbox clients, for the API explorer
+
 *Security events*
 
 - [`GET /v1/auth/security-events`](#op-listsecurityevents) List the signed-in account's security events
@@ -288,6 +292,7 @@ The data is test data and may be reset at any time.
 - [`GET /v1/accounts/tenants/{id}`](#op-gettenant) Show a client account the caller belongs to
 - [`GET /v1/accounts/tenants/{id}/sub-accounts`](#op-listsubaccounts) List a reseller's sub-accounts
 - [`POST /v1/accounts/tenants/{id}/sub-accounts`](#op-createsubaccount) Create a sub-account under a reseller
+- [`GET /v1/accounts/tenants/{id}/go-live`](#op-getgolivechecklist) The go-live checklist
 
 *Members, roles and invitations*
 
@@ -371,6 +376,9 @@ The data is test data and may be reset at any time.
 - [`POST /v1/payments/callbacks/daraja/{railAccountId}/{token}/stk`](#op-receivestkcallback) Receive Daraja's STK result (Safaricom only)
 - [`POST /v1/payments/callbacks/daraja/{railAccountId}/{token}/c2b/validation`](#op-receivec2bvalidation) Validate a paybill payment (Safaricom only)
 - [`POST /v1/payments/callbacks/daraja/{railAccountId}/{token}/c2b/confirmation`](#op-receivec2bconfirmation) Receive a paybill payment's confirmation (Safaricom only)
+- [`GET /v1/payments/tenants/{tenantId}/payers`](#op-listpayers) The account's payer allowlist
+- [`POST /v1/payments/tenants/{tenantId}/payers`](#op-addpayer) Add a number to the payer allowlist
+- [`DELETE /v1/payments/tenants/{tenantId}/payers/{payerId}`](#op-removepayer) Remove a number from the payer allowlist
 - [`POST /v1/payments/tenants/{tenantId}/checkout-links`](#op-createcheckoutlink) Create a checkout link to top up the main wallet
 - [`GET /v1/payments/checkout/{token}`](#op-getcheckout) What a checkout link asks for (public)
 - [`POST /v1/payments/checkout/{token}/payments`](#op-createcheckoutpayment) Pay a checkout link by STK push (public)
@@ -450,6 +458,36 @@ The data is test data and may be reset at any time.
 - [`POST /v1/contacts/tenants/{tenantId}/groups/{groupId}/members`](#op-addgroupmembers) Add contacts to a group
 - [`DELETE /v1/contacts/tenants/{tenantId}/groups/{groupId}/members/{contactId}`](#op-removegroupmember) Remove a contact from a group
 
+**Messaging API**
+
+
+*Other*
+
+- [`GET /v1/messaging/tenants/{tenantId}/messages`](#op-listmessages) The account's messages
+- [`POST /v1/messaging/tenants/{tenantId}/messages`](#op-sendmessage) Send one SMS
+- [`GET /v1/messaging/tenants/{tenantId}/messages/{messageId}`](#op-getmessage) One message
+- [`GET /v1/messaging/tenants/{tenantId}/messages/{messageId}/timeline`](#op-getmessagetimeline) A message's timeline
+- [`POST /v1/messaging/tenants/{tenantId}/message-batches`](#op-sendmessagebatch) Send up to 1,000 SMS
+- [`GET /v1/messaging/tenants/{tenantId}/limits`](#op-listlimits) The account's limits
+- [`POST /v1/messaging/tenants/{tenantId}/limits`](#op-setlimit) Set a limit
+- [`DELETE /v1/messaging/tenants/{tenantId}/limits/{limitId}`](#op-deletelimit) Remove a limit
+- [`GET /v1/messaging/tenants/{tenantId}/campaigns`](#op-listcampaigns) The account's campaigns
+- [`POST /v1/messaging/tenants/{tenantId}/campaigns`](#op-createcampaign) Schedule a campaign
+- [`GET /v1/messaging/tenants/{tenantId}/campaigns/{campaignId}`](#op-getcampaign) One campaign
+- [`POST /v1/messaging/tenants/{tenantId}/campaigns/{campaignId}/cancellation`](#op-cancelcampaign) Cancel a campaign
+- [`POST /v1/messaging/tenants/{tenantId}/recipient-uploads`](#op-createrecipientupload) Upload a recipient file
+- [`GET /v1/messaging/tenants/{tenantId}/recipient-uploads/{uploadId}`](#op-getrecipientupload) One recipient upload
+- [`POST /v1/messaging/tenants/{tenantId}/recipient-uploads/{uploadId}/confirmation`](#op-confirmrecipientupload) Confirm a recipient file is uploaded
+- [`GET /v1/messaging/dlr/{source}/{token}`](#op-receivedeliveryreport) Receive a delivery report (the SMS engine only)
+- [`POST /v1/messaging/dlr/{source}/{token}`](#op-receivedeliveryreportform) Receive a delivery report as a form (the SMS engine only)
+
+**Gateway API**
+
+
+*Other*
+
+- [`GET /v1/notices`](#op-listnotices) Active deprecation notices, for the portal's banner
+
 
 ---
 
@@ -489,7 +527,7 @@ Example:
 {
   "email": "Ada@Example.com",
   "full_name": "Ada Lovelace",
-  "phone_e164": "+254700000000"
+  "phone_e164": "+254700000001"
 }
 ```
 
@@ -886,7 +924,7 @@ Example:
 
 ```json
 {
-  "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f"
+  "tenant_id": "0192c3a1-7f00-7000-8000-0000000000a1"
 }
 ```
 
@@ -1140,7 +1178,7 @@ Requires Authorization: Bearer <session_token>. For an account with no TOTP enro
 
 ```json
 {
-  "message": "Human-readable text"
+  "message": "If this is your account, a code is on its way to your email."
 }
 ```
 
@@ -2209,20 +2247,15 @@ GET /v1/auth/api-clients
 {
   "clients": [
     {
-      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-      "name": "Ada Lovelace",
-      "environment": "string",
+      "id": "0192c3a1-7f00-7000-8000-0000000000c1",
+      "name": "Order notifications",
+      "environment": "sandbox",
       "scopes": [
-        "reports:read"
+        "sms:send",
+        "sms:read"
       ],
-      "ip_allowlist": [
-        "string"
-      ],
-      "expires_at": "2026-11-05T09:30:00Z",
-      "spend_cap_minor": 1,
-      "spend_cap_currency": "KES",
-      "created_at": "2026-11-05T09:30:00Z",
-      "revoked_at": "2026-11-05T09:30:00Z"
+      "ip_allowlist": [],
+      "created_at": "2026-11-16T09:00:00Z"
     }
   ]
 }
@@ -2245,7 +2278,7 @@ POST /v1/auth/api-clients
 **Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up  
 **Operation ID:** `createApiClient`
 
-Scopes, IP allowlist and expiry are carried in the client's tokens, and the gateway enforces them on routes that take a token (no current route does). The spend cap is stored for billing, which isn't built yet. The secret is returned exactly once.
+Creates an API client in the session's selected account, as a sandbox or live credential. Needs credentials:manage and a step-up proved within the last 5 minutes (AUTH-4012 if not). The gateway enforces the client's scopes, IP allowlist and expiry on every call; the spend cap is recorded but not yet enforced. Scopes are only what you ask for: payments:topup and payments:checkout are never granted by default. The secret is returned exactly once.
 
 **Parameters**
 
@@ -2262,7 +2295,7 @@ Scopes, IP allowlist and expiry are carried in the client's tokens, and the gate
 | `scopes` | array of string | yes | e.g. ["sms:send", "reports:read"]. |
 | `ip_allowlist` | array of string | no | Each entry is a CIDR (e.g. "203.0.113.0/24") or a bare IP address. |
 | `expires_at` | string (date-time) | no |  |
-| `spend_cap_minor` | integer (int64) | no | Minor units of spend_cap_currency; stored as configuration only — not enforced in Phase 1. |
+| `spend_cap_minor` | integer (int64) | no | Minor units of spend_cap_currency. Recorded with the client; not yet enforced. |
 | `spend_cap_currency` | string | no | Required if spend_cap_minor is set. |
 
 Example:
@@ -2302,25 +2335,19 @@ Example:
 
 ```json
 {
-  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "name": "Ada Lovelace",
-  "environment": "string",
+  "id": "0192c3a1-7f00-7000-8000-0000000000c1",
+  "name": "Order notifications",
+  "environment": "sandbox",
   "scopes": [
-    "reports:read"
+    "sms:send",
+    "sms:read"
   ],
-  "ip_allowlist": [
-    "string"
-  ],
-  "expires_at": "2026-11-05T09:30:00Z",
-  "spend_cap_minor": 1,
-  "spend_cap_currency": "KES",
-  "created_at": "2026-11-05T09:30:00Z",
-  "revoked_at": "2026-11-05T09:30:00Z",
+  "ip_allowlist": [],
+  "created_at": "2026-11-16T09:00:00Z",
   "secret": {
-    "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-    "secret": "string",
-    "last4": "string",
-    "expires_at": "2026-11-05T09:30:00Z"
+    "id": "0192c3a1-7f00-7000-8000-0000000000c2",
+    "secret": "sk_sandbox_EXAMPLEexampleEXAMPLEexampleEXAMPLE0",
+    "last4": "LE0"
   }
 }
 ```
@@ -2375,26 +2402,20 @@ Secret metadata only (id, last4, created_at, expires_at) — never the secret it
 
 ```json
 {
-  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "name": "Ada Lovelace",
-  "environment": "string",
+  "id": "0192c3a1-7f00-7000-8000-0000000000c1",
+  "name": "Order notifications",
+  "environment": "sandbox",
   "scopes": [
-    "reports:read"
+    "sms:send",
+    "sms:read"
   ],
-  "ip_allowlist": [
-    "string"
-  ],
-  "expires_at": "2026-11-05T09:30:00Z",
-  "spend_cap_minor": 1,
-  "spend_cap_currency": "KES",
-  "created_at": "2026-11-05T09:30:00Z",
-  "revoked_at": "2026-11-05T09:30:00Z",
+  "ip_allowlist": [],
+  "created_at": "2026-11-16T09:00:00Z",
   "secrets": [
     {
-      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-      "last4": "string",
-      "created_at": "2026-11-05T09:30:00Z",
-      "expires_at": "2026-11-05T09:30:00Z"
+      "id": "0192c3a1-7f00-7000-8000-0000000000c2",
+      "last4": "9f2a",
+      "created_at": "2026-11-16T09:00:00Z"
     }
   ]
 }
@@ -2419,7 +2440,7 @@ DELETE /v1/auth/api-clients/{id}
 **Auth:** session token (`Authorization: Bearer <session_token>`)  
 **Operation ID:** `revokeApiClient`
 
-Revokes the whole client — every secret it has stops working, independent of each secret's own state.
+Revokes the whole client: every secret it has stops working at once. A token already issued lasts until its own expiry, at most an hour. Needs credentials:manage; revoking needs no step-up.
 
 **Parameters**
 
@@ -2450,7 +2471,7 @@ POST /v1/auth/api-clients/{id}/secrets
 **Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up  
 **Operation ID:** `createApiClientSecret`
 
-Requires step-up MFA proved within the last 5 minutes — same reasoning as createApiClient. Issues a new secret; the previous active one keeps working for a 7-day overlap rather than being revoked immediately. Fails with VAL-4000 if the client already has 2 active secrets — revoke one first.
+Requires step-up MFA proved within the last 5 minutes (AUTH-4012 if not) — same reasoning as createApiClient. Issues a new secret; the previous active one keeps working for a 7-day overlap rather than being revoked immediately. Fails with VAL-4000 if the client already has 2 active secrets — revoke one first.
 
 **Parameters**
 
@@ -2470,10 +2491,9 @@ Requires step-up MFA proved within the last 5 minutes — same reasoning as crea
 
 ```json
 {
-  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "secret": "string",
-  "last4": "string",
-  "expires_at": "2026-11-05T09:30:00Z"
+  "id": "0192c3a1-7f00-7000-8000-0000000000c3",
+  "secret": "sk_sandbox_EXAMPLEexampleEXAMPLEexampleEXAMPLE1",
+  "last4": "LE1"
 }
 ```
 
@@ -2516,6 +2536,70 @@ Revokes a single secret without touching the client or its other secrets — e.g
 |---|---|---|---|
 | `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
 | `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+### Other
+
+<a id="op-createexplorertoken"></a>
+#### A short-lived token for one of the account's sandbox clients, for the API explorer
+
+```
+POST /v1/auth/explorer-tokens
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `createExplorerToken`
+
+Lets the portal's API explorer run calls as one of the selected account's sandbox API clients without ever holding its secret. The token is that client's: its scopes (or fewer, with `scope`), its IP allowlist, its limits, sandbox cap and wallet. It lasts an hour with no refresh; mint another. It also names your session: signing out, or losing access to the account, ends it at once. Calls made with it are recorded as the explorer's and yours. Live clients are refused (AUTH-4016). Needs credentials:read. A retry with the same Idempotency-Key answers access_token null; mint a new one.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `client_id` | string | yes | A sandbox API client of the selected account. |
+| `scope` | string | no | Space-separated; fewer than the client has. Leave it out for all of them. |
+
+Example:
+
+```json
+{
+  "client_id": "0192c3a1-7f00-7000-8000-0000000000c1",
+  "scope": "sms:send sms:read"
+}
+```
+
+**Response `201`**: The token.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `access_token` | string \| null | yes | Send as Authorization Bearer. Null on a retry with the same Idempotency-Key. |
+| `token_type` | string | yes |  |
+| `expires_in` | integer | yes | Seconds. |
+| `scope` | string | yes |  |
+
+```json
+{
+  "access_token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImtpZC0xIn0...",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "scope": "sms:send sms:read"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4016` | 403 | Credential environment mismatch | A sandbox credential's token was used to call a route that only live credentials may reach. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
 | `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
 | `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
 
@@ -2933,7 +3017,7 @@ POST /v1/oauth/token
 **Auth:** API client credentials in the form body  
 **Operation ID:** `createOAuthToken`
 
-No Authorization header and no Idempotency-Key, so that an off-the-shelf OAuth2 client library can call this endpoint unmodified. Request and error shapes follow RFC 6749 exactly (form-encoded request, {"error": "...", "error_description": "..."} on failure), not this API's usual JSON and problem+json. Checks the credentials, that the client and secret aren't revoked or expired, and that any requested scope is one the client has. Tokens last 1 hour; revoking a client or secret doesn't recall a token already issued.
+Exchanges an API client's ID and secret for an access token (OAuth 2.0 client credentials, RFC 6749). This one endpoint takes no Authorization header and no Idempotency-Key, so an off-the-shelf OAuth 2.0 library can call it unchanged; its request is form-encoded and its errors are RFC 6749's {"error": "..."}, not problem+json. Ask for fewer scopes than the client has with `scope`; leave it out for all of them. The token lasts an hour; revoking the client or its secret doesn't recall a token already issued. A sandbox client's token works only in the sandbox, a live client's only live.
 
 **Request body** (`application/x-www-form-urlencoded`)
 
@@ -2964,7 +3048,7 @@ grant_type=client_credentials&client_id=0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f&cli
   "access_token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImtpZC0xIn0...",
   "token_type": "Bearer",
   "expires_in": 3600,
-  "scope": "reports:read"
+  "scope": "sms:send sms:read"
 }
 ```
 
@@ -3142,19 +3226,16 @@ The caller must be an active member of the account, or, for a sub-account, an ac
 
 ```json
 {
-  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "id": "0192c3a1-7f00-7000-8000-0000000000a1",
   "type": "direct",
-  "parent_tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "legal_name": "Ada Lovelace",
-  "display_name": "Ada Lovelace",
+  "display_name": "Duka Bora",
   "country_code": "KE",
-  "timezone": "string",
+  "timezone": "Africa/Nairobi",
   "default_currency": "KES",
-  "region": "string",
-  "tier": "sandbox",
+  "region": "ke",
+  "tier": "starter",
   "status": "active",
-  "billing_email": "ada@example.com",
-  "created_at": "2026-11-05T09:30:00Z"
+  "created_at": "2026-11-16T09:00:00Z"
 }
 ```
 
@@ -3322,6 +3403,77 @@ Example:
 | `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
 
 
+<a id="op-getgolivechecklist"></a>
+#### The go-live checklist
+
+```
+GET /v1/accounts/tenants/{id}/go-live
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getGoLiveChecklist`
+
+What the account needs before it can have live API credentials, worked out now: the tier (Starter or above), a first live top-up by M-Pesa, the sender ID (VASPRO's shared one until your own), and a live webhook endpoint that has passed its verification. Creating a live API client is refused with AUTH-4027 until every item is done; existing live credentials keep working. notices are things to know before going live. Needs account:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | yes | string |  |
+
+**Response `200`**: The checklist.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `complete` | boolean | yes | Every item done; live API credentials may be created. |
+| `items` | array of object | yes |  |
+| `items[].key` | string: `kyc_tier`, `first_topup`, `sender_id`, `callback_url` | yes |  |
+| `items[].done` | boolean | yes |  |
+| `items[].detail` | string | yes | What it means, or what to do. |
+| `notices` | array of string | yes |  |
+
+```json
+{
+  "complete": false,
+  "items": [
+    {
+      "key": "kyc_tier",
+      "done": true,
+      "detail": "Your account's tier allows live use."
+    },
+    {
+      "key": "first_topup",
+      "done": false,
+      "detail": "Top up your wallet with M-Pesa."
+    },
+    {
+      "key": "sender_id",
+      "done": true,
+      "detail": "You send on VASPRO's shared sender ID; your own sender IDs come later."
+    },
+    {
+      "key": "callback_url",
+      "done": false,
+      "detail": "Add a live webhook endpoint and pass its verification."
+    }
+  ],
+  "notices": [
+    "Live wallets have no auto-buy rule unless you set one, so a send with no tokens left is refused (BAL-4002)."
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4027` | 403 | Go-live checklist not complete | Live API credentials need the account's go-live checklist complete, and an item is still missing; the detail names it. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4024` | 403 | Your role doesn't allow this | You are a member of this account, but your role doesn't include the permission this action needs. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
 ### Members, roles and invitations
 
 <a id="op-listroles"></a>
@@ -3394,12 +3546,12 @@ Every account the caller is an active or invited member of, with their role: one
 {
   "memberships": [
     {
-      "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-      "display_name": "Ada Lovelace",
+      "tenant_id": "0192c3a1-7f00-7000-8000-0000000000a1",
+      "display_name": "Duka Bora",
       "type": "direct",
-      "tier": "sandbox",
-      "role_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-      "status": "invited"
+      "tier": "starter",
+      "role_id": "00000000-0000-0000-0000-000000000001",
+      "status": "active"
     }
   ]
 }
@@ -3710,7 +3862,7 @@ GET /v1/accounts/tenants/{id}/services
 **Auth:** session token (`Authorization: Bearer <session_token>`)  
 **Operation ID:** `listServices`
 
-Every service available in the account's country, with the tier it needs there, whether the account selected it, and whether it's locked: selected but above the account's tier. required_tier is the lowest tier that unlocks everything selected. Every service works in the sandbox; enabled means live use. Needs account:read.
+Every service available in the account's country, with the tier it needs there (from the country pack), whether the account selected it, and whether it's locked: selected but above the account's tier. required_tier is the lowest tier that unlocks everything selected: verification for the account stops there. Every service works in the sandbox; enabled means live use. Needs account:read.
 
 **Parameters**
 
@@ -3735,14 +3887,21 @@ Every service available in the account's country, with the tier it needs there, 
 ```json
 {
   "tier": "sandbox",
-  "required_tier": "sandbox",
+  "required_tier": "starter",
   "services": [
     {
-      "code": "string",
-      "name": "Ada Lovelace",
-      "min_tier": "sandbox",
+      "code": "sms",
+      "name": "SMS",
+      "min_tier": "starter",
       "selected": true,
       "status": "selected",
+      "locked": true
+    },
+    {
+      "code": "whatsapp",
+      "name": "WhatsApp",
+      "min_tier": "business",
+      "selected": false,
       "locked": true
     }
   ]
@@ -3882,13 +4041,11 @@ Newest first. Needs account:read. Holds no personal data.
 {
   "checks": [
     {
-      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "id": "0192c3a1-7f00-7000-8000-0000000000b1",
       "kind": "individual",
-      "status": "pending",
-      "url": "https://example.com/path",
-      "decided_at": "2026-11-05T09:30:00Z",
-      "reason": "Documents checked against the registry",
-      "created_at": "2026-11-05T09:30:00Z"
+      "status": "passed",
+      "decided_at": "2026-11-16T09:10:00Z",
+      "created_at": "2026-11-16T09:05:00Z"
     }
   ]
 }
@@ -5956,24 +6113,35 @@ Every ledger account of the client: the main wallet, each service wallet with it
 | `balances[].tokens_remaining` | string | no | Service wallets only, a decimal. |
 | `balances[].held_tokens` | string | no |  |
 | `balances[].tokens_available` | string | no |  |
+| `sandbox_credit_resets_at` | string (date-time) | no | When the account's sandbox credit next resets: the start of next month in the account's time zone. Present once the account has sandbox money (currency XTS, shown as "KES (test)"). The month's credit tops the sandbox main wallet up to the country's level on its first sandbox hold, purchase or balance read. |
 
 ```json
 {
   "balances": [
     {
-      "account_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "account_id": "0192c3a1-7f00-7000-8000-000000000101",
       "type": "main_wallet",
-      "service_code": "string",
-      "currency": "KES",
-      "status": "string",
-      "balance_minor": 1,
-      "held_minor": 1,
-      "available_minor": 1,
-      "tokens_remaining": "opaque-token",
-      "held_tokens": "opaque-token",
-      "tokens_available": "opaque-token"
+      "currency": "XTS",
+      "status": "active",
+      "balance_minor": 20000,
+      "held_minor": 0,
+      "available_minor": 20000
+    },
+    {
+      "account_id": "0192c3a1-7f00-7000-8000-000000000102",
+      "type": "service_wallet",
+      "service_code": "sms",
+      "currency": "XTS",
+      "status": "active",
+      "balance_minor": 80000,
+      "held_minor": 0,
+      "available_minor": 80000,
+      "tokens_remaining": "1000",
+      "held_tokens": "1",
+      "tokens_available": "999"
     }
-  ]
+  ],
+  "sandbox_credit_resets_at": "2026-12-31T21:00:00Z"
 }
 ```
 
@@ -6035,27 +6203,33 @@ The account's lines, newest first, each with the balance after it (and, for a se
 
 ```json
 {
-  "account_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "type": "string",
-  "service_code": "string",
+  "account_id": "0192c3a1-7f00-7000-8000-000000000101",
+  "type": "main_wallet",
   "currency": "KES",
   "lines": [
     {
-      "entry_id": 1,
-      "transaction_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-      "posted_at": "2026-11-05T09:30:00Z",
-      "type": "string",
-      "description": "string",
-      "reference_type": "string",
-      "reference_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "entry_id": 1042,
+      "transaction_id": "0192c3a1-7f00-7000-8000-000000000201",
+      "posted_at": "2026-11-16T09:30:00Z",
+      "type": "token_purchase",
+      "description": "10000 SMS tokens",
       "direction": "debit",
-      "amount_minor": 1,
-      "tokens": "opaque-token",
-      "balance_after_minor": 1,
-      "tokens_after": "opaque-token"
+      "amount_minor": 800000,
+      "balance_after_minor": 500000
+    },
+    {
+      "entry_id": 1001,
+      "transaction_id": "0192c3a1-7f00-7000-8000-000000000200",
+      "posted_at": "2026-11-16T09:00:00Z",
+      "type": "topup",
+      "description": "Top-up",
+      "reference_type": "collection_notice",
+      "reference_id": "0192c3a1-7f00-7000-8000-000000000300",
+      "direction": "credit",
+      "amount_minor": 1300000,
+      "balance_after_minor": 1300000
     }
-  ],
-  "next_cursor": "string"
+  ]
 }
 ```
 
@@ -6104,13 +6278,11 @@ Per service and currency, the tiers that apply now: the client's negotiated deal
 {
   "prices": [
     {
-      "service_code": "string",
+      "service_code": "sms",
       "currency": "KES",
-      "source": "deal",
-      "min_tokens": "opaque-token",
-      "minor_per_token": "opaque-token",
-      "deal_reference": "string",
-      "effective_to": "2026-11-05T09:30:00Z"
+      "source": "list",
+      "min_tokens": "0",
+      "minor_per_token": "80"
     }
   ]
 }
@@ -6163,14 +6335,14 @@ The price a purchase of this quantity would use now, its cost (rounded half-up t
 
 ```json
 {
-  "service_code": "string",
+  "service_code": "sms",
   "currency": "KES",
-  "tokens": "opaque-token",
-  "source": "deal",
-  "min_tokens": "opaque-token",
-  "minor_per_token": "opaque-token",
-  "cost_minor": 1,
-  "main_available_minor": 1,
+  "tokens": "10000",
+  "source": "list",
+  "min_tokens": "0",
+  "minor_per_token": "80",
+  "cost_minor": 800000,
+  "main_available_minor": 1300000,
   "affordable": true
 }
 ```
@@ -6237,13 +6409,13 @@ Example:
 
 ```json
 {
-  "transaction_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "lot_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "service_code": "string",
+  "transaction_id": "0192c3a1-7f00-7000-8000-000000000201",
+  "lot_id": "0192c3a1-7f00-7000-8000-000000000401",
+  "service_code": "sms",
   "currency": "KES",
-  "tokens": "opaque-token",
-  "minor_per_token": "opaque-token",
-  "cost_minor": 1
+  "tokens": "10000",
+  "minor_per_token": "80",
+  "cost_minor": 800000
 }
 ```
 
@@ -6295,13 +6467,12 @@ When a send would leave a service's tokens below below_tokens, or couldn't go ah
 {
   "rules": [
     {
-      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-      "service_code": "string",
-      "currency": "KES",
-      "below_tokens": "opaque-token",
-      "buy_tokens": "opaque-token",
-      "enabled": true,
-      "last_triggered_at": "2026-11-05T09:30:00Z"
+      "id": "0192c3a1-7f00-7000-8000-000000000501",
+      "service_code": "sms",
+      "currency": "XTS",
+      "below_tokens": "100",
+      "buy_tokens": "1000",
+      "enabled": true
     }
   ]
 }
@@ -6370,13 +6541,12 @@ Example:
 
 ```json
 {
-  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "service_code": "string",
+  "id": "0192c3a1-7f00-7000-8000-000000000502",
+  "service_code": "sms",
   "currency": "KES",
-  "below_tokens": "opaque-token",
-  "buy_tokens": "opaque-token",
-  "enabled": true,
-  "last_triggered_at": "2026-11-05T09:30:00Z"
+  "below_tokens": "500",
+  "buy_tokens": "5000",
+  "enabled": true
 }
 ```
 
@@ -6456,7 +6626,7 @@ POST /v1/payments/tenants/{tenantId}/topups
 **Auth:** session token (`Authorization: Bearer <session_token>`)  
 **Operation ID:** `createTopup`
 
-Prompts the payer's phone to pay VASPRO's paybill for the account's country, with the account's number as the reference. The wallet is credited only when M-Pesa confirms the payment, by the amount M-Pesa reports; poll getTopup or wait for the wallet.credited webhook. Replaying the Idempotency-Key returns the same top-up and never prompts again. An outcome the rail gives at once (refused, timed out) comes back as status failed with its PAY code, not as an HTTP error. Needs billing:manage (AUTH-4024 otherwise); an account the caller isn't a member of is VAL-4003. PAY-6507 while VASPRO's paybill isn't available.
+Prompts the payer's phone to pay VASPRO's paybill for the account's country, with the account's number as the reference. The wallet is credited only when M-Pesa confirms the payment, by the amount M-Pesa reports; poll getTopup or wait for the wallet.credited webhook. Replaying the Idempotency-Key returns the same top-up and never prompts again. An outcome the rail gives at once (refused, timed out) comes back as status failed with its PAY code, not as an HTTP error. Needs billing:manage (AUTH-4024 otherwise); an account the caller isn't a member of is VAL-4003. PAY-6507 while VASPRO's paybill isn't available. An API client may call it too (scope payments:topup), in its own account only (VAL-4003 otherwise). A sandbox client's top-up is in sandbox money (XTS, shown as "KES (test)"), prompts only the reserved test numbers (VAL-4029 otherwise), and is answered by the simulator by the amount's last digit: 0 succeeds, 1 insufficient funds (PAY-6505), 2 never answered (expired, PAY-6508), 3 cancelled (PAY-6503), 4 wrong PIN (PAY-6506), 5 the payer didn't respond (PAY-6504), 6 to 9 succeed. A live client's top-up may prompt only a number on the account's payer allowlist (VAL-4030), at most the pack's maximum (KE KES 150,000, PAY-6509), and at most the pack's count per account in a rolling hour (KE 10; RATE-4290 with Retry-After); AUTH-4016 where the country takes no API top-ups.
 
 **Parameters**
 
@@ -6470,14 +6640,14 @@ Prompts the payer's phone to pay VASPRO's paybill for the account's country, wit
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `amount_minor` | integer (int64) | yes | In minor units of the account's currency, a whole number of shillings (STK pushes whole units). |
-| `payer_phone` | string | yes | The phone to prompt, in E.164, e.g. +254708374149. |
+| `payer_phone` | string | yes | The phone to prompt, in E.164, e.g. +254700000001. |
 
 Example:
 
 ```json
 {
   "amount_minor": 150000,
-  "payer_phone": "+254708374149"
+  "payer_phone": "+254700000001"
 }
 ```
 
@@ -6503,7 +6673,7 @@ Example:
   "status": "pending",
   "amount_minor": 150000,
   "currency": "KES",
-  "payer_phone": "+254708374149",
+  "payer_phone": "+254700000001",
   "account_reference": "ABC23456",
   "created_at": "2026-11-11T09:00:00Z",
   "expires_at": "2026-11-11T09:03:00Z"
@@ -6517,6 +6687,16 @@ Example:
 | `AUTH-4024` | 403 | Your role doesn't allow this | You are a member of this account, but your role doesn't include the permission this action needs. |
 | `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
 | `PAY-6507` | 503 | Rail refused or unavailable | The payment rail refused the request or couldn't be reached. |
+| `VAL-4029` | 422 | Sandbox number not reserved | A sandbox credential sends only to the country's reserved test numbers (KE +254700000001 to +254700000099; packs/<cc>/sandbox.yaml), each of which scripts an outcome (task 7.13). |
+| `PAY-6505` | 422 | Payer has insufficient funds | The payer's mobile money balance couldn't cover the payment. |
+| `PAY-6508` | 504 | No result from the rail | The rail never reported a result for the payment prompt, and asking it found none before the payment expired. Unlike PAY-6504, the rail didn't say the payer failed to respond. |
+| `PAY-6503` | 422 | Cancelled by the payer | The payer cancelled the payment prompt on their phone. |
+| `PAY-6506` | 422 | Wrong PIN entered | The payer entered a wrong PIN on the payment prompt. |
+| `PAY-6504` | 422 | Payer didn't respond | The payment prompt reached no one or wasn't answered in time. |
+| `VAL-4030` | 422 | Payer not on the account's payer allowlist | A live API top-up may prompt only a number registered on the account's payer allowlist (task 8.2c-2). |
+| `PAY-6509` | 422 | Over the API top-up maximum | A live top-up started by an API client may be at most the country pack's maximum (KE KES 150,000; task 8.2c-2). |
+| `RATE-4290` | 429 | Rate limit exceeded | This credential has made more requests than its configured rate limit allows in the current window. |
+| `AUTH-4016` | 403 | Credential environment mismatch | A sandbox credential's token was used to call a route that only live credentials may reach. |
 | `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
 | `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
 | `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
@@ -6532,7 +6712,7 @@ GET /v1/payments/tenants/{tenantId}/topups/{topupId}
 **Auth:** session token (`Authorization: Bearer <session_token>`)  
 **Operation ID:** `getTopup`
 
-succeeded with the M-Pesa receipt once confirmed; failed, cancelled or expired with a PAY code otherwise. Needs billing:read (AUTH-4024 otherwise); an account or top-up the caller can't see is VAL-4003.
+succeeded with the M-Pesa receipt once confirmed; failed, cancelled or expired with a PAY code otherwise. Needs billing:read (AUTH-4024 otherwise); an account or top-up the caller can't see is VAL-4003. An API client (payments:topup) reads only its own account's top-ups in its own environment.
 
 **Parameters**
 
@@ -6559,17 +6739,16 @@ succeeded with the M-Pesa receipt once confirmed; failed, cancelled or expired w
 
 ```json
 {
-  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "status": "created",
-  "amount_minor": 1,
-  "currency": "KES",
-  "payer_phone": "+254700000000",
-  "account_reference": "string",
-  "receipt": "string",
-  "error_code": "string",
-  "created_at": "2026-11-05T09:30:00Z",
-  "expires_at": "2026-11-05T09:30:00Z",
-  "completed_at": "2026-11-05T09:30:00Z"
+  "id": "0192c3a1-7f00-7000-8000-0000000000aa",
+  "status": "succeeded",
+  "amount_minor": 150000,
+  "currency": "XTS",
+  "payer_phone": "+254700000001",
+  "account_reference": "ABC23456",
+  "receipt": "SBX0192C3A1",
+  "created_at": "2026-11-11T09:00:00Z",
+  "expires_at": "2026-11-11T09:03:00Z",
+  "completed_at": "2026-11-11T09:00:05Z"
 }
 ```
 
@@ -6709,6 +6888,170 @@ Example:
 | `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
 
 
+<a id="op-listpayers"></a>
+#### The account's payer allowlist
+
+```
+GET /v1/payments/tenants/{tenantId}/payers
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listPayers`
+
+The numbers a live API top-up may prompt, oldest first; at most 20. Dashboard top-ups aren't limited by it. Needs billing:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+
+**Response `200`**: The allowlist.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `payers` | array of object | yes |  |
+| `payers[].id` | string | yes |  |
+| `payers[].phone` | string | yes |  |
+| `payers[].created_by` | string | yes |  |
+| `payers[].created_at` | string (date-time) | yes |  |
+
+```json
+{
+  "payers": [
+    {
+      "id": "0192c3a1-7f00-7000-8000-0000000000c1",
+      "phone": "+254700000001",
+      "created_by": "0192c3a1-7f00-7000-8000-0000000000d1",
+      "created_at": "2026-12-01T09:00:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-addpayer"></a>
+#### Add a number to the payer allowlist
+
+```
+POST /v1/payments/tenants/{tenantId}/payers
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up  
+**Operation ID:** `addPayer`
+
+Needs billing:manage and a fresh step-up (AUTH-4012 otherwise). A mobile of the account's country, in E.164 (VAL-4000 otherwise); at most 20 (VAL-4031). A number already listed is 200 with its entry; a new one is 201 and writes payer_allowlist.changed.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `phone` | string | yes | E.164, a mobile of the account's country. |
+
+Example:
+
+```json
+{
+  "phone": "+254700000001"
+}
+```
+
+**Response `200`**: Already listed.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `phone` | string | yes |  |
+| `created_by` | string | yes |  |
+| `created_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "phone": "+254700000000",
+  "created_by": "string",
+  "created_at": "2026-11-05T09:30:00Z"
+}
+```
+
+**Response `201`**: Added.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `phone` | string | yes |  |
+| `created_by` | string | yes |  |
+| `created_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "0192c3a1-7f00-7000-8000-0000000000c1",
+  "phone": "+254700000001",
+  "created_by": "0192c3a1-7f00-7000-8000-0000000000d1",
+  "created_at": "2026-12-01T09:00:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4031` | 409 | Payer allowlist full | An account's payer allowlist holds at most 20 numbers. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-removepayer"></a>
+#### Remove a number from the payer allowlist
+
+```
+DELETE /v1/payments/tenants/{tenantId}/payers/{payerId}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up  
+**Operation ID:** `removePayer`
+
+Needs billing:manage and a fresh step-up (AUTH-4012 otherwise); writes payer_allowlist.changed. An unknown entry is VAL-4003.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+| `payerId` | path | yes | string |  |
+
+**Response `204`**: Removed.
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
 <a id="op-createcheckoutlink"></a>
 #### Create a checkout link to top up the main wallet
 
@@ -6757,12 +7100,12 @@ Example:
 
 ```json
 {
-  "link_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "token": "opaque-token",
-  "url": "https://example.com/path",
-  "amount_minor": 1,
+  "link_id": "0192c3a1-7f00-7000-8000-0000000000ab",
+  "token": "eyJsIjoiMDE5MmMzYTEifQ.EXAMPLE",
+  "url": "https://pay.example.com/pay/eyJsIjoiMDE5MmMzYTEifQ.EXAMPLE",
+  "amount_minor": 500000,
   "currency": "KES",
-  "expires_at": "2026-11-05T09:30:00Z"
+  "expires_at": "2026-11-12T09:00:00Z"
 }
 ```
 
@@ -6849,13 +7192,13 @@ Prompts the payer's phone. A repeated Idempotency-Key returns the same payment w
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `payer_phone` | string | yes | E.164, e.g. +254708374149. |
+| `payer_phone` | string | yes | E.164, e.g. +254700000001. |
 
 Example:
 
 ```json
 {
-  "payer_phone": "+254708374149"
+  "payer_phone": "+254700000001"
 }
 ```
 
@@ -7308,7 +7651,7 @@ GET /v1/webhooks/tenants/{tenantId}/endpoints
 **Auth:** session token (`Authorization: Bearer <session_token>`)  
 **Operation ID:** `listWebhookEndpoints`
 
-Every endpoint not deleted, oldest first; an account has at most 16, so there's no paging. Never the secret.
+Every endpoint not deleted, live and sandbox, oldest first; an account has at most 16 of each, so there's no paging. Never the secret.
 
 **Parameters**
 
@@ -7325,6 +7668,7 @@ Every endpoint not deleted, oldest first; an account has at most 16, so there's 
 | `endpoints[].url` | string | yes |  |
 | `endpoints[].description` | string | no |  |
 | `endpoints[].status` | string: `pending_verification`, `active`, `disabled` | yes |  |
+| `endpoints[].environment` | string: `live`, `sandbox` | yes | The endpoint receives only events of this environment. |
 | `endpoints[].events` | array of string | yes |  |
 | `endpoints[].verified_at` | string (date-time) | no | The last passed challenge. |
 | `endpoints[].failing_since` | string (date-time) | no | The first failed attempt since the last success; absent while healthy. 72 hours of failure disables the endpoint. |
@@ -7341,6 +7685,7 @@ Every endpoint not deleted, oldest first; an account has at most 16, so there's 
       "url": "https://hooks.example.com/vaspro",
       "description": "Order updates",
       "status": "active",
+      "environment": "live",
       "events": [
         "payment_intent.succeeded",
         "wallet.credited"
@@ -7372,7 +7717,7 @@ POST /v1/webhooks/tenants/{tenantId}/endpoints
 **Auth:** session token (`Authorization: Bearer <session_token>`)  
 **Operation ID:** `createWebhookEndpoint`
 
-Registers an https endpoint for the event types listed (or "*" for every event sent to clients). The response carries the endpoint's signing secret, shown this once: store it, then call verifyWebhookEndpoint. The endpoint receives nothing until it answers that challenge. A retry with the same Idempotency-Key returns the same endpoint with secret null; a lost secret is replaced with rotateWebhookEndpointSecret. Private, loopback and metadata addresses, plain http and user names in the URL are VAL-4019; more than 16 endpoints, no events or an internal event type is VAL-4000. Needs credentials:manage and a fresh step-up.
+Registers an https endpoint for the event types listed (or "*" for every event sent to clients). The response carries the endpoint's signing secret, shown this once: store it, then call verifyWebhookEndpoint. The endpoint receives nothing until it answers that challenge. A retry with the same Idempotency-Key returns the same endpoint with secret null; a lost secret is replaced with rotateWebhookEndpointSecret. An endpoint is live (the default) or sandbox, fixed once created: it receives only events of its environment (each event's data says which). Private, loopback and metadata addresses, plain http and user names in the URL are VAL-4019; more than 16 endpoints of one environment, no events, an internal event type or another environment is VAL-4000. Needs credentials:manage and a fresh step-up.
 
 **Parameters**
 
@@ -7388,6 +7733,7 @@ Registers an https endpoint for the event types listed (or "*" for every event s
 | `url` | string | yes | https, a public address, no user name or password. |
 | `description` | string | no |  |
 | `events` | array of string | yes | Event types sent to clients (those marked x-vaspro-webhook in docs/events/), or ["*"] for all of them. |
+| `environment` | string: `live`, `sandbox` | no | Which events the endpoint receives; fixed once created. |
 
 Example:
 
@@ -7395,6 +7741,7 @@ Example:
 {
   "url": "https://hooks.example.com/vaspro",
   "description": "Order updates",
+  "environment": "live",
   "events": [
     "payment_intent.succeeded",
     "wallet.credited"
@@ -7410,6 +7757,7 @@ Example:
 | `url` | string | yes |  |
 | `description` | string | no |  |
 | `status` | string: `pending_verification`, `active`, `disabled` | yes |  |
+| `environment` | string: `live`, `sandbox` | yes | The endpoint receives only events of this environment. |
 | `events` | array of string | yes |  |
 | `verified_at` | string (date-time) | no | The last passed challenge. |
 | `failing_since` | string (date-time) | no | The first failed attempt since the last success; absent while healthy. 72 hours of failure disables the endpoint. |
@@ -7425,6 +7773,7 @@ Example:
   "url": "https://hooks.example.com/vaspro",
   "description": "Order updates",
   "status": "pending_verification",
+  "environment": "live",
   "events": [
     "payment_intent.succeeded",
     "wallet.credited"
@@ -7471,6 +7820,7 @@ GET /v1/webhooks/tenants/{tenantId}/endpoints/{endpointId}
 | `url` | string | yes |  |
 | `description` | string | no |  |
 | `status` | string: `pending_verification`, `active`, `disabled` | yes |  |
+| `environment` | string: `live`, `sandbox` | yes | The endpoint receives only events of this environment. |
 | `events` | array of string | yes |  |
 | `verified_at` | string (date-time) | no | The last passed challenge. |
 | `failing_since` | string (date-time) | no | The first failed attempt since the last success; absent while healthy. 72 hours of failure disables the endpoint. |
@@ -7481,19 +7831,18 @@ GET /v1/webhooks/tenants/{tenantId}/endpoints/{endpointId}
 
 ```json
 {
-  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "url": "https://example.com/path",
-  "description": "string",
-  "status": "pending_verification",
+  "id": "0192c3a1-7f00-7000-8000-0000000000e1",
+  "url": "https://hooks.example.com/vaspro",
+  "description": "Order updates",
+  "status": "active",
+  "environment": "live",
   "events": [
-    "string"
+    "payment_intent.succeeded",
+    "wallet.credited"
   ],
-  "verified_at": "2026-11-05T09:30:00Z",
-  "failing_since": "2026-11-05T09:30:00Z",
-  "disabled_at": "2026-11-05T09:30:00Z",
-  "disabled_reason": "failing",
-  "created_at": "2026-11-05T09:30:00Z",
-  "updated_at": "2026-11-05T09:30:00Z"
+  "verified_at": "2026-11-16T09:01:00Z",
+  "created_at": "2026-11-16T09:00:00Z",
+  "updated_at": "2026-11-16T09:05:00Z"
 }
 ```
 
@@ -7552,6 +7901,7 @@ Example:
 | `url` | string | yes |  |
 | `description` | string | no |  |
 | `status` | string: `pending_verification`, `active`, `disabled` | yes |  |
+| `environment` | string: `live`, `sandbox` | yes | The endpoint receives only events of this environment. |
 | `events` | array of string | yes |  |
 | `verified_at` | string (date-time) | no | The last passed challenge. |
 | `failing_since` | string (date-time) | no | The first failed attempt since the last success; absent while healthy. 72 hours of failure disables the endpoint. |
@@ -7562,19 +7912,18 @@ Example:
 
 ```json
 {
-  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "url": "https://example.com/path",
-  "description": "string",
-  "status": "pending_verification",
+  "id": "0192c3a1-7f00-7000-8000-0000000000e1",
+  "url": "https://hooks.example.com/vaspro",
+  "description": "Order updates",
+  "status": "active",
+  "environment": "live",
   "events": [
-    "string"
+    "payment_intent.succeeded",
+    "wallet.credited"
   ],
-  "verified_at": "2026-11-05T09:30:00Z",
-  "failing_since": "2026-11-05T09:30:00Z",
-  "disabled_at": "2026-11-05T09:30:00Z",
-  "disabled_reason": "failing",
-  "created_at": "2026-11-05T09:30:00Z",
-  "updated_at": "2026-11-05T09:30:00Z"
+  "verified_at": "2026-11-16T09:01:00Z",
+  "created_at": "2026-11-16T09:00:00Z",
+  "updated_at": "2026-11-16T09:05:00Z"
 }
 ```
 
@@ -7648,6 +7997,7 @@ POSTs a signed webhook.verification event whose data.challenge the endpoint must
 | `url` | string | yes |  |
 | `description` | string | no |  |
 | `status` | string: `pending_verification`, `active`, `disabled` | yes |  |
+| `environment` | string: `live`, `sandbox` | yes | The endpoint receives only events of this environment. |
 | `events` | array of string | yes |  |
 | `verified_at` | string (date-time) | no | The last passed challenge. |
 | `failing_since` | string (date-time) | no | The first failed attempt since the last success; absent while healthy. 72 hours of failure disables the endpoint. |
@@ -7658,19 +8008,18 @@ POSTs a signed webhook.verification event whose data.challenge the endpoint must
 
 ```json
 {
-  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "url": "https://example.com/path",
-  "description": "string",
-  "status": "pending_verification",
+  "id": "0192c3a1-7f00-7000-8000-0000000000e1",
+  "url": "https://hooks.example.com/vaspro",
+  "description": "Order updates",
+  "status": "active",
+  "environment": "live",
   "events": [
-    "string"
+    "payment_intent.succeeded",
+    "wallet.credited"
   ],
-  "verified_at": "2026-11-05T09:30:00Z",
-  "failing_since": "2026-11-05T09:30:00Z",
-  "disabled_at": "2026-11-05T09:30:00Z",
-  "disabled_reason": "failing",
-  "created_at": "2026-11-05T09:30:00Z",
-  "updated_at": "2026-11-05T09:30:00Z"
+  "verified_at": "2026-11-16T09:01:00Z",
+  "created_at": "2026-11-16T09:00:00Z",
+  "updated_at": "2026-11-16T09:05:00Z"
 }
 ```
 
@@ -7760,6 +8109,7 @@ The endpoint is disabled (disabled_reason client) and its queued deliveries end 
 | `url` | string | yes |  |
 | `description` | string | no |  |
 | `status` | string: `pending_verification`, `active`, `disabled` | yes |  |
+| `environment` | string: `live`, `sandbox` | yes | The endpoint receives only events of this environment. |
 | `events` | array of string | yes |  |
 | `verified_at` | string (date-time) | no | The last passed challenge. |
 | `failing_since` | string (date-time) | no | The first failed attempt since the last success; absent while healthy. 72 hours of failure disables the endpoint. |
@@ -7770,19 +8120,20 @@ The endpoint is disabled (disabled_reason client) and its queued deliveries end 
 
 ```json
 {
-  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "url": "https://example.com/path",
-  "description": "string",
-  "status": "pending_verification",
+  "id": "0192c3a1-7f00-7000-8000-0000000000e1",
+  "url": "https://hooks.example.com/vaspro",
+  "description": "Order updates",
+  "status": "disabled",
+  "environment": "live",
   "events": [
-    "string"
+    "payment_intent.succeeded",
+    "wallet.credited"
   ],
-  "verified_at": "2026-11-05T09:30:00Z",
-  "failing_since": "2026-11-05T09:30:00Z",
-  "disabled_at": "2026-11-05T09:30:00Z",
-  "disabled_reason": "failing",
-  "created_at": "2026-11-05T09:30:00Z",
-  "updated_at": "2026-11-05T09:30:00Z"
+  "verified_at": "2026-11-16T09:01:00Z",
+  "created_at": "2026-11-16T09:00:00Z",
+  "updated_at": "2026-11-16T09:05:00Z",
+  "disabled_at": "2026-11-16T09:05:00Z",
+  "disabled_reason": "client"
 }
 ```
 
@@ -7820,6 +8171,13 @@ Queues a webhook.test event (data.endpoint_id names the endpoint) through the or
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `environment` | string: `live`, `sandbox` | yes | Its endpoint's. |
+| `last_attempt` | object | no | A delivery's latest attempt; absent before the first. |
+| `last_attempt.attempt` | integer | yes |  |
+| `last_attempt.started_at` | string (date-time) | yes |  |
+| `last_attempt.duration_ms` | integer | yes |  |
+| `last_attempt.outcome` | string: `succeeded`, `http_status`, `timeout`, `connect`, `tls`, `refused_url` | yes |  |
+| `last_attempt.response_status` | integer | no |  |
 | `id` | string | yes |  |
 | `endpoint_id` | string | yes |  |
 | `event_id` | string | yes | Sent as Vaspro-Webhook-Id; the same on every attempt and every replay. |
@@ -7835,18 +8193,16 @@ Queues a webhook.test event (data.endpoint_id names the endpoint) through the or
 
 ```json
 {
-  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "endpoint_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "event_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "event_type": "string",
-  "occurred_at": "2026-11-05T09:30:00Z",
+  "id": "0192c3a1-7f00-7000-8000-0000000000d2",
+  "endpoint_id": "0192c3a1-7f00-7000-8000-0000000000e1",
+  "event_id": "0192c3a1-7f00-7000-8000-0000000000f1",
+  "event_type": "webhook.test",
+  "occurred_at": "2026-11-16T10:00:00Z",
+  "environment": "live",
   "status": "pending",
-  "dead_reason": "attempts_exhausted",
-  "attempts": 1,
-  "next_attempt_at": "2026-11-05T09:30:00Z",
-  "replay_of": "string",
-  "created_at": "2026-11-05T09:30:00Z",
-  "completed_at": "2026-11-05T09:30:00Z"
+  "attempts": 0,
+  "next_attempt_at": "2026-11-16T10:00:00Z",
+  "created_at": "2026-11-16T10:00:00Z"
 }
 ```
 
@@ -7870,25 +8226,34 @@ GET /v1/webhooks/tenants/{tenantId}/deliveries
 **Auth:** session token (`Authorization: Bearer <session_token>`)  
 **Operation ID:** `listWebhookDeliveries`
 
-Every delivery to the account's endpoints, newest first, paged with next_cursor. Filter by endpoint, status, event type or event ID (a replay shares its original's event ID). Needs credentials:read.
+Every delivery to the account's endpoints, newest first, paged with next_cursor, each with its environment (its endpoint's) and its latest attempt. Filter by environment, endpoint, status, event type or event ID (a replay shares its original's event ID). For live updates, poll with changed_since: the first page's changes_cursor, then each answer's. That answers only the deliveries created or moved since, in the order they were written, with the same filters. Poll every 2 to 5 seconds, or at once while more is true. A delivery may come more than once; keep the latest. changed_since can't be used with cursor. An attempt's answer (its body and headers) is cleared 30 days after it was made, and a finished delivery is deleted 90 days after it finished. Needs credentials:read.
 
 **Parameters**
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
 | `tenantId` | path | yes | string |  |
+| `environment` | query | no | string: `live`, `sandbox` | live or sandbox; both when left out. |
 | `endpoint_id` | query | no | string |  |
 | `status` | query | no | string: `pending`, `succeeded`, `dead` |  |
 | `event_type` | query | no | string |  |
 | `event_id` | query | no | string |  |
 | `cursor` | query | no | string |  |
+| `changed_since` | query | no | string | A changes_cursor from an earlier answer; only what changed since. |
 | `limit` | query | no | integer |  |
 
-**Response `200`**: A page of the log.
+**Response `200`**: A page of the log, or its changes.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `deliveries` | array of object | yes |  |
+| `deliveries[].environment` | string: `live`, `sandbox` | yes | Its endpoint's. |
+| `deliveries[].last_attempt` | object | no | A delivery's latest attempt; absent before the first. |
+| `deliveries[].last_attempt.attempt` | integer | yes |  |
+| `deliveries[].last_attempt.started_at` | string (date-time) | yes |  |
+| `deliveries[].last_attempt.duration_ms` | integer | yes |  |
+| `deliveries[].last_attempt.outcome` | string: `succeeded`, `http_status`, `timeout`, `connect`, `tls`, `refused_url` | yes |  |
+| `deliveries[].last_attempt.response_status` | integer | no |  |
 | `deliveries[].id` | string | yes |  |
 | `deliveries[].endpoint_id` | string | yes |  |
 | `deliveries[].event_id` | string | yes | Sent as Vaspro-Webhook-Id; the same on every attempt and every replay. |
@@ -7901,7 +8266,9 @@ Every delivery to the account's endpoints, newest first, paged with next_cursor.
 | `deliveries[].replay_of` | string | no |  |
 | `deliveries[].created_at` | string (date-time) | yes |  |
 | `deliveries[].completed_at` | string (date-time) | no |  |
-| `next_cursor` | string | no |  |
+| `next_cursor` | string | no | The next page; absent at the end, and when polling with changed_since. |
+| `changes_cursor` | string | yes | Pass as changed_since to get what changes from here on. |
+| `more` | boolean | no | With changed_since, more changes are ready; poll again now. |
 
 ```json
 {
@@ -7912,13 +8279,22 @@ Every delivery to the account's endpoints, newest first, paged with next_cursor.
       "event_id": "0192c3a1-7f00-7000-8000-0000000000a1",
       "event_type": "wallet.credited",
       "occurred_at": "2026-11-16T09:05:00Z",
+      "environment": "sandbox",
       "status": "succeeded",
       "attempts": 2,
       "created_at": "2026-11-16T09:05:00Z",
-      "completed_at": "2026-11-16T09:05:31Z"
+      "completed_at": "2026-11-16T09:05:31Z",
+      "last_attempt": {
+        "attempt": 2,
+        "started_at": "2026-11-16T09:05:30Z",
+        "duration_ms": 182,
+        "outcome": "succeeded",
+        "response_status": 200
+      }
     }
   ],
-  "next_cursor": "MTc2MzI4MzkwMDAwMDAwMDAwMHwwMTkyYzNhMS03ZjAwLTcwMDAtODAwMC0wMDAwMDAwMDAwZDE"
+  "next_cursor": "MTc2MzI4MzkwMDAwMDAwMDAwMHwwMTkyYzNhMS03ZjAwLTcwMDAtODAwMC0wMDAwMDAwMDAwZDE",
+  "changes_cursor": "YzF8ODEyMzQ"
 }
 ```
 
@@ -7954,6 +8330,13 @@ The exact body every attempt sends, and each attempt with the headers sent (the 
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `environment` | string: `live`, `sandbox` | yes | Its endpoint's. |
+| `last_attempt` | object | no | A delivery's latest attempt; absent before the first. |
+| `last_attempt.attempt` | integer | yes |  |
+| `last_attempt.started_at` | string (date-time) | yes |  |
+| `last_attempt.duration_ms` | integer | yes |  |
+| `last_attempt.outcome` | string: `succeeded`, `http_status`, `timeout`, `connect`, `tls`, `refused_url` | yes |  |
+| `last_attempt.response_status` | integer | no |  |
 | `id` | string | yes |  |
 | `endpoint_id` | string | yes |  |
 | `event_id` | string | yes | Sent as Vaspro-Webhook-Id; the same on every attempt and every replay. |
@@ -7979,35 +8362,33 @@ The exact body every attempt sends, and each attempt with the headers sent (the 
 | `attempt_log[].response_body_encoding` | string: `utf8`, `base64` | no |  |
 | `attempt_log[].response_truncated` | boolean | yes |  |
 | `attempt_log[].error` | string | no | What went wrong when nothing came back. |
+| `attempt_log[].trimmed_at` | string (date-time) | no | When the answer's body and headers were cleared, 30 days after the attempt. |
 
 ```json
 {
-  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "endpoint_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "event_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "event_type": "string",
-  "occurred_at": "2026-11-05T09:30:00Z",
-  "status": "pending",
-  "dead_reason": "attempts_exhausted",
+  "id": "0192c3a1-7f00-7000-8000-0000000000d2",
+  "endpoint_id": "0192c3a1-7f00-7000-8000-0000000000e1",
+  "event_id": "0192c3a1-7f00-7000-8000-0000000000f1",
+  "event_type": "wallet.credited",
+  "occurred_at": "2026-11-16T10:00:00Z",
+  "environment": "live",
+  "status": "succeeded",
   "attempts": 1,
-  "next_attempt_at": "2026-11-05T09:30:00Z",
-  "replay_of": "string",
-  "created_at": "2026-11-05T09:30:00Z",
-  "completed_at": "2026-11-05T09:30:00Z",
-  "body": "string",
+  "created_at": "2026-11-16T10:00:00Z",
+  "completed_at": "2026-11-16T10:00:01Z",
+  "body": "{\"id\":\"0192c3a1-7f00-7000-8000-0000000000f1\",\"type\":\"wallet.credited\",\"version\":1}",
   "attempt_log": [
     {
       "attempt": 1,
-      "started_at": "2026-11-05T09:30:00Z",
-      "duration_ms": 1,
+      "started_at": "2026-11-16T10:00:00Z",
+      "duration_ms": 182,
       "outcome": "succeeded",
-      "request_headers": {},
-      "response_status": 1,
-      "response_headers": {},
-      "response_body": "string",
-      "response_body_encoding": "utf8",
-      "response_truncated": true,
-      "error": "string"
+      "request_headers": {
+        "Vaspro-Webhook-Id": "0192c3a1-7f00-7000-8000-0000000000f1"
+      },
+      "response_status": 200,
+      "response_body": "ok",
+      "response_truncated": false
     }
   ]
 }
@@ -8046,6 +8427,13 @@ A new delivery with the same event ID (Vaspro-Webhook-Id) and the same body, sig
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `environment` | string: `live`, `sandbox` | yes | Its endpoint's. |
+| `last_attempt` | object | no | A delivery's latest attempt; absent before the first. |
+| `last_attempt.attempt` | integer | yes |  |
+| `last_attempt.started_at` | string (date-time) | yes |  |
+| `last_attempt.duration_ms` | integer | yes |  |
+| `last_attempt.outcome` | string: `succeeded`, `http_status`, `timeout`, `connect`, `tls`, `refused_url` | yes |  |
+| `last_attempt.response_status` | integer | no |  |
 | `id` | string | yes |  |
 | `endpoint_id` | string | yes |  |
 | `event_id` | string | yes | Sent as Vaspro-Webhook-Id; the same on every attempt and every replay. |
@@ -8061,18 +8449,17 @@ A new delivery with the same event ID (Vaspro-Webhook-Id) and the same body, sig
 
 ```json
 {
-  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "endpoint_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "event_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
-  "event_type": "string",
-  "occurred_at": "2026-11-05T09:30:00Z",
+  "id": "0192c3a1-7f00-7000-8000-0000000000d2",
+  "endpoint_id": "0192c3a1-7f00-7000-8000-0000000000e1",
+  "event_id": "0192c3a1-7f00-7000-8000-0000000000f1",
+  "event_type": "wallet.credited",
+  "occurred_at": "2026-11-16T10:00:00Z",
+  "environment": "live",
   "status": "pending",
-  "dead_reason": "attempts_exhausted",
-  "attempts": 1,
-  "next_attempt_at": "2026-11-05T09:30:00Z",
-  "replay_of": "string",
-  "created_at": "2026-11-05T09:30:00Z",
-  "completed_at": "2026-11-05T09:30:00Z"
+  "attempts": 0,
+  "next_attempt_at": "2026-11-16T10:00:00Z",
+  "created_at": "2026-11-16T10:00:00Z",
+  "replay_of": "0192c3a1-7f00-7000-8000-0000000000d1"
 }
 ```
 
@@ -10641,6 +11028,1516 @@ Needs contacts:manage.
 
 ---
 
+## Messaging API
+
+### Other
+
+<a id="op-listmessages"></a>
+#### The account's messages
+
+```
+GET /v1/messaging/tenants/{tenantId}/messages
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listMessages`
+
+Newest first, cursor-paged. Filter by status, campaign or the client's own reference. Messages are listed by ID and reference, never searched by number in the URL. Needs messaging:read or sms:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `status` | query | no | string: `accepted`, `queued`, `sent`, `delivered`, `failed`, `expired`, `rejected` |  |
+| `campaign_id` | query | no | string |  |
+| `client_ref` | query | no | string |  |
+| `environment` | query | no | string: `live`, `sandbox` | A dashboard user's filter; an API client sees only its own environment's. |
+| `cursor` | query | no | string | The next_cursor of the page before. |
+| `limit` | query | no | integer |  |
+
+**Response `200`**: A page of messages.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `messages` | array of object | yes |  |
+| `messages[].environment` | string: `live`, `sandbox` | no | sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent. It holds and is charged sandbox money (XTS, shown as "KES (test)"), never live money. |
+| `messages[].explorer_user_id` | string | no | The dashboard user who sent it from the portal's API explorer, which runs as the account's sandbox client. Absent otherwise. |
+| `messages[].id` | string | yes | msg_ and the message's ID (a UUIDv7). |
+| `messages[].auto_buy` | object \| null | no | Present when this message's token hold, or its campaign batch's, bought tokens first through the SMS wallet's auto-buy rule. Every sandbox account's wallet starts with a rule (1,000 tokens when under 100); a live account has one only if the client sets one. |
+| `messages[].auto_buy.tokens` | string | yes | Tokens bought (a decimal). |
+| `messages[].auto_buy.cost_minor` | integer (int64) | yes | What they cost, in minor units of currency. |
+| `messages[].auto_buy.currency` | string | yes | The wallet's currency; XTS is sandbox money. |
+| `messages[].auto_buy.transaction_id` | string | yes | The ledger's purchase, as the wallet's statement shows it. |
+| `messages[].links` | object | no |  |
+| `messages[].links.self` | string | yes | This message. |
+| `messages[].links.timeline` | string | yes | Its statuses, hand-offs, reports and any auto-buy, oldest first. |
+| `messages[].links.balances` | string | no | The account's wallets, present with auto_buy, where the purchase shows. |
+| `messages[].to` | string \| null | no | E.164; null once redacted (90 days after its final status). |
+| `messages[].network` | string \| null | no | The operator (SAFARICOM, AIRTEL_KE, TELKOM_KE, EQUITEL). |
+| `messages[].sender_id` | string | yes |  |
+| `messages[].text` | string \| null | no | Null once redacted. |
+| `messages[].purpose` | string: `transactional`, `promotional` | yes | Transactional (OTPs, alerts, receipts) ignores send windows; promotional doesn't. |
+| `messages[].encoding` | string: `gsm7`, `ucs2` | yes |  |
+| `messages[].segments` | integer | yes |  |
+| `messages[].tokens` | string | yes | SMS tokens it costs (a decimal); 0 when rejected. Charged only when delivered or billable. |
+| `messages[].status` | string: `accepted`, `queued`, `sent`, `delivered`, `failed`, `expired`, `rejected` | yes |  |
+| `messages[].reason_code` | string \| null | no | Why it was rejected, failed or expired (a catalogue code, e.g. CMP-4030, DLR-7001). |
+| `messages[].client_ref` | string \| null | no |  |
+| `messages[].campaign_id` | string \| null | no |  |
+| `messages[].send_after` | string \| null (date-time) | no | When a queued message's window opens. |
+| `messages[].sent_at` | string \| null (date-time) | no |  |
+| `messages[].final_at` | string \| null (date-time) | no |  |
+| `messages[].created_at` | string (date-time) | yes |  |
+| `next_cursor` | string \| null | no |  |
+
+```json
+{
+  "messages": [
+    {
+      "id": "msg_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a601",
+      "to": "+254700000001",
+      "network": "SAFARICOM",
+      "sender_id": "VASPRO",
+      "text": "Your order 4471 is on its way.",
+      "purpose": "transactional",
+      "encoding": "gsm7",
+      "segments": 1,
+      "tokens": "1",
+      "status": "delivered",
+      "client_ref": "order-4471",
+      "sent_at": "2026-11-24T09:15:03Z",
+      "final_at": "2026-11-24T09:15:09Z",
+      "created_at": "2026-11-24T09:15:02Z"
+    }
+  ],
+  "next_cursor": "eyJjIjoiMjAyNi0xMS0yNFQwOToxNTowMloifQ"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-sendmessage"></a>
+#### Send one SMS
+
+```
+POST /v1/messaging/tenants/{tenantId}/messages
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `sendMessage`
+
+Checks the message in order (the number and its operator, the operator's route, the sender ID, the text), then consent, the send window, VASPRO's tier caps and the account's limits, then rates it and holds its tokens. Accepted, it's 202 with the message, `accepted` or `queued` (a promotional message outside the country's hours waits for them unless outside_window is reject). A refusal is answered with its problem and nothing is stored: VAL-4020 (not a number VASPRO can send to), RTE-6001 (no route for the network), RTE-6020 (sender ID not allowed), VAL-4027 (text empty or over 15 segments), CMP-4030 (no consent, or outside the window when refusal was chosen), LIM-4501 to LIM-4506 (a limit or the tier's cap), BAL-4002 (not enough SMS tokens), BAL-4008 (no rate), KYC-4020 (SMS isn't enabled on the account's tier). A repeated Idempotency-Key returns the first answer. Needs messaging:send or sms:send.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `to` | string | yes | The number, in any of the country's usual formats (07…, 01…, 254…, +254… in Kenya). |
+| `sender_id` | string | yes | One of the sender IDs VASPRO sends on in the country (Tier 1), matched ignoring case. |
+| `text` | string | yes | At most 15 segments once split; one character outside GSM-7 makes it UCS-2 (67 a segment). |
+| `purpose` | string: `transactional`, `promotional` | yes | Transactional (OTPs, alerts, receipts) ignores send windows; promotional doesn't. |
+| `outside_window` | string: `queue`, `reject` | no | For a promotional message outside the country's hours: queue it for the next opening, or refuse it (CMP-4030). |
+| `client_ref` | string | no | The client's own reference, returned with the message and its events. |
+
+Example:
+
+```json
+{
+  "to": "0700000001",
+  "sender_id": "VASPRO",
+  "text": "Your order 4471 is on its way.",
+  "purpose": "transactional",
+  "client_ref": "order-4471"
+}
+```
+
+**Response `202`**: Accepted; it's sent or queued.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `environment` | string: `live`, `sandbox` | no | sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent. It holds and is charged sandbox money (XTS, shown as "KES (test)"), never live money. |
+| `explorer_user_id` | string | no | The dashboard user who sent it from the portal's API explorer, which runs as the account's sandbox client. Absent otherwise. |
+| `id` | string | yes | msg_ and the message's ID (a UUIDv7). |
+| `auto_buy` | object \| null | no | Present when this message's token hold, or its campaign batch's, bought tokens first through the SMS wallet's auto-buy rule. Every sandbox account's wallet starts with a rule (1,000 tokens when under 100); a live account has one only if the client sets one. |
+| `auto_buy.tokens` | string | yes | Tokens bought (a decimal). |
+| `auto_buy.cost_minor` | integer (int64) | yes | What they cost, in minor units of currency. |
+| `auto_buy.currency` | string | yes | The wallet's currency; XTS is sandbox money. |
+| `auto_buy.transaction_id` | string | yes | The ledger's purchase, as the wallet's statement shows it. |
+| `links` | object | no |  |
+| `links.self` | string | yes | This message. |
+| `links.timeline` | string | yes | Its statuses, hand-offs, reports and any auto-buy, oldest first. |
+| `links.balances` | string | no | The account's wallets, present with auto_buy, where the purchase shows. |
+| `to` | string \| null | no | E.164; null once redacted (90 days after its final status). |
+| `network` | string \| null | no | The operator (SAFARICOM, AIRTEL_KE, TELKOM_KE, EQUITEL). |
+| `sender_id` | string | yes |  |
+| `text` | string \| null | no | Null once redacted. |
+| `purpose` | string: `transactional`, `promotional` | yes | Transactional (OTPs, alerts, receipts) ignores send windows; promotional doesn't. |
+| `encoding` | string: `gsm7`, `ucs2` | yes |  |
+| `segments` | integer | yes |  |
+| `tokens` | string | yes | SMS tokens it costs (a decimal); 0 when rejected. Charged only when delivered or billable. |
+| `status` | string: `accepted`, `queued`, `sent`, `delivered`, `failed`, `expired`, `rejected` | yes |  |
+| `reason_code` | string \| null | no | Why it was rejected, failed or expired (a catalogue code, e.g. CMP-4030, DLR-7001). |
+| `client_ref` | string \| null | no |  |
+| `campaign_id` | string \| null | no |  |
+| `send_after` | string \| null (date-time) | no | When a queued message's window opens. |
+| `sent_at` | string \| null (date-time) | no |  |
+| `final_at` | string \| null (date-time) | no |  |
+| `created_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "msg_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a601",
+  "to": "+254700000001",
+  "network": "SAFARICOM",
+  "sender_id": "VASPRO",
+  "text": "Your order 4471 is on its way.",
+  "purpose": "transactional",
+  "encoding": "gsm7",
+  "segments": 1,
+  "tokens": "1",
+  "status": "accepted",
+  "client_ref": "order-4471",
+  "created_at": "2026-11-24T09:15:02Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4020` | 422 | Phone number not valid | The number isn't a mobile number in the account's country, in any of its usual formats (07…, 01…, 254…, +254… in Kenya), or a valid international number starting with + or 00. The detail says whether it has letters, the wrong length, or isn't a mobile. |
+| `RTE-6001` | 422 | No route for this network | The number's operator has no routing configured in v4 yet, so the message can't be handed to the SMS engine (data model §11; ADR 0014). Nothing was held or charged. |
+| `RTE-6020` | 422 | Sender ID not registered on this network | The chosen sender ID has no route on the destination operator. |
+| `VAL-4027` | 422 | Message text not valid | The text is empty, isn't UTF-8, or needs more than 15 segments (153 GSM-7 characters or 67 UCS-2 units each once it's split; data model §11). |
+| `CMP-4030` | 422 | Blocked by a compliance rule | The request falls outside an allowed send window, or targets a number that opted out, for this country's rules. |
+| `LIM-4501` | 429 | Daily message limit reached | The client's own configured daily send limit for this service has been reached. |
+| `LIM-4506` | 429 | Tier limit reached | The account has reached VASPRO's cap for its verification tier (for example 500 SMS a day on Starter in Kenya). |
+| `BAL-4002` | 402 | No tokens left for this service | The service's token wallet doesn't have enough tokens left (beyond those already held) for this request (system design §8). |
+| `BAL-4008` | 409 | No rate for this service | No rate card is in force for this service in the client's country, so its use can't be charged (task 7.6; the country pack's rate_cards). Nothing was held. |
+| `KYC-4020` | 403 | Account tier too low for this service | The tenant hasn't completed the KYC tier this service requires in this country. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-getmessage"></a>
+#### One message
+
+```
+GET /v1/messaging/tenants/{tenantId}/messages/{messageId}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getMessage`
+
+The message with its number and text (blanked after 90 days). Another account's message, or an unknown one, is VAL-4003. Needs messaging:read or sms:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `messageId` | path | yes | string | The message's msg_ ID. |
+
+**Response `200`**: The message.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `environment` | string: `live`, `sandbox` | no | sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent. It holds and is charged sandbox money (XTS, shown as "KES (test)"), never live money. |
+| `explorer_user_id` | string | no | The dashboard user who sent it from the portal's API explorer, which runs as the account's sandbox client. Absent otherwise. |
+| `id` | string | yes | msg_ and the message's ID (a UUIDv7). |
+| `auto_buy` | object \| null | no | Present when this message's token hold, or its campaign batch's, bought tokens first through the SMS wallet's auto-buy rule. Every sandbox account's wallet starts with a rule (1,000 tokens when under 100); a live account has one only if the client sets one. |
+| `auto_buy.tokens` | string | yes | Tokens bought (a decimal). |
+| `auto_buy.cost_minor` | integer (int64) | yes | What they cost, in minor units of currency. |
+| `auto_buy.currency` | string | yes | The wallet's currency; XTS is sandbox money. |
+| `auto_buy.transaction_id` | string | yes | The ledger's purchase, as the wallet's statement shows it. |
+| `links` | object | no |  |
+| `links.self` | string | yes | This message. |
+| `links.timeline` | string | yes | Its statuses, hand-offs, reports and any auto-buy, oldest first. |
+| `links.balances` | string | no | The account's wallets, present with auto_buy, where the purchase shows. |
+| `to` | string \| null | no | E.164; null once redacted (90 days after its final status). |
+| `network` | string \| null | no | The operator (SAFARICOM, AIRTEL_KE, TELKOM_KE, EQUITEL). |
+| `sender_id` | string | yes |  |
+| `text` | string \| null | no | Null once redacted. |
+| `purpose` | string: `transactional`, `promotional` | yes | Transactional (OTPs, alerts, receipts) ignores send windows; promotional doesn't. |
+| `encoding` | string: `gsm7`, `ucs2` | yes |  |
+| `segments` | integer | yes |  |
+| `tokens` | string | yes | SMS tokens it costs (a decimal); 0 when rejected. Charged only when delivered or billable. |
+| `status` | string: `accepted`, `queued`, `sent`, `delivered`, `failed`, `expired`, `rejected` | yes |  |
+| `reason_code` | string \| null | no | Why it was rejected, failed or expired (a catalogue code, e.g. CMP-4030, DLR-7001). |
+| `client_ref` | string \| null | no |  |
+| `campaign_id` | string \| null | no |  |
+| `send_after` | string \| null (date-time) | no | When a queued message's window opens. |
+| `sent_at` | string \| null (date-time) | no |  |
+| `final_at` | string \| null (date-time) | no |  |
+| `created_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "msg_0193b1d7-0a1b-7c2d-9e3f-405162738495",
+  "to": "+254700000055",
+  "network": "SAFARICOM",
+  "sender_id": "VASPRO",
+  "text": "Your code is 482913.",
+  "purpose": "transactional",
+  "encoding": "gsm7",
+  "segments": 1,
+  "tokens": "1",
+  "status": "failed",
+  "reason_code": "DLR-7003",
+  "client_ref": "otp-90211",
+  "sent_at": "2026-11-24T09:20:01Z",
+  "final_at": "2026-11-24T09:21:40Z",
+  "created_at": "2026-11-24T09:20:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-getmessagetimeline"></a>
+#### A message's timeline
+
+```
+GET /v1/messaging/tenants/{tenantId}/messages/{messageId}/timeline
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getMessageTimeline`
+
+What happened to the message, oldest first: the statuses it reached (with their reasons), each attempt to hand it to the SMS engine (the queue, the attempt and its outcome; a campaign message's are its batch's), and each delivery report about it (Kannel's type, what it said, the stat and err the operator reported, and what it did). Never the report as received: it carries the number. Another account's message, or an unknown one, is VAL-4003. Needs messaging:read or sms:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `messageId` | path | yes | string | The message's msg_ ID. |
+
+**Response `200`**: The timeline.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message_id` | string | yes |  |
+| `entries` | array of object | yes |  |
+| `entries[].at` | string (date-time) | yes |  |
+| `entries[].kind` | string: `status`, `handoff`, `report`, `auto_buy` | yes |  |
+| `entries[].status` | string: `accepted`, `queued`, `sent`, `delivered`, `failed`, `expired`, `rejected` | no |  |
+| `entries[].reason_code` | string | no | Why it reached a status, or the reason a report failed it with. |
+| `entries[].queue` | string | no | The engine's queue a hand-off went to. |
+| `entries[].attempt` | integer | no |  |
+| `entries[].outcome` | string | no | A hand-off's (confirmed, not_routed, nacked, unconfirmed, refused) or a report's (delivered, failed, pending, accepted, unknown). |
+| `entries[].report_type` | integer | no | Kannel's DLR type (1 delivered, 2 failed, 4 buffered, 8 accepted by the SMSC, 16 refused by it). |
+| `entries[].stat` | string | no |  |
+| `entries[].err` | string | no |  |
+| `entries[].effect` | string: `delivered`, `failed`, `sent`, `smsc_accepted`, `resubmitted`, `none` | no | What the report did to the message; none for a repeat or one after a final status. |
+| `entries[].tokens` | string | no | An auto_buy's tokens bought (a decimal). |
+| `entries[].cost_minor` | integer (int64) | no | An auto_buy's cost, in minor units of currency. |
+| `entries[].currency` | string | no | An auto_buy's wallet currency (XTS for sandbox money). |
+| `entries[].transaction_id` | string | no | An auto_buy's ledger purchase. |
+
+```json
+{
+  "message_id": "msg_0193b1d7-0a1b-7c2d-9e3f-405162738495",
+  "entries": [
+    {
+      "at": "2026-11-24T09:20:00Z",
+      "kind": "status",
+      "status": "accepted"
+    },
+    {
+      "at": "2026-11-24T09:20:00.4Z",
+      "kind": "handoff",
+      "queue": "VASPRO_QUICK_3",
+      "attempt": 1,
+      "outcome": "unconfirmed"
+    },
+    {
+      "at": "2026-11-24T09:20:01Z",
+      "kind": "handoff",
+      "queue": "VASPRO_QUICK_3",
+      "attempt": 2,
+      "outcome": "confirmed"
+    },
+    {
+      "at": "2026-11-24T09:20:01Z",
+      "kind": "status",
+      "status": "sent"
+    },
+    {
+      "at": "2026-11-24T09:20:03Z",
+      "kind": "report",
+      "report_type": 8,
+      "outcome": "accepted",
+      "effect": "smsc_accepted"
+    },
+    {
+      "at": "2026-11-24T09:21:40Z",
+      "kind": "report",
+      "report_type": 2,
+      "outcome": "failed",
+      "stat": "UNDELIV",
+      "err": "001",
+      "effect": "failed",
+      "reason_code": "DLR-7099"
+    },
+    {
+      "at": "2026-11-24T09:21:40Z",
+      "kind": "status",
+      "status": "failed",
+      "reason_code": "DLR-7099"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-sendmessagebatch"></a>
+#### Send up to 1,000 SMS
+
+```
+POST /v1/messaging/tenants/{tenantId}/message-batches
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `sendMessageBatch`
+
+One sender, purpose and outside_window for the batch; a number, text and reference for each message. Each message is checked, rated and held on its own: one that's refused is stored as `rejected` with its code and costs nothing, and the rest go ahead. A refusal of the whole request (a malformed body, a sender ID not allowed, SMS not enabled) is its problem, and nothing is stored. Needs messaging:send or sms:send.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `sender_id` | string | yes |  |
+| `purpose` | string: `transactional`, `promotional` | yes | Transactional (OTPs, alerts, receipts) ignores send windows; promotional doesn't. |
+| `outside_window` | string: `queue`, `reject` | no | For a promotional message outside the country's hours: queue it for the next opening, or refuse it (CMP-4030). |
+| `messages` | array of object | yes |  |
+| `messages[].to` | string | yes |  |
+| `messages[].text` | string | yes |  |
+| `messages[].client_ref` | string | no |  |
+
+Example:
+
+```json
+{
+  "sender_id": "VASPRO",
+  "purpose": "promotional",
+  "outside_window": "queue",
+  "messages": [
+    {
+      "to": "+254700000002",
+      "text": "Karibu! 20% off this week. Reply STOP to opt out.",
+      "client_ref": "promo-1"
+    },
+    {
+      "to": "0700000003",
+      "text": "Karibu! 20% off this week. Reply STOP to opt out.",
+      "client_ref": "promo-2"
+    }
+  ]
+}
+```
+
+**Response `202`**: Every message, accepted, queued or rejected, in the order sent.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `accepted` | integer | yes | Accepted or queued. |
+| `rejected` | integer | yes |  |
+| `messages` | array of object | yes |  |
+| `messages[].environment` | string: `live`, `sandbox` | no | sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent. It holds and is charged sandbox money (XTS, shown as "KES (test)"), never live money. |
+| `messages[].explorer_user_id` | string | no | The dashboard user who sent it from the portal's API explorer, which runs as the account's sandbox client. Absent otherwise. |
+| `messages[].id` | string | yes | msg_ and the message's ID (a UUIDv7). |
+| `messages[].auto_buy` | object \| null | no | Present when this message's token hold, or its campaign batch's, bought tokens first through the SMS wallet's auto-buy rule. Every sandbox account's wallet starts with a rule (1,000 tokens when under 100); a live account has one only if the client sets one. |
+| `messages[].auto_buy.tokens` | string | yes | Tokens bought (a decimal). |
+| `messages[].auto_buy.cost_minor` | integer (int64) | yes | What they cost, in minor units of currency. |
+| `messages[].auto_buy.currency` | string | yes | The wallet's currency; XTS is sandbox money. |
+| `messages[].auto_buy.transaction_id` | string | yes | The ledger's purchase, as the wallet's statement shows it. |
+| `messages[].links` | object | no |  |
+| `messages[].links.self` | string | yes | This message. |
+| `messages[].links.timeline` | string | yes | Its statuses, hand-offs, reports and any auto-buy, oldest first. |
+| `messages[].links.balances` | string | no | The account's wallets, present with auto_buy, where the purchase shows. |
+| `messages[].to` | string \| null | no | E.164; null once redacted (90 days after its final status). |
+| `messages[].network` | string \| null | no | The operator (SAFARICOM, AIRTEL_KE, TELKOM_KE, EQUITEL). |
+| `messages[].sender_id` | string | yes |  |
+| `messages[].text` | string \| null | no | Null once redacted. |
+| `messages[].purpose` | string: `transactional`, `promotional` | yes | Transactional (OTPs, alerts, receipts) ignores send windows; promotional doesn't. |
+| `messages[].encoding` | string: `gsm7`, `ucs2` | yes |  |
+| `messages[].segments` | integer | yes |  |
+| `messages[].tokens` | string | yes | SMS tokens it costs (a decimal); 0 when rejected. Charged only when delivered or billable. |
+| `messages[].status` | string: `accepted`, `queued`, `sent`, `delivered`, `failed`, `expired`, `rejected` | yes |  |
+| `messages[].reason_code` | string \| null | no | Why it was rejected, failed or expired (a catalogue code, e.g. CMP-4030, DLR-7001). |
+| `messages[].client_ref` | string \| null | no |  |
+| `messages[].campaign_id` | string \| null | no |  |
+| `messages[].send_after` | string \| null (date-time) | no | When a queued message's window opens. |
+| `messages[].sent_at` | string \| null (date-time) | no |  |
+| `messages[].final_at` | string \| null (date-time) | no |  |
+| `messages[].created_at` | string (date-time) | yes |  |
+
+```json
+{
+  "accepted": 1,
+  "rejected": 1,
+  "messages": [
+    {
+      "id": "msg_0193b3f0-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+      "to": "+254700000002",
+      "network": "SAFARICOM",
+      "sender_id": "VASPRO",
+      "text": "Karibu! 20% off this week. Reply STOP to opt out.",
+      "purpose": "promotional",
+      "encoding": "gsm7",
+      "segments": 1,
+      "tokens": "1",
+      "status": "queued",
+      "client_ref": "promo-1",
+      "send_after": "2026-11-25T05:00:00Z",
+      "created_at": "2026-11-24T20:30:00Z"
+    },
+    {
+      "id": "msg_0193b3f0-1a2b-7c3d-8e4f-5a6b7c8d9e02",
+      "to": "+254700000003",
+      "network": "SAFARICOM",
+      "sender_id": "VASPRO",
+      "text": "Karibu! 20% off this week. Reply STOP to opt out.",
+      "purpose": "promotional",
+      "encoding": "gsm7",
+      "segments": 1,
+      "tokens": "0",
+      "status": "rejected",
+      "reason_code": "CMP-4030",
+      "client_ref": "promo-2",
+      "final_at": "2026-11-24T20:30:00Z",
+      "created_at": "2026-11-24T20:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-listlimits"></a>
+#### The account's limits
+
+```
+GET /v1/messaging/tenants/{tenantId}/limits
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listLimits`
+
+The account's own limits, and VASPRO's caps on its tier, which the account can't change. Needs messaging:read; dashboard only.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+
+**Response `200`**: The limits and caps.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `limits` | array of object | yes |  |
+| `limits[].id` | string | yes |  |
+| `limits[].scope` | string | yes |  |
+| `limits[].scope_ref` | string \| null | no |  |
+| `limits[].metric` | string | yes |  |
+| `limits[].period` | string | yes |  |
+| `limits[].value` | string | yes |  |
+| `limits[].hard` | boolean | yes |  |
+| `limits[].warn_percent` | integer | yes |  |
+| `limits[].updated_at` | string (date-time) | yes |  |
+| `tier_caps` | array of object | yes | VASPRO's caps on the account's tier; the account can't change them. |
+| `tier_caps[].metric` | string | yes | e.g. sms_messages. |
+| `tier_caps[].period` | string | yes |  |
+| `tier_caps[].value` | integer | yes |  |
+
+```json
+{
+  "limits": [
+    {
+      "id": "0193a5f2-7c1e-7b3a-9f00-4c2d8e1a6b55",
+      "scope": "account",
+      "scope_ref": null,
+      "metric": "messages",
+      "period": "day",
+      "value": "20000",
+      "hard": true,
+      "warn_percent": 80,
+      "updated_at": "2026-11-24T08:00:00Z"
+    }
+  ],
+  "tier_caps": [
+    {
+      "metric": "sms_messages",
+      "period": "day",
+      "value": 500
+    },
+    {
+      "metric": "sms_messages",
+      "period": "month",
+      "value": 5000
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-setlimit"></a>
+#### Set a limit
+
+```
+POST /v1/messaging/tenants/{tenantId}/limits
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up  
+**Operation ID:** `setLimit`
+
+One limit per scope, metric and period: setting it again replaces it (200), a new one is 201. A campaign limit's period is campaign, and only a campaign's is. Takes effect at once and is audited. Needs messaging:manage and a fresh step-up (AUTH-4012); dashboard only.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `scope` | string: `account`, `api_client`, `campaign`, `sender_id` | yes |  |
+| `scope_ref` | string | no | The API client's or campaign's ID, or the sender ID; none for the account. |
+| `metric` | string: `messages`, `recipients`, `tokens` | yes |  |
+| `period` | string: `day`, `month`, `campaign` | yes |  |
+| `value` | string | yes | A decimal more than 0; whole for messages and recipients, at most 6 places for tokens. |
+| `hard` | boolean | no | A hard limit refuses (LIM-); a soft one only warns. |
+| `warn_percent` | integer | no |  |
+
+Example:
+
+```json
+{
+  "scope": "account",
+  "metric": "messages",
+  "period": "day",
+  "value": "20000",
+  "hard": true
+}
+```
+
+**Response `201`**: The new limit.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `scope` | string | yes |  |
+| `scope_ref` | string \| null | no |  |
+| `metric` | string | yes |  |
+| `period` | string | yes |  |
+| `value` | string | yes |  |
+| `hard` | boolean | yes |  |
+| `warn_percent` | integer | yes |  |
+| `updated_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "0193a5f2-7c1e-7b3a-9f00-4c2d8e1a6b55",
+  "scope": "account",
+  "scope_ref": null,
+  "metric": "messages",
+  "period": "day",
+  "value": "20000",
+  "hard": true,
+  "warn_percent": 80,
+  "updated_at": "2026-11-24T08:00:00Z"
+}
+```
+
+**Response `200`**: The limit, replaced.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `scope` | string | yes |  |
+| `scope_ref` | string \| null | no |  |
+| `metric` | string | yes |  |
+| `period` | string | yes |  |
+| `value` | string | yes |  |
+| `hard` | boolean | yes |  |
+| `warn_percent` | integer | yes |  |
+| `updated_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "0193a5f2-7c1e-7b3a-9f00-4c2d8e1a6b55",
+  "scope": "account",
+  "scope_ref": null,
+  "metric": "messages",
+  "period": "day",
+  "value": "20000",
+  "hard": true,
+  "warn_percent": 80,
+  "updated_at": "2026-11-24T08:00:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-deletelimit"></a>
+#### Remove a limit
+
+```
+DELETE /v1/messaging/tenants/{tenantId}/limits/{limitId}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up  
+**Operation ID:** `deleteLimit`
+
+Needs messaging:manage and a fresh step-up (AUTH-4012); dashboard only. An unknown limit is VAL-4003.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `limitId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `204`**: Removed.
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-listcampaigns"></a>
+#### The account's campaigns
+
+```
+GET /v1/messaging/tenants/{tenantId}/campaigns
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listCampaigns`
+
+Newest first, cursor-paged, optionally by status. Needs messaging:read or sms:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `status` | query | no | string: `scheduled`, `expanding`, `sending`, `completed`, `cancelled`, `failed` |  |
+| `environment` | query | no | string: `live`, `sandbox` | A dashboard user's filter; an API client sees only its own environment's. |
+| `cursor` | query | no | string | The next_cursor of the page before. |
+| `limit` | query | no | integer |  |
+
+**Response `200`**: A page of campaigns.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `campaigns` | array of object | yes |  |
+| `campaigns[].environment` | string: `live`, `sandbox` | no | sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent or charged. |
+| `campaigns[].id` | string | yes |  |
+| `campaigns[].name` | string | yes |  |
+| `campaigns[].status` | string: `scheduled`, `expanding`, `sending`, `completed`, `cancelled`, `failed` | yes | scheduled until its time; expanding while its recipients are read and handed off; sending once they all have been, until every message is final; completed. failed: refused up front, nothing sent. |
+| `campaigns[].audience` | object | yes |  |
+| `campaigns[].audience.type` | string: `group`, `segment`, `upload` | yes |  |
+| `campaigns[].audience.id` | string (uuid) | yes | A contacts group or segment, or a recipient upload. |
+| `campaigns[].sender_id` | string | yes |  |
+| `campaigns[].text` | string \| null | no | Blanked after 90 days, with its messages'. |
+| `campaigns[].purpose` | string: `transactional`, `promotional` | yes | Transactional (OTPs, alerts, receipts) ignores send windows; promotional doesn't. |
+| `campaigns[].encoding` | string: `gsm7`, `ucs2` | yes |  |
+| `campaigns[].segments` | integer | yes |  |
+| `campaigns[].outside_window` | string: `queue`, `reject` | yes | For a promotional message outside the country's hours: queue it for the next opening, or refuse it (CMP-4030). |
+| `campaigns[].on_shortfall` | string: `cancel`, `send_partial` | yes |  |
+| `campaigns[].pace` | integer | yes |  |
+| `campaigns[].scheduled_at` | string (date-time) | no |  |
+| `campaigns[].started_at` | string (date-time) | no | When the up-front check ran. |
+| `campaigns[].planned` | integer \| null | no | Recipients the up-front check allowed; expansion stops there. |
+| `campaigns[].next_batch_at` | string (date-time) | no | When its next batch may go (its pace, or the send window's next opening). |
+| `campaigns[].expanded_at` | string (date-time) | no |  |
+| `campaigns[].finished_at` | string (date-time) | no |  |
+| `campaigns[].reason_code` | string \| null | no | Why it failed up front, or why expansion stopped early (a hold or limit refused mid-way). |
+| `campaigns[].recipients` | integer | yes | Expanded so far, rejected ones and those consent blocked included. |
+| `campaigns[].accepted` | integer | yes |  |
+| `campaigns[].rejected` | integer | yes |  |
+| `campaigns[].delivered` | integer | yes |  |
+| `campaigns[].failed` | integer | yes |  |
+| `campaigns[].expired` | integer | yes |  |
+| `campaigns[].created_at` | string (date-time) | yes |  |
+| `next_cursor` | string \| null | no |  |
+
+```json
+{
+  "campaigns": [
+    {
+      "id": "0193b1e2-3c4d-7e5f-8061-728394a5b6c7",
+      "name": "November launch",
+      "status": "completed",
+      "audience": {
+        "type": "group",
+        "id": "0193b1e0-1a2b-7c3d-8e4f-506172839405"
+      },
+      "sender_id": "VASPRO",
+      "text": "Karibu! Your account is ready. Reply STOP to opt out.",
+      "purpose": "promotional",
+      "encoding": "gsm7",
+      "segments": 1,
+      "outside_window": "queue",
+      "on_shortfall": "cancel",
+      "pace": 60,
+      "scheduled_at": "2026-11-25T06:00:00Z",
+      "started_at": "2026-11-25T06:00:00Z",
+      "planned": 1200,
+      "expanded_at": "2026-11-25T06:00:03Z",
+      "finished_at": "2026-11-25T06:12:40Z",
+      "recipients": 1240,
+      "accepted": 1200,
+      "rejected": 40,
+      "delivered": 1180,
+      "failed": 15,
+      "expired": 5,
+      "created_at": "2026-11-24T15:02:11Z"
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-createcampaign"></a>
+#### Schedule a campaign
+
+```
+POST /v1/messaging/tenants/{tenantId}/campaigns
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `createCampaign`
+
+One text from one of the country's sender IDs to a contacts group or segment, or to a ready recipient upload (which the campaign then takes; one campaign per upload, VAL-4028 otherwise). The text and sender are checked now (VAL-4027, RTE-6020); at scheduled_at (now when it's left out or past) the campaign is checked once up front: every recipient consent allows, at the highest rate among the networks VASPRO can reach, against the SMS tokens available and the account's hard limits and tier caps. When they can't cover everyone it fails with BAL-4002 or the limit's LIM- code, or, with on_shortfall send_partial, goes to as many as fit in audience order. It's then expanded a page at a time, each page a hand-off batch of up to 500 messages with its own token hold, handed to the SMS engine at pace batches a minute. A promotional campaign expands only inside the country's hours, pausing at their close; with outside_window reject it can't be scheduled outside them (CMP-4030). Each recipient is checked as a batch's are and a refused one stored rejected with its code; a number named twice is sent once. Needs messaging:manage or sms:send.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes |  |
+| `sender_id` | string | yes |  |
+| `text` | string | yes |  |
+| `purpose` | string: `transactional`, `promotional` | yes | Transactional (OTPs, alerts, receipts) ignores send windows; promotional doesn't. |
+| `audience` | object | yes |  |
+| `audience.type` | string: `group`, `segment`, `upload` | yes |  |
+| `audience.id` | string (uuid) | yes | A contacts group or segment, or a recipient upload. |
+| `scheduled_at` | string (date-time) | no |  |
+| `outside_window` | string: `queue`, `reject` | no | For a promotional message outside the country's hours: queue it for the next opening, or refuse it (CMP-4030). |
+| `on_shortfall` | string: `cancel`, `send_partial` | no |  |
+| `pace` | integer | no | Hand-off batches of up to 500 a minute; 60 when left out. A configured ceiling may be lower. |
+
+Example:
+
+```json
+{
+  "name": "November launch",
+  "sender_id": "VASPRO",
+  "text": "Karibu! Your account is ready. Reply STOP to opt out.",
+  "purpose": "promotional",
+  "audience": {
+    "type": "group",
+    "id": "0193b1e0-1a2b-7c3d-8e4f-506172839405"
+  },
+  "scheduled_at": "2026-11-25T06:00:00Z",
+  "on_shortfall": "cancel",
+  "pace": 60
+}
+```
+
+**Response `201`**: Scheduled.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `environment` | string: `live`, `sandbox` | no | sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent or charged. |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `status` | string: `scheduled`, `expanding`, `sending`, `completed`, `cancelled`, `failed` | yes | scheduled until its time; expanding while its recipients are read and handed off; sending once they all have been, until every message is final; completed. failed: refused up front, nothing sent. |
+| `audience` | object | yes |  |
+| `audience.type` | string: `group`, `segment`, `upload` | yes |  |
+| `audience.id` | string (uuid) | yes | A contacts group or segment, or a recipient upload. |
+| `sender_id` | string | yes |  |
+| `text` | string \| null | no | Blanked after 90 days, with its messages'. |
+| `purpose` | string: `transactional`, `promotional` | yes | Transactional (OTPs, alerts, receipts) ignores send windows; promotional doesn't. |
+| `encoding` | string: `gsm7`, `ucs2` | yes |  |
+| `segments` | integer | yes |  |
+| `outside_window` | string: `queue`, `reject` | yes | For a promotional message outside the country's hours: queue it for the next opening, or refuse it (CMP-4030). |
+| `on_shortfall` | string: `cancel`, `send_partial` | yes |  |
+| `pace` | integer | yes |  |
+| `scheduled_at` | string (date-time) | no |  |
+| `started_at` | string (date-time) | no | When the up-front check ran. |
+| `planned` | integer \| null | no | Recipients the up-front check allowed; expansion stops there. |
+| `next_batch_at` | string (date-time) | no | When its next batch may go (its pace, or the send window's next opening). |
+| `expanded_at` | string (date-time) | no |  |
+| `finished_at` | string (date-time) | no |  |
+| `reason_code` | string \| null | no | Why it failed up front, or why expansion stopped early (a hold or limit refused mid-way). |
+| `recipients` | integer | yes | Expanded so far, rejected ones and those consent blocked included. |
+| `accepted` | integer | yes |  |
+| `rejected` | integer | yes |  |
+| `delivered` | integer | yes |  |
+| `failed` | integer | yes |  |
+| `expired` | integer | yes |  |
+| `created_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1e2-3c4d-7e5f-8061-728394a5b6c7",
+  "name": "November launch",
+  "status": "scheduled",
+  "audience": {
+    "type": "group",
+    "id": "0193b1e0-1a2b-7c3d-8e4f-506172839405"
+  },
+  "sender_id": "VASPRO",
+  "text": "Karibu! Your account is ready. Reply STOP to opt out.",
+  "purpose": "promotional",
+  "encoding": "gsm7",
+  "segments": 1,
+  "outside_window": "queue",
+  "on_shortfall": "cancel",
+  "pace": 60,
+  "scheduled_at": "2026-11-25T06:00:00Z",
+  "recipients": 0,
+  "accepted": 0,
+  "rejected": 0,
+  "delivered": 0,
+  "failed": 0,
+  "expired": 0,
+  "created_at": "2026-11-24T15:02:11Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4028` | 409 | Campaign or upload not in a state for this | The campaign has already been handed off, finished or cancelled, so it can't be cancelled; or the recipient upload isn't awaiting its file, isn't ready (still being checked, refused or expired), its file was deleted, or another campaign has taken it (task 7.11). |
+| `VAL-4027` | 422 | Message text not valid | The text is empty, isn't UTF-8, or needs more than 15 segments (153 GSM-7 characters or 67 UCS-2 units each once it's split; data model §11). |
+| `RTE-6020` | 422 | Sender ID not registered on this network | The chosen sender ID has no route on the destination operator. |
+| `BAL-4002` | 402 | No tokens left for this service | The service's token wallet doesn't have enough tokens left (beyond those already held) for this request (system design §8). |
+| `CMP-4030` | 422 | Blocked by a compliance rule | The request falls outside an allowed send window, or targets a number that opted out, for this country's rules. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-getcampaign"></a>
+#### One campaign
+
+```
+GET /v1/messaging/tenants/{tenantId}/campaigns/{campaignId}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getCampaign`
+
+Its progress: recipients expanded, accepted and rejected, then delivered, failed and expired as reports arrive. Its messages are listMessages with campaign_id. Needs messaging:read or sms:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `campaignId` | path | yes | string |  |
+
+**Response `200`**: The campaign.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `environment` | string: `live`, `sandbox` | no | sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent or charged. |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `status` | string: `scheduled`, `expanding`, `sending`, `completed`, `cancelled`, `failed` | yes | scheduled until its time; expanding while its recipients are read and handed off; sending once they all have been, until every message is final; completed. failed: refused up front, nothing sent. |
+| `audience` | object | yes |  |
+| `audience.type` | string: `group`, `segment`, `upload` | yes |  |
+| `audience.id` | string (uuid) | yes | A contacts group or segment, or a recipient upload. |
+| `sender_id` | string | yes |  |
+| `text` | string \| null | no | Blanked after 90 days, with its messages'. |
+| `purpose` | string: `transactional`, `promotional` | yes | Transactional (OTPs, alerts, receipts) ignores send windows; promotional doesn't. |
+| `encoding` | string: `gsm7`, `ucs2` | yes |  |
+| `segments` | integer | yes |  |
+| `outside_window` | string: `queue`, `reject` | yes | For a promotional message outside the country's hours: queue it for the next opening, or refuse it (CMP-4030). |
+| `on_shortfall` | string: `cancel`, `send_partial` | yes |  |
+| `pace` | integer | yes |  |
+| `scheduled_at` | string (date-time) | no |  |
+| `started_at` | string (date-time) | no | When the up-front check ran. |
+| `planned` | integer \| null | no | Recipients the up-front check allowed; expansion stops there. |
+| `next_batch_at` | string (date-time) | no | When its next batch may go (its pace, or the send window's next opening). |
+| `expanded_at` | string (date-time) | no |  |
+| `finished_at` | string (date-time) | no |  |
+| `reason_code` | string \| null | no | Why it failed up front, or why expansion stopped early (a hold or limit refused mid-way). |
+| `recipients` | integer | yes | Expanded so far, rejected ones and those consent blocked included. |
+| `accepted` | integer | yes |  |
+| `rejected` | integer | yes |  |
+| `delivered` | integer | yes |  |
+| `failed` | integer | yes |  |
+| `expired` | integer | yes |  |
+| `created_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1e2-3c4d-7e5f-8061-728394a5b6c7",
+  "name": "November launch",
+  "status": "sending",
+  "audience": {
+    "type": "upload",
+    "id": "0193b1e1-2b3c-7d4e-8f50-61728394a5b6"
+  },
+  "sender_id": "VASPRO",
+  "text": "Your statement for November is ready.",
+  "purpose": "transactional",
+  "encoding": "gsm7",
+  "segments": 1,
+  "outside_window": "queue",
+  "on_shortfall": "send_partial",
+  "pace": 120,
+  "scheduled_at": "2026-11-25T06:00:00Z",
+  "started_at": "2026-11-25T06:00:00Z",
+  "planned": 800,
+  "expanded_at": "2026-11-25T06:00:07Z",
+  "reason_code": "BAL-4002",
+  "recipients": 812,
+  "accepted": 800,
+  "rejected": 12,
+  "delivered": 640,
+  "failed": 3,
+  "expired": 0,
+  "created_at": "2026-11-24T15:02:11Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-cancelcampaign"></a>
+#### Cancel a campaign
+
+```
+POST /v1/messaging/tenants/{tenantId}/campaigns/{campaignId}/cancellation
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `cancelCampaign`
+
+Stops a scheduled or expanding campaign: nothing more is expanded, and messages already handed off carry on. Once it's sending or final, VAL-4028. Needs messaging:manage or sms:send.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `campaignId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: Cancelled.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `environment` | string: `live`, `sandbox` | no | sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent or charged. |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `status` | string: `scheduled`, `expanding`, `sending`, `completed`, `cancelled`, `failed` | yes | scheduled until its time; expanding while its recipients are read and handed off; sending once they all have been, until every message is final; completed. failed: refused up front, nothing sent. |
+| `audience` | object | yes |  |
+| `audience.type` | string: `group`, `segment`, `upload` | yes |  |
+| `audience.id` | string (uuid) | yes | A contacts group or segment, or a recipient upload. |
+| `sender_id` | string | yes |  |
+| `text` | string \| null | no | Blanked after 90 days, with its messages'. |
+| `purpose` | string: `transactional`, `promotional` | yes | Transactional (OTPs, alerts, receipts) ignores send windows; promotional doesn't. |
+| `encoding` | string: `gsm7`, `ucs2` | yes |  |
+| `segments` | integer | yes |  |
+| `outside_window` | string: `queue`, `reject` | yes | For a promotional message outside the country's hours: queue it for the next opening, or refuse it (CMP-4030). |
+| `on_shortfall` | string: `cancel`, `send_partial` | yes |  |
+| `pace` | integer | yes |  |
+| `scheduled_at` | string (date-time) | no |  |
+| `started_at` | string (date-time) | no | When the up-front check ran. |
+| `planned` | integer \| null | no | Recipients the up-front check allowed; expansion stops there. |
+| `next_batch_at` | string (date-time) | no | When its next batch may go (its pace, or the send window's next opening). |
+| `expanded_at` | string (date-time) | no |  |
+| `finished_at` | string (date-time) | no |  |
+| `reason_code` | string \| null | no | Why it failed up front, or why expansion stopped early (a hold or limit refused mid-way). |
+| `recipients` | integer | yes | Expanded so far, rejected ones and those consent blocked included. |
+| `accepted` | integer | yes |  |
+| `rejected` | integer | yes |  |
+| `delivered` | integer | yes |  |
+| `failed` | integer | yes |  |
+| `expired` | integer | yes |  |
+| `created_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1e2-3c4d-7e5f-8061-728394a5b6c7",
+  "name": "November launch",
+  "status": "cancelled",
+  "audience": {
+    "type": "segment",
+    "id": "0193b1e0-9a8b-7c6d-8e5f-4a3b2c1d0e9f"
+  },
+  "sender_id": "VASPRO",
+  "text": "Karibu! Your account is ready. Reply STOP to opt out.",
+  "purpose": "promotional",
+  "encoding": "gsm7",
+  "segments": 1,
+  "outside_window": "queue",
+  "on_shortfall": "cancel",
+  "pace": 60,
+  "scheduled_at": "2026-11-25T06:00:00Z",
+  "finished_at": "2026-11-24T16:00:00Z",
+  "recipients": 0,
+  "accepted": 0,
+  "rejected": 0,
+  "delivered": 0,
+  "failed": 0,
+  "expired": 0,
+  "created_at": "2026-11-24T15:02:11Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4028` | 409 | Campaign or upload not in a state for this | The campaign has already been handed off, finished or cancelled, so it can't be cancelled; or the recipient upload isn't awaiting its file, isn't ready (still being checked, refused or expired), its file was deleted, or another campaign has taken it (task 7.11). |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-createrecipientupload"></a>
+#### Upload a recipient file
+
+```
+POST /v1/messaging/tenants/{tenantId}/recipient-uploads
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `createRecipientUpload`
+
+A signed form for one CSV or XLSX file of at most 20 MB, posted straight to storage. Its header names the number column (phone, msisdn, mobile, number or phone_number); other columns are ignored. Confirm it once posted; it's then scanned and its rows counted. The file is deleted 2 days after a campaign has expanded it, or 2 days after it was refused or left unused. Needs messaging:manage or sms:send.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `file_name` | string | yes |  |
+| `content_type` | string: `text/csv`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | yes |  |
+
+Example:
+
+```json
+{
+  "file_name": "november-recipients.csv",
+  "content_type": "text/csv"
+}
+```
+
+**Response `201`**: The upload and its form.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `upload` | object | yes |  |
+| `upload.id` | string | yes |  |
+| `upload.status` | string: `awaiting_upload`, `scanning`, `ready`, `failed`, `expired` | yes |  |
+| `upload.file_name` | string | yes |  |
+| `upload.content_type` | string | yes |  |
+| `upload.size_bytes` | integer (int64) | no |  |
+| `upload.rows_valid` | integer \| null | no |  |
+| `upload.rows_invalid` | integer \| null | no |  |
+| `upload.reason_code` | string \| null | no |  |
+| `upload.upload_expires_at` | string (date-time) | yes |  |
+| `upload.delete_after` | string (date-time) | no | When its file is deleted; absent while a campaign holds it. |
+| `upload.deleted` | boolean | yes |  |
+| `upload.created_at` | string (date-time) | yes |  |
+| `url` | string | yes | POST the fields and then the file (as "file") here, as multipart/form-data. |
+| `fields` | object | yes |  |
+| `max_bytes` | integer (int64) | yes |  |
+
+```json
+{
+  "upload": {
+    "id": "0193b1e1-2b3c-7d4e-8f50-61728394a5b6",
+    "status": "awaiting_upload",
+    "file_name": "november-recipients.csv",
+    "content_type": "text/csv",
+    "upload_expires_at": "2026-11-24T15:17:11Z",
+    "delete_after": "2026-11-26T15:17:11Z",
+    "deleted": false,
+    "created_at": "2026-11-24T15:02:11Z"
+  },
+  "url": "https://files.example.test/messaging",
+  "fields": {
+    "key": "quarantine/0193b1d0-0000-7000-8000-000000000001/0193b1e1-2b3c-7d4e-8f50-61728394a5b6",
+    "policy": "eyJleHBpcmF0aW9uIjoiMjAyNi0xMS0yNFQxNToxNzoxMVoifQ",
+    "x-amz-signature": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+  },
+  "max_bytes": 20971520
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-getrecipientupload"></a>
+#### One recipient upload
+
+```
+GET /v1/messaging/tenants/{tenantId}/recipient-uploads/{uploadId}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getRecipientUpload`
+
+Ready with its valid and invalid rows counted, or failed with its code (VAL-4007 not CSV or XLSX, VAL-4008 empty or too large, VAL-4009 malware, VAL-4022 unreadable or no number column). Needs messaging:read or sms:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `uploadId` | path | yes | string |  |
+
+**Response `200`**: The upload.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `status` | string: `awaiting_upload`, `scanning`, `ready`, `failed`, `expired` | yes |  |
+| `file_name` | string | yes |  |
+| `content_type` | string | yes |  |
+| `size_bytes` | integer (int64) | no |  |
+| `rows_valid` | integer \| null | no |  |
+| `rows_invalid` | integer \| null | no |  |
+| `reason_code` | string \| null | no |  |
+| `upload_expires_at` | string (date-time) | yes |  |
+| `delete_after` | string (date-time) | no | When its file is deleted; absent while a campaign holds it. |
+| `deleted` | boolean | yes |  |
+| `created_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1e1-2b3c-7d4e-8f50-61728394a5b6",
+  "status": "ready",
+  "file_name": "november-recipients.csv",
+  "content_type": "text/csv",
+  "size_bytes": 24180,
+  "rows_valid": 1198,
+  "rows_invalid": 2,
+  "upload_expires_at": "2026-11-24T15:17:11Z",
+  "delete_after": "2026-11-26T15:04:02Z",
+  "deleted": false,
+  "created_at": "2026-11-24T15:02:11Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4007` | 415 | File type not allowed | Documents must be PDF, JPEG or PNG files. The type is read from the file itself, not its name. |
+| `VAL-4008` | 413 | File too large | Documents are limited to 10 MB. |
+| `VAL-4009` | 422 | File failed the virus scan | The virus scanner found something in the file, so it wasn't stored. |
+| `VAL-4022` | 422 | Import file can't be read | The file isn't a readable CSV or XLSX, has no column for the phone number, has two columns for one field, or is over the row limit. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-confirmrecipientupload"></a>
+#### Confirm a recipient file is uploaded
+
+```
+POST /v1/messaging/tenants/{tenantId}/recipient-uploads/{uploadId}/confirmation
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `confirmRecipientUpload`
+
+Starts its scan and count. Only while its form works and only once (VAL-4028). Needs messaging:manage or sms:send.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `uploadId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `202`**: Being scanned.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `status` | string: `awaiting_upload`, `scanning`, `ready`, `failed`, `expired` | yes |  |
+| `file_name` | string | yes |  |
+| `content_type` | string | yes |  |
+| `size_bytes` | integer (int64) | no |  |
+| `rows_valid` | integer \| null | no |  |
+| `rows_invalid` | integer \| null | no |  |
+| `reason_code` | string \| null | no |  |
+| `upload_expires_at` | string (date-time) | yes |  |
+| `delete_after` | string (date-time) | no | When its file is deleted; absent while a campaign holds it. |
+| `deleted` | boolean | yes |  |
+| `created_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1e1-2b3c-7d4e-8f50-61728394a5b6",
+  "status": "scanning",
+  "file_name": "november-recipients.csv",
+  "content_type": "text/csv",
+  "upload_expires_at": "2026-11-24T15:17:11Z",
+  "delete_after": "2026-11-26T15:17:11Z",
+  "deleted": false,
+  "created_at": "2026-11-24T15:02:11Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4028` | 409 | Campaign or upload not in a state for this | The campaign has already been handed off, finished or cancelled, so it can't be cancelled; or the recipient upload isn't awaiting its file, isn't ready (still being checked, refused or expired), its file was deleted, or another campaign has taken it (task 7.11). |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-receivedeliveryreport"></a>
+#### Receive a delivery report (the SMS engine only)
+
+```
+GET /v1/messaging/dlr/{source}/{token}
+```
+
+**Auth:** none  
+**Operation ID:** `receiveDeliveryReport`
+
+Called by the SMS engine, not by clients, at the dlr_url v4 sent with each message: no session and no Idempotency-Key. The caller's address must be in the engine's configured ranges and the token must match the source; otherwise AUTH-4013 and nothing is stored. Any other report is answered 200, even one v4 can't read or match, which is kept apart for staff. The kannel_v3 fields are v3's: type (Kannel's %d), message_id (the correlator), dlrvalue (%A) and the rest, all kept raw. A repeat of a correlator, type and dlrvalue changes nothing.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `type` | query | no | string |  |
+| `message_id` | query | no | string |  |
+| `dlrvalue` | query | no | string |  |
+| `MSISDN` | query | no | string |  |
+
+**Response `200`**: Received.
+
+Body: the raw file (`text/plain`).
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4013` | 401 | HMAC signature invalid or request expired | The request's X-Signature doesn't match its method, path, body and timestamp; the timestamp is outside the 5-minute validity window; or the nonce has already been used. Deliberately not distinguished in the response. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-receivedeliveryreportform"></a>
+#### Receive a delivery report as a form (the SMS engine only)
+
+```
+POST /v1/messaging/dlr/{source}/{token}
+```
+
+**Auth:** none  
+**Operation ID:** `receiveDeliveryReportForm`
+
+The same report as a form body, as v3's endpoint also took it. Fields in the query are read too.
+
+**Request body** (`application/x-www-form-urlencoded`)
+
+Example:
+
+```
+
+```
+
+**Response `200`**: Received.
+
+Body: the raw file (`text/plain`).
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+---
+
+## Gateway API
+
+### Other
+
+<a id="op-listnotices"></a>
+#### Active deprecation notices, for the portal's banner
+
+```
+GET /v1/notices
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listNotices`
+
+Every operation that's deprecated, with when it was announced and when it stops working, soonest first. The portal shows a banner while the list isn't empty; each notice links to the changelog and names its replacement when there is one. A deprecated operation keeps working until its sunset, and its answers carry Deprecation and Sunset headers.
+
+**Response `200`**: The notices; empty when nothing is deprecated.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `notices` | array of object | yes |  |
+| `notices[].operation_id` | string | yes |  |
+| `notices[].method` | string | yes |  |
+| `notices[].path` | string | yes |  |
+| `notices[].summary` | string | no |  |
+| `notices[].replacement` | string | no | The operation to use instead. |
+| `notices[].deprecated_at` | string (date) | yes |  |
+| `notices[].sunset_at` | string (date) | yes | The day it stops working. |
+
+```json
+{
+  "notices": [
+    {
+      "operation_id": "getMessageV1",
+      "method": "GET",
+      "path": "/v1/messaging/tenants/{tenantId}/messages/{messageId}",
+      "summary": "One message",
+      "replacement": "getMessage",
+      "deprecated_at": "2027-01-04",
+      "sunset_at": "2027-07-05"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+
+
+---
+
 ## Error catalogue
 
 Every code the platform defines. Codes from families that aren't live yet (messaging, routing, payments) are listed so clients can be ready for them.
@@ -10663,6 +12560,7 @@ Every code the platform defines. Codes from families that aren't live yet (messa
 | `AUTH-4024` | 403 | Your role doesn't allow this | You are a member of this account, but your role doesn't include the permission this action needs. | Ask an Admin of the account for a role that allows it. |
 | `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. | Ask VASPRO operations if you believe you should have staff access. |
 | `AUTH-4026` | 403 | Finance lead approval required | The reversal is at or above the country pack's finance-lead threshold, and the approver isn't a finance lead. | Ask a finance lead to approve the reversal. |
+| `AUTH-4027` | 403 | Go-live checklist not complete | Live API credentials need the account's go-live checklist complete, and an item is still missing; the detail names it. | Finish the go-live checklist in the portal (the tier, a first top-up, a verified live webhook endpoint), then create the live credentials. |
 | `KYC-4020` | 403 | Account tier too low for this service | The tenant hasn't completed the KYC tier this service requires in this country. | Complete the next tier's verification, then retry. |
 | `KYC-4021` | 403 | Not an active reseller account | Only an active reseller account can create sub-accounts; this account is direct or a sub-account, or it is suspended or archived. | Ask VASPRO staff to make the account a reseller (it needs the Financial tier), or reactivate it. |
 | `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. | Fix the named field(s) and resubmit. |
@@ -10692,6 +12590,11 @@ Every code the platform defines. Codes from families that aren't live yet (messa
 | `VAL-4024` | 410 | File deleted | Uploaded files and their error reports are deleted 2 days after the import finishes. The import, its counts and its errors remain. | Upload the file again if you need it processed again. |
 | `VAL-4025` | 422 | Segment filter not valid | The filter isn't an "all" or "any" group of conditions, nests more than two levels or has more than 20 conditions, uses an operator its field's type doesn't allow or a value that doesn't suit it, or names an attribute or group the account doesn't have. A saved segment whose attribute or group was deleted since is refused when it's used. The detail names the problem. | Correct the filter, or change the segment to drop the deleted attribute or group. |
 | `VAL-4026` | 409 | Consent withdrawn by the person | The person withdrew this consent themselves, by replying with a stop word or on their preference page, and only they can give it back. | Ask the person to reply with the start word or use their preference page. Recording the withdrawal again is accepted and changes nothing. |
+| `VAL-4027` | 422 | Message text not valid | The text is empty, isn't UTF-8, or needs more than 15 segments. | Send non-empty text that fits in 15 segments. One character outside GSM-7 makes the whole message UCS-2, which fits less per segment. |
+| `VAL-4028` | 409 | Campaign or upload not in a state for this | The campaign has already been handed off, finished or cancelled, so it can't be cancelled; or the recipient upload isn't awaiting its file, isn't ready (still being checked, refused or expired), its file was deleted, or another campaign has taken it. | Read the campaign or upload to see its status. An upload can be used by one campaign; upload the file again for another. |
+| `VAL-4029` | 422 | Sandbox number not reserved | A sandbox credential sends only to the country's reserved test numbers (KE +254700000001 to +254700000099; packs/<cc>/sandbox.yaml), each of which scripts an outcome. | Use a reserved test number, or a live credential for real numbers. |
+| `VAL-4030` | 422 | Payer not on the account's payer allowlist | A live API top-up may prompt only a number registered on the account's payer allowlist. | Add the number to the payer allowlist in the dashboard (billing:manage and a fresh step-up), or top up from the dashboard. |
+| `VAL-4031` | 409 | Payer allowlist full | An account's payer allowlist holds at most 20 numbers. | Remove a number you no longer use, then add the new one. |
 | `BAL-4001` | 402 | Insufficient balance | The wallet's available money doesn't cover the request (a token purchase from the main wallet, or a money hold). | Top up the wallet, or reduce the request. |
 | `BAL-4002` | 402 | No tokens left for this service | The service's token wallet doesn't have enough tokens left (beyond those already held) for this request. | Buy tokens for the service, or turn on auto-buy. |
 | `BAL-4003` | 409 | Hold can't change this way | The hold was already captured, released or expired, or the capture is larger than the hold. | Read the hold's status; capture at most its amount, and only while it's active. |
@@ -10699,13 +12602,24 @@ Every code the platform defines. Codes from families that aren't live yet (messa
 | `BAL-4005` | 409 | No token price for this service | There is no approved list price or deal in force for this service and currency, so tokens can't be bought. | Ask VASPRO to set a price for the service in this currency. |
 | `BAL-4006` | 403 | Account not open | The ledger account is frozen or closed, so it takes no new postings or holds. | Ask VASPRO support why the account was frozen or closed. |
 | `BAL-4007` | 409 | Reversal not covered | The main wallet's available money plus the unused, unheld tokens in the named service wallets don't cover the reversal. | Name more service wallets to claw back from, release holds, or reverse a smaller amount. |
+| `BAL-4008` | 409 | No rate for this service | No rate card is in force for this service in the client's country, so its use can't be charged. Nothing was held. | Contact VASPRO support; this is a configuration problem on VASPRO's side. |
 | `CMP-4030` | 422 | Blocked by a compliance rule | The request falls outside an allowed send window, or targets a number that opted out, for this country's rules. | Resend inside the allowed window, or remove the opted-out recipient. |
+| `RTE-6001` | 422 | No route for this network | The number's operator has no routing configured in v4 yet, so the message can't be handed to the SMS engine. Nothing was held or charged. | Send to a number on another network, or try again once VASPRO has configured this one. |
+| `RTE-6002` | 502 | Couldn't hand the message to the SMS engine | The SMS engine's broker refused, didn't route or didn't confirm the message on every attempt the country allows. It was never sent; its tokens were released. | Send it again. If many messages fail this way, VASPRO is already looking into it. |
 | `RTE-6020` | 422 | Sender ID not registered on this network | The chosen sender ID has no route on the destination operator. | Register the sender ID with that operator, or choose a sender ID that already is. |
 | `DLR-7001` | 200 | Unknown or inactive number | The operator reports the destination number doesn't exist or is inactive. | Confirm the number with the recipient; remove it from future sends if it keeps failing. |
+| `DLR-7003` | 200 | Absent subscriber | The operator couldn't reach the phone (switched off or out of coverage) within its retry period. | Send again later, or reach the person another way. |
+| `DLR-7010` | 200 | No delivery report within the validity period | The message reached the SMS engine, but no final delivery report arrived before its validity (the country pack's sms.validity, counted from when it could first be sent) ran out. It may or may not have reached the handset. | Send it again if it matters. Whether it's charged depends on the country's rules. |
+| `DLR-7099` | 200 | Failed, reason not given | The operator reported the message failed without a reason v4 can map (the country pack's dlr_reasons has no entry for its stat and err), or the SMSC kept refusing it. | Check the number and try again later. If it keeps happening, tell VASPRO the time and message ID. |
 | `RATE-4290` | 429 | Rate limit exceeded | This credential has made more requests than its configured rate limit allows in the current window. | Slow down and retry after the window given in Retry-After. |
 | `SYS-9000` | 500 | Internal error | An unexpected error occurred while handling the request (including a recovered panic). | Retry; if it keeps happening, contact support with the request ID from the response. |
 | `SYS-5030` | 503 | Request timed out | The handler didn't finish within the service's configured timeout. | Retry; if it keeps happening, contact support with the request ID from the response. |
 | `LIM-4501` | 429 | Daily message limit reached | The client's own configured daily send limit for this service has been reached. | Wait for the limit to reset, or raise it in the dashboard. |
+| `LIM-4502` | 429 | Monthly message limit reached | The client's own monthly limit on messages or recipients has been reached. | Wait for the next month, or raise the limit in the dashboard. |
+| `LIM-4503` | 429 | Campaign limit reached | The campaign would pass the client's own limit on its messages or recipients. | Send to fewer recipients, or raise the campaign's limit. |
+| `LIM-4504` | 429 | Daily token spend limit reached | The client's own daily limit on tokens spent has been reached. | Wait for the limit to reset, or raise it in the dashboard. |
+| `LIM-4505` | 429 | Monthly token spend limit reached | The client's own monthly limit on tokens spent has been reached. | Wait for the next month, or raise the limit in the dashboard. |
+| `LIM-4506` | 429 | Tier limit reached | The account has reached VASPRO's cap for its verification tier (for example 500 SMS a day on Starter in Kenya). | Wait for the period to reset, or complete business verification to move to a higher tier. |
 | `PAY-6501` | 422 | Recipient wallet not registered | The destination mobile money account isn't registered with the rail for this payout. | Confirm the recipient's number and that they're registered for this rail. |
 | `PAY-6502` | 504 | Rail timed out, status being checked | The payment rail didn't answer in time, so the outcome isn't known yet. | Don't resend. VASPRO asks the rail for the outcome and updates the payment; check its status. |
 | `PAY-6503` | 422 | Cancelled by the payer | The payer cancelled the payment prompt on their phone. | Start a new payment if the payer wants to try again. |
@@ -10713,3 +12627,5 @@ Every code the platform defines. Codes from families that aren't live yet (messa
 | `PAY-6505` | 422 | Payer has insufficient funds | The payer's mobile money balance couldn't cover the payment. | Ask the payer to add funds, then start a new payment. |
 | `PAY-6506` | 422 | Wrong PIN entered | The payer entered a wrong PIN on the payment prompt. | Start a new payment and ask the payer to enter their PIN carefully. |
 | `PAY-6507` | 503 | Rail refused or unavailable | The payment rail refused the request or couldn't be reached. | Retry later; if it keeps happening, contact support with the request ID from the response. |
+| `PAY-6508` | 504 | No result from the rail | The rail never reported a result for the payment prompt, and asking it found none before the payment expired. Unlike PAY-6504, the rail didn't say the payer failed to respond. | Check the payer's mobile money messages; if they paid, contact support with the payment's ID. Otherwise start a new payment. |
+| `PAY-6509` | 422 | Over the API top-up maximum | A live top-up started by an API client may be at most the country pack's maximum. | Top up in smaller amounts, or top up from the dashboard. |

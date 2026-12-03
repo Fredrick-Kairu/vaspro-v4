@@ -54,6 +54,36 @@ opt_out:
   stop: ["STOP"]
   start: ["START"]
 
+# SMS (task 7.3, data model §11; Phase 7 plan, 23 Nov). A sent message
+# waits 48 hours for a final delivery report, then expires, and an
+# expired message isn't charged until operator terms say otherwise. In
+# Phase 7 clients send only on VASPRO's sender ID (Tier 1); "VASPRO" is
+# v3's (docs/reference/v3/ke-routes), to confirm. A message is handed to
+# the engine at most 5 times (v3's limit for blasts).
+sms:
+  validity: "48h"
+  expired_billable: false
+  sender_ids: ["VASPRO"]
+  handoff_attempts: 5
+  # Delivery reports (task 7.9, OQ-28). A failure whose reason isn't
+  # known (DLR-7099) is charged once the SMSC had accepted the message.
+  # A submission the SMSC refused (Kannel type 16) is handed off again
+  # after these waits, within handoff_attempts. KE's operators haven't
+  # given their stat/err codes, so both tables are empty: every failure
+  # is DLR-7099 and every refusal is retried.
+  bill_unknown_failure: true
+  resubmit_backoff: ["1m", "5m", "15m", "45m"]
+  dlr_reasons: []
+  permanent_errors: []
+
+# Standard rate cards (task 7.6, answered 24 Nov): one SMS token per
+# segment, for every operator and purpose. The ledger syncs these into
+# ledger.rate_cards at startup; a changed rate needs a new date.
+rate_cards:
+  - service: sms
+    tokens_per_event: "1"
+    effective_from: "2026-01-01"
+
 # Business verification (task 2.7): profiles are checked against the
 # Business Registration Service, by staff until a registry integration
 # exists (OQ-08).
@@ -100,3 +130,9 @@ rails:
     capabilities: [stk, c2b, status_query, balance_query, reversal, b2c, b2b]
     status: live
     vaspro_topups: true
+# Live API top-ups' guardrails (task 8.2c-2, OQ-38): at most KES 150,000
+# each (M-Pesa's own single limit is 250,000), and 10 per account in a
+# rolling hour. The payer must be on the account's payer allowlist.
+api_topups:
+  max_amount_minor: 15000000
+  per_hour: 10

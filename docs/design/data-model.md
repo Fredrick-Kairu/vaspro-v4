@@ -352,7 +352,7 @@ CREATE TABLE accounts.tenant_services (                -- choices made at onboar
   PRIMARY KEY (tenant_id, service_code)
 );
 
-CREATE TABLE accounts.tier_caps (                      -- global: staff-set limits, e.g. Tier 1 SMS per day
+CREATE TABLE accounts.tier_caps (                      -- global: staff-set limits, e.g. Tier 1 SMS per day (KE starter seeded in 7.4)
   country_code  char(2) NOT NULL,
   tier          accounts.tier NOT NULL,
   metric        text NOT NULL,                         -- sms_per_day, spend_per_day_minor ...
@@ -551,6 +551,8 @@ CREATE TABLE ledger.rate_cards (             -- how many tokens one event uses; 
 );
 CREATE INDEX rate_cards_lookup ON ledger.rate_cards
   (service_code, country_code, operator_code, tenant_id, effective_from DESC);
+CREATE UNIQUE INDEX rate_cards_key ON ledger.rate_cards       -- added in task 7.6
+  (tenant_id, service_code, country_code, operator_code, variant, effective_from) NULLS NOT DISTINCT;
 
 CREATE TABLE ledger.tax_rates (
   country_code    char(2) NOT NULL,
@@ -1675,7 +1677,7 @@ CREATE TABLE webhooks.delivery_attempts (
 );
 ```
 
-Plus `outbox_events`, `idempotency_keys` and `processed_events` (webhooks consumes every service's events). The standard tenant policy goes on all five tables. A child row references its parent by `(id, tenant_id)`, because a foreign key check ignores row-level security: with a plain reference, a client that learned another client's endpoint ID could attach a secret, subscription or delivery to it. A `webhooks_system` role (NOLOGIN, granted `WITH INHERIT FALSE`, used only through `WithRoleTx`) lets the delivery worker claim due deliveries, read their endpoints and secrets, and record attempts across clients. Updates are limited to status, scheduling and lease columns. Nothing is deleted except subscriptions and idempotency keys: a deleted endpoint keeps its row and log.
+Plus `outbox_events`, `idempotency_keys` and `processed_events` (webhooks consumes every service's events). The standard tenant policy goes on all five tables. A child row references its parent by `(id, tenant_id)`, because a foreign key check ignores row-level security: with a plain reference, a client that learned another client's endpoint ID could attach a secret, subscription or delivery to it. A `webhooks_system` role (NOLOGIN, granted `WITH INHERIT FALSE`, used only through `WithRoleTx`) lets the delivery worker claim due deliveries, read their endpoints and secrets, and record attempts across clients. Updates are limited to status, scheduling and lease columns. The service deletes nothing except subscriptions and idempotency keys: a deleted endpoint keeps its row and log. Only `webhooks_system`'s retention sweep deletes deliveries and their attempts, and clears attempts' answers (task 8.4, below).
 
 **Endpoints**
 
@@ -1759,8 +1761,10 @@ ORDER BY (tenant_id, type, occurred_at, id);
 **Open points**
 
 - **Fields meant for staff:** some events sent to clients carry staff user IDs and reasons (`matched_by` and `reason` on `collection_notice.matched`, `changed_by` on tier changes, `reviewed_by` on KYC decisions). They are sent as published for now. A client-facing projection per event is the alternative.
-- **Retention:** attempts and their responses kept 30 days, deliveries 90 days (proposed, not yet enforced). ClickHouse events are kept for reports, with no limit set.
-- **Sandbox and live:** one set of endpoints per client until Phase 8 adds environments to events.
+- **Retention** (task 8.4, OQ-41, enforced): an attempt's answer (`response_body`, `response_headers`) is cleared 30 days after it started, keeping its status, outcome, timing and request headers, with `trimmed_at` set (a CHECK ties them); a finished delivery and its attempts are deleted 90 days after `completed_at`, an original only once no replay refers to it. Pending deliveries are never deleted. A sweep as `webhooks_system` every `WEBHOOKS_RETENTION_INTERVAL` (1h), in batches of 1,000. ClickHouse events are kept for reports, with no limit set.
+- **The inspector's change feed** (task 8.4): `deliveries.change_xid` is stamped by a trigger with the writing transaction's ID on every insert and update. `listWebhookDeliveries` answers a `changes_cursor` (the snapshot's xmin, read before the rows); polling with `changed_since` returns the deliveries stamped from there on, in stamp order, with `more` and a continuing position when a page is full. A transaction still open at a read has an ID at or above the xmin, so its rows come in a later poll: nothing is missed, and a delivery may come twice. A long-running transaction anywhere in the database holds the xmin back, so polls repeat rows until it ends.
+- **A delivery's environment** is its endpoint's (8.2d); the log filters by it and shows it on every row, with each row's latest attempt. That's the developer's sandbox history; the ClickHouse business reports stay live only.
+- **Sandbox and live:** an endpoint is live or sandbox, fixed when created, and receives only events of its environment (task 8.2d, §12).
 
 ## 10. Contacts and consent (contacts)
 
@@ -2018,12 +2022,453 @@ ADR 0013's choices:
 - **The preference page doesn't name the client** whose messages it controls: contacts has no account's display name, and the page acts for no user, so it can't use accounts' access check. A public name lookup in accounts, or the name stored with the link, would fix it (task 6.4; to decide).
 - **Segment performance** on a million contacts: measured in 6.3 (above), under a second per count. A materialised membership stays the fallback if accounts grow well past that.
 
-## 11. Next parts and open points
+## 11. Messaging (messaging)
+
+> **Drafted for Phase 7 (23 Nov 2026)** from the agreed Phase 7 plan, ADR 0014 and the v3 findings, ahead of the rest of Part 3. SMS only; WhatsApp, Telegram, email and RCS reuse it from Phase 15. To be reviewed with Phase 7's pull request.
+
+Messaging accepts a client's messages, checks them, charges them in tokens, hands them to the existing SMS engine (ADR 0014) and follows them to a final status. It asks other services over gRPC and reads no other schema: accounts for the client's country, zone, tier, services and tier caps (`DescribeTenant`, user-free, so an API client's sends work too; answered 24 Nov), contacts for consent and audiences (`CheckConsent`, `ExpandAudience`), and the ledger for the rate and the holds (`RateFor`, new; `PlaceHold`, `CaptureHold`, `ReleaseHold`). It keeps no SMPP binds or failover state: the engine sends.
+
+**Rules**
+
+- **Nothing moves before acceptance.** A message is validated, checked for compliance and limits, rated and held, in that order (system design §5). A refusal at any step costs nothing. A single send that's refused is answered with its problem and stores nothing; in a batch or campaign each refused recipient is stored as `rejected` with its code, so the client sees which, and holds nothing.
+- **One message per recipient.** Each has a UUIDv7 ID (public `msg_…`) and a correlator from `messaging.sms_correlator_seq` (ADR 0014), sent to the engine as a decimal string. A delivery report finds its message by correlator.
+- **The number decides the operator** through `internal/msisdn` (v3's prefix table, `UNKNOWN` refused, VAL-4020), and the operator decides the routing fields through `internal/routing` (a placeholder or missing network is RTE-6001, new). Phase 7 sends to Kenyan numbers only.
+- **Sender IDs:** in Phase 7, only the pack's VASPRO sender IDs (`sms.sender_ids`); any other is RTE-6020. Clients' own sender IDs are Phase 12's applications.
+- **Charging in tokens.** Tokens for a message = segments × the rate card's `tokens_per_event` for the client, country, operator and purpose, from the ledger (`RateFor`: the client's own card before the standard, a named operator and variant before any, the latest start; none is BAL-4008). Standard cards come from the pack's `rate_cards`, synced by the ledger at startup (answered 24 Nov; KE: 1 per segment). A failure is billable when its reason is billable in the error catalogue (none is today). A single send holds its tokens (`reference_type = 'message'`); a campaign holds per hand-off batch of at most 500 (`'message_batch'`), so a 1,000,000-recipient campaign is about 2,000 holds. A hold expires one hour after the last of its messages could expire. When every message under a hold is final, the hold is captured for the delivered and billable messages (`events` = their count) and the rest released; settlement (ledger §5) does the rest. `expired` is billable only where the pack says (`sms.expired_billable`; KE: no).
+- **Statuses** (system design §5): `accepted` (held) → `queued` (waiting for a send window, a throttle slot or the hand-off) → `sent` (the broker confirmed the hand-off) → `delivered` or `failed`; `expired` (DLR-7010, charged when the pack's `expired_billable` says so, KE not) when no final report arrives within the validity (`sms.validity`, KE 48 hours), counted from when the message could first go (acceptance, or a queued message's window) and stored as `expires_at`, the point its hold also counts from, so the hold always outlives it by an hour (changed in 7.10, OQ-29: §11 first said from `sent_at`); a message never handed off by then fails RTE-6002, not charged, and the worker no longer takes it; a sweep every `MESSAGING_SETTLE_INTERVAL` moves them; `rejected` before sending. A report may arrive before `sent` is recorded (the engine is fast); it's applied anyway. Final statuses never change; a later report is logged, not applied.
+- **Send windows:** a promotional message outside the pack's window, judged in the zone the caller gives (the pack's window zone and a Kenyan client's zone are both Nairobi; a window can run across midnight), is `queued` until it opens, unless the request asked for refusal (`outside_window: reject`, CMP-4030). Transactional messages ignore windows.
+- **Consent:** every recipient is checked with contacts' `CheckConsent` for `sms` and the message's purpose; blocked is `rejected` CMP-4030 with contacts' reason (`opted_out`, `suppressed`, `no_consent`).
+- **Caps and limits:** the tier's caps (`accounts.tier_caps`, OD-04: starter 500 SMS a day, 5,000 a month, seeded by an accounts migration as metric `sms_messages`; answered 24 Nov) and the client's limits (§5.1) are counted in Redis per period in the client's time zone; the lower wins. One script checks every counter a send moves and adds to them all only if none would pass a hard limit (keys `lim:{tenant}:…` share the tenant's hash tag; tokens count in millionths; a counter lives a day past its period). A hard limit refuses (LIM-4501 messages or recipients a day, 4502 a month, 4503 a campaign, 4504 tokens a day, 4505 a month, 4506 the tier's cap), a soft one counts on and reports when it's passed. Warnings fire once per limit and period at 80% (configurable), never for tier caps. A send that fails after counting (the hold, the outbox) is taken back off.
+- **Hand-off and retries:** the messages table is the queue: a worker (`messaging_system`) claims accepted messages, and queued ones whose window has opened, with `FOR UPDATE SKIP LOCKED`, publishes each through the adapter (ADR 0014), logs it in `handoffs` and marks it `sent` on the confirm, in the transaction that holds the rows. A return, a refusal or an unconfirmed publish is retried with the same correlator on the next pass, up to the pack's `sms.handoff_attempts` (KE 5, v3's blast limit), then the message is `failed` RTE-6002, not billable, and its hold released (a release the ledger misses happens at the hold's expiry). One the adapter can never send fails at once (RTE-6001 with no route, otherwise RTE-6002). **A broker that can't be reached counts against no message:** nothing is logged or counted, the messages wait, and an alert is logged once until it's back (built 7.8). A report of a rejected submission (Kannel type 16) is retried the same way (7.9); the engine isn't assumed to retry.
+- **Sandbox:** a sandbox credential's messages go to a simulator, never the engine, and only to the reserved numbers in `packs/<cc>/sandbox.yaml` (`packs/sandbox.schema.json`; KE: +254700000001–099, 01–49 delivered, 50–59 absent subscriber, 60–69 unknown number, 70–79 refused by the SMSC, 80–89 delivered a minute late, 90–99 no report), which script each outcome. Live credentials can't reach the simulator either. **From 8.2b they hold, capture and release sandbox money (XTS) through the ledger as live messages do**, a campaign's batch included; a hold's auto-buy purchase is recorded in `messaging.auto_buys` (one per message or batch, referenced with its tenant) and shown on the message (`auto_buy`, with `links`) and first in its timeline. A sandbox campaign isn't checked for tokens up front: each batch's hold auto-buys, and one that can't be paid stops the campaign there (BAL-4002). §12 has the money.
+  *As built (7.13, OQ-32):* messages and campaigns record their `environment`; a sandbox API client's are `sandbox` (dashboard sessions are live). Any active account may send in sandbox, whatever its tier; a number outside the block is VAL-4029 (stored rejected in a batch or campaign). A sandbox message is rated but holds and charges nothing, and counts against the account's sandbox cap for the day (`daily_cap`, KE 1,000; LIM-4501) rather than its limits or tier caps; its hold is marked settled with no ledger call. The hand-off worker and the batch hand-off claim one environment each: live to the engine, sandbox to the simulator; the engine adapter refuses a sandbox message and the simulator a live one. The simulator writes the number's scripted reports (Kannel's, with a new SMSC ID per submission) to `sandbox_reports`, and a loop delivers them through the report intake as source `sandbox`: delivered (accepted, then delivered after 2 seconds or its delay), absent subscriber and unknown number (accepted, then failed with the file's stat and err, mapped to DLR-7003 and DLR-7001 for sandbox messages), refused (handed off again on the pack's backoff, then failed once the attempts are spent), no report (expires). A report from the other environment is kept unmatched as unknown. A credential reads only its own environment's messages, campaigns and timelines; dashboard users see both, with a filter. Events carry `environment`.
+- **No numbers or text in events** (they land in ClickHouse, §9): events carry the message ID, the client's reference, status, reason and counts. Clients read a message's number and text through the API.
+- **Retention:** a message's number and text are kept 90 days after its final status, then the text is blanked and the number replaced by a keyed hash (`recipient_hash`, so a later lookup by number still works for disputes); statuses, codes, tokens and the hand-off and report logs (with the report's raw text redacted the same way) are kept. A legal call to confirm (Phase 7 plan, question 10).
+- **Personal data** (for the data catalogue): `messages.recipient`, `messages.text`, `campaigns.text`, `delivery_reports.raw` (it carries the number); the campaign's uploaded file (§8, `transient`).
+
+**Delivery reports** (built in 7.9; OQ-28). The engine calls `<public base>/v1/messaging/dlr/<source>/<token>` (the dlr_url ADR 0014 sends, never the client's; `source` names the report's format and its parser, `kannel_v3` for now: v3's /v3/callback/create query, GET or form POST, the correlator in `message_id`, assumed until ADR 0014's question 4 is answered). It's public through the gateway, with no Idempotency-Key, checked by the path token (hex HMAC-SHA256 of the source under `MESSAGING_DLR_TOKEN_KEY`) and by the engine's source ranges (`MESSAGING_DLR_SOURCE_CIDRS`; empty refuses all), else AUTH-4013 with nothing stored. Anything else is answered 200, its body stored as received, as `messaging_system`:
+- a report that can't be read, has no correlator, carries v3's (during dual running) or names no message goes to `unmatched_reports` with its reason;
+- a v4 correlator locks its message; the report is stored once per correlator, Kannel type and SHA-256 of its dlrvalue, with the `stat:` and `err:` read by key (not v3's eighth word); a repeat changes nothing;
+- the type decides (`domain.DecideReport`): 1 delivered (charged); 2 failed with the pack's `dlr_reasons` reason for its operator, stat and err (the entry naming the most wins, err on a tie; none is DLR-7099), charged when the catalogue says so, and DLR-7099 when the pack's `bill_unknown_failure` is on and the SMSC had accepted it (type 8, `smsc_accepted_at`); 8 records the SMSC's acceptance; 4 only marks it sent if the confirm hasn't been recorded; 16 (the SMSC refused the submission) puts a sent message back to `accepted` with `next_handoff_at` after the pack's `resubmit_backoff`, handed off again with the same correlator within `handoff_attempts`, or fails it, never charged, once they're spent or its err is in `permanent_errors`;
+- a final status is sticky: later reports are stored with effect `none`; v3's mistakes (findings §5.3) aren't repeated;
+- a report that makes a message final captures its hold (the tokens, one event) or releases it, after commit; `hold_settled_at` marks it done, and a sweep every `MESSAGING_SETTLE_INTERVAL` retries any the ledger missed. Events come with 7.12.
+
+Safaricom 6D's reports go to a separate service in v3 (ADR 0014, question 4); their format joins when it's known.
+
+**Campaigns.** A campaign names its text, sender, purpose and audience (a contacts group, a segment, or an uploaded file through `platform/uploads`, `transient`, deleted 2 days after the campaign is expanded) and an optional schedule. At its time it's checked up front (balance for every recipient at the rate, limits; the client chooses to send up to a limit or cancel, §5.1), then expanded in pages from contacts' `ExpandAudience` (consent already applied) or the file, each page becoming messages, a hand-off batch and its hold, and handed to `VASPRO_OUTBOX_API`. Never `VASPRO_BULK_COMPOSE` (ADR 0014). Pacing is a batch rate per campaign (configurable). Memory stays flat: one page at a time.
+
+*As built (7.11, OQ-30):*
+- **Creating** (`messaging:manage`, or an API client's `sms:send`) checks the text and sender now, and takes an upload (ready, unused: one campaign per upload; VAL-4028 otherwise). A promotional campaign with `outside_window = reject` can't be scheduled outside the window (CMP-4030).
+- **The up-front check**, at `scheduled_at`: contacts' `CountAudience` (consent applied) or the upload's valid rows, at the highest rate among the networks with a route, against the SMS tokens available (`GetBalances`) and the room the hard limits and tier caps leave (their counters read, not moved). Short, the campaign fails with BAL-4002 or the binding limit's code (nothing stored or held), or with `on_shortfall = send_partial` is `planned` for as many as fit. No rate is BAL-4008; a group or segment gone is VAL-4003, a segment that can't be used VAL-4025; SMS not enabled KYC-4020.
+- **Expansion** runs under a session advisory lock per campaign (one runner across replicas). Each page (`MESSAGING_ENGINE_BATCH_SIZE`, 500) is checked recipient by recipient as a batch's are (the number and route, consent for a file, the rate); duplicates are dropped within the page and against the campaign (`messages_campaign_recipient`, on the hash of the E.164 number); accepted messages are counted against the limits, held as one `message_batch` hold (expiring an hour after the batch's messages could), and stored with the rejected ones, the counts and the cursor (`expand_cursor`: contacts' cursor or the file's row) in one transaction holding the campaign. A page whose hold or count fails stores nothing and gives back what it took; a hold or limit refused mid-way, or a cancellation, ends expansion there (`sending`, with the code in `reason_code`). Expansion stops at `planned`. Consent-blocked contacts count as rejected but have no row.
+- **Pace** is batches a minute (`next_batch_at = now + 1 min / pace`); a runner waits for it up to `MESSAGING_CAMPAIGN_INLINE_WAIT`, else gives the campaign back until it's due. A promotional campaign outside the window pauses with `next_batch_at` at its next opening.
+- **Hand-off:** a held batch goes whole to `VASPRO_OUTBOX_API` with `campaign_id` = `campaigns.engine_id` (a sequence from 9,000,000,000; ADR 0014 point 21), its messages `sent` on the confirm; a failed publish is retried whole with the same correlators up to the pack's `handoff_attempts`, then its messages fail RTE-6002 (`handoff_batches.status = 'failed'`). An SMSC refusal (type 16) of a campaign message is handed off again alone through `VASPRO_QUICK` with the campaign's `engine_id`.
+- **Settlement:** a batch whose messages are all final is captured for its billable messages' tokens (their count as events) or released, then `settled`, its messages' `hold_settled_at` set; a ledger error waits for the next sweep. A campaign in `sending` has its counts brought up to date each sweep and is `completed` once no message is open.
+- **Uploads** (`messaging.uploads`): a signed form (§8), confirmed, then scanned, sealed and counted by messaging_system (rows with a number v4 can send to, and the rest; blank rows skipped; at most 1,000,000), `ready` or `failed` with its code. Its file is deleted 2 days after it was refused or left unused, or, once a campaign takes it (`delete_after` NULL), 2 days after the campaign expanded it or ended.
+
+**Tables**
+
+```sql
+CREATE SCHEMA messaging;
+
+CREATE SEQUENCE messaging.sms_correlator_seq AS bigint
+  START WITH 100000000000000 MINVALUE 100000000000000 MAXVALUE 9999999999999999 NO CYCLE;
+
+CREATE SEQUENCE messaging.campaign_engine_seq AS bigint   -- campaign_id in VASPRO_OUTBOX_API (7.11, OQ-30)
+  START WITH 9000000000 MINVALUE 9000000000 MAXVALUE 9999999999 NO CYCLE;
+
+CREATE TYPE messaging.message_status AS ENUM
+  ('accepted', 'queued', 'sent', 'delivered', 'failed', 'expired', 'rejected');
+
+CREATE TABLE messaging.campaigns (
+  id              uuid PRIMARY KEY,
+  tenant_id       uuid NOT NULL,
+  name            text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
+  status          text NOT NULL CHECK (status IN ('draft', 'scheduled', 'expanding', 'sending', 'completed', 'cancelled', 'failed')),
+  audience_type   text NOT NULL CHECK (audience_type IN ('group', 'segment', 'upload')),
+  audience_id     uuid NOT NULL,                 -- contacts' group or segment, or messaging's upload
+  sender_id       text NOT NULL,
+  text            text,                          -- NULL after retention
+  purpose         text NOT NULL CHECK (purpose IN ('transactional', 'promotional')),
+  environment     text NOT NULL DEFAULT 'live' CHECK (environment IN ('live', 'sandbox')),   -- the credential's (7.13)
+  outside_window  text NOT NULL DEFAULT 'queue' CHECK (outside_window IN ('queue', 'reject')),
+  on_shortfall    text NOT NULL DEFAULT 'cancel' CHECK (on_shortfall IN ('cancel', 'send_partial')),   -- 7.11
+  pace            int NOT NULL DEFAULT 60 CHECK (pace BETWEEN 1 AND 6000),   -- hand-off batches a minute
+  engine_id       bigint NOT NULL UNIQUE DEFAULT nextval('messaging.campaign_engine_seq')
+                  CHECK (engine_id BETWEEN 9000000000 AND 9999999999),
+  encoding        text NOT NULL CHECK (encoding IN ('gsm7', 'ucs2')),
+  segments        int NOT NULL CHECK (segments BETWEEN 1 AND 15),
+  scheduled_at    timestamptz,
+  started_at      timestamptz,                   -- the up-front check ran
+  planned         int CHECK (planned >= 0),      -- recipients it allowed; expansion stops there
+  expand_cursor   text,                          -- where expansion resumes: contacts' cursor or the file's row
+  next_batch_at   timestamptz,                   -- pacing, or the send window's next opening
+  expanded_at     timestamptz,                   -- expansion ended
+  reason_code     text CHECK (reason_code ~ '^(VAL|CMP|LIM|BAL|RTE|KYC)-[0-9]{4}$'),   -- why it failed or stopped early
+  recipients      int NOT NULL DEFAULT 0,        -- expanded so far
+  accepted        int NOT NULL DEFAULT 0,
+  rejected        int NOT NULL DEFAULT 0,
+  delivered       int NOT NULL DEFAULT 0,
+  failed          int NOT NULL DEFAULT 0,
+  expired         int NOT NULL DEFAULT 0,
+  created_by      uuid,                          -- user, or NULL for an API client
+  api_client_id   uuid,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  finished_at     timestamptz,
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  version         int NOT NULL DEFAULT 1,
+  UNIQUE (id, tenant_id),
+  CHECK ((status IN ('completed', 'cancelled', 'failed')) = (finished_at IS NOT NULL)),
+  CHECK (status <> 'failed' OR reason_code IS NOT NULL),
+  CHECK ((status IN ('draft', 'scheduled')) = (started_at IS NULL) OR status IN ('cancelled', 'failed')),
+  CHECK (expanded_at IS NULL OR status IN ('sending', 'completed', 'cancelled'))
+);
+CREATE INDEX campaigns_due ON messaging.campaigns (coalesce(next_batch_at, scheduled_at)) WHERE status IN ('scheduled', 'expanding');
+CREATE INDEX campaigns_sending ON messaging.campaigns (updated_at) WHERE status = 'sending';
+CREATE INDEX campaigns_tenant_created ON messaging.campaigns (tenant_id, created_at DESC, id DESC);
+
+CREATE TABLE messaging.handoff_batches (        -- a campaign's hand-off unit and its hold
+  id              uuid PRIMARY KEY,
+  tenant_id       uuid NOT NULL,
+  campaign_id     uuid NOT NULL,
+  messages        int NOT NULL CHECK (messages BETWEEN 1 AND 1000),
+  tokens          numeric(18,6) NOT NULL CHECK (tokens > 0),
+  status          text NOT NULL CHECK (status IN ('held', 'handed_off', 'failed', 'settled')),
+  handoff_attempts int NOT NULL DEFAULT 0,       -- 7.11: retried whole, same correlators
+  settled_at      timestamptz,                   -- its hold captured or released
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (id, tenant_id),
+  FOREIGN KEY (campaign_id, tenant_id) REFERENCES messaging.campaigns (id, tenant_id),
+  CHECK ((status = 'settled') = (settled_at IS NOT NULL))
+);
+CREATE INDEX handoff_batches_held ON messaging.handoff_batches (created_at) WHERE status = 'held';
+CREATE INDEX handoff_batches_unsettled ON messaging.handoff_batches (created_at) WHERE status IN ('handed_off', 'failed');
+
+CREATE TABLE messaging.messages (
+  id              uuid PRIMARY KEY,              -- msg_…
+  tenant_id       uuid NOT NULL,
+  correlator      bigint NOT NULL UNIQUE DEFAULT nextval('messaging.sms_correlator_seq')
+                  CHECK (correlator BETWEEN 100000000000000 AND 9999999999999999),
+  campaign_id     uuid,
+  batch_id        uuid,                          -- its hold, for a campaign; NULL: held alone
+  client_ref      text CHECK (char_length(client_ref) <= 64),
+  recipient       text CHECK (recipient ~ '^\+[1-9][0-9]{6,14}$'),   -- NULL after retention
+  recipient_hash  bytea NOT NULL,                -- HMAC-SHA256 under a messaging key
+  network         text,                          -- v3's name, from internal/msisdn
+  sender_id       text NOT NULL,
+  text            text,                          -- NULL after retention
+  purpose         text NOT NULL CHECK (purpose IN ('transactional', 'promotional')),
+  environment     text NOT NULL DEFAULT 'live' CHECK (environment IN ('live', 'sandbox')),   -- sandbox: the simulator, never the engine (7.13)
+  encoding        text NOT NULL CHECK (encoding IN ('gsm7', 'ucs2')),
+  segments        int NOT NULL CHECK (segments BETWEEN 1 AND 15),
+  tokens          numeric(18,6) NOT NULL CHECK (tokens >= 0),          -- 0 when rejected
+  status          messaging.message_status NOT NULL,
+  reason_code     text CHECK (reason_code ~ '^(VAL|CMP|LIM|RTE|DLR|BAL|KYC)-[0-9]{4}$'),
+  billable        boolean,                       -- set with a final status
+  send_after      timestamptz,                   -- a queued promotional message's window
+  expires_at      timestamptz,                   -- its deadline: validity from when it could first go (7.10)
+  handoff_attempts int NOT NULL DEFAULT 0,
+  next_handoff_at timestamptz,                   -- a refused submission waits to be handed off again (7.9)
+  sent_at         timestamptz,
+  smsc_accepted_at timestamptz,                  -- a report said the SMSC took it (Kannel type 8)
+  hold_settled_at timestamptz,                   -- the hold captured or released once final
+  final_at        timestamptz,
+  redacted_at     timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  version         int NOT NULL DEFAULT 1,
+  UNIQUE (id, tenant_id),
+  FOREIGN KEY (campaign_id, tenant_id) REFERENCES messaging.campaigns (id, tenant_id),
+  FOREIGN KEY (batch_id, tenant_id) REFERENCES messaging.handoff_batches (id, tenant_id),
+  CHECK ((status IN ('delivered', 'failed', 'expired', 'rejected')) = (final_at IS NOT NULL)),
+  CHECK ((status IN ('delivered', 'failed', 'expired', 'rejected')) = (billable IS NOT NULL)),
+  CHECK (status <> 'rejected' OR (reason_code IS NOT NULL AND tokens = 0 AND billable = false)),
+  CHECK (status <> 'delivered' OR reason_code IS NULL),
+  CHECK (status NOT IN ('sent', 'delivered', 'expired') OR sent_at IS NOT NULL),   -- a report before the confirm sets sent_at to its time
+  CHECK (next_handoff_at IS NULL OR status = 'accepted'),
+  CHECK ((status = 'rejected') = (expires_at IS NULL)),
+  CHECK (hold_settled_at IS NULL OR status IN ('delivered', 'failed', 'expired')),
+  CHECK ((redacted_at IS NULL AND text IS NOT NULL
+         AND (recipient IS NOT NULL OR (status = 'rejected' AND reason_code = 'VAL-4020')))
+      OR (redacted_at IS NOT NULL AND recipient IS NULL AND text IS NULL))   -- an invalid number has none (7.2)
+);
+CREATE INDEX messages_tenant_created ON messaging.messages (tenant_id, created_at DESC, id DESC);
+CREATE INDEX messages_campaign ON messaging.messages (campaign_id, status) WHERE campaign_id IS NOT NULL;
+CREATE UNIQUE INDEX messages_campaign_recipient ON messaging.messages (campaign_id, recipient_hash) WHERE campaign_id IS NOT NULL;   -- once per campaign (7.11)
+CREATE INDEX messages_batch ON messaging.messages (batch_id) WHERE batch_id IS NOT NULL;
+CREATE INDEX messages_expiring ON messaging.messages (expires_at) WHERE status IN ('accepted', 'queued', 'sent');   -- expiry (7.10)
+CREATE INDEX messages_queued ON messaging.messages (send_after) WHERE status = 'queued';
+CREATE INDEX messages_accepted ON messaging.messages (created_at) WHERE status = 'accepted';   -- the hand-off worker (7.8)
+CREATE INDEX messages_unsettled ON messaging.messages (final_at) WHERE hold_settled_at IS NULL AND status IN ('delivered', 'failed', 'expired');   -- holds to settle (7.9)
+CREATE INDEX messages_recipient_hash ON messaging.messages (tenant_id, recipient_hash);
+
+-- A message's number and text only ever change to NULL (redaction), by
+-- any role.
+CREATE FUNCTION messaging.number_and_text_only_redacted() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF (NEW.recipient IS DISTINCT FROM OLD.recipient AND NEW.recipient IS NOT NULL)
+     OR (NEW.text IS DISTINCT FROM OLD.text AND NEW.text IS NOT NULL) THEN
+    RAISE EXCEPTION 'a message''s number and text are only ever redacted'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER messages_number_and_text_only_redacted
+  BEFORE UPDATE OF recipient, text ON messaging.messages
+  FOR EACH ROW EXECUTE FUNCTION messaging.number_and_text_only_redacted();
+
+CREATE TABLE messaging.handoffs (               -- the hand-off log, append-only
+  id              uuid PRIMARY KEY,
+  tenant_id       uuid NOT NULL,
+  message_id      uuid,                          -- a single send
+  batch_id        uuid,                          -- or a batch
+  queue           text NOT NULL,                 -- VASPRO_QUICK_1, VASPRO_OUTBOX_API …
+  attempt         int NOT NULL CHECK (attempt >= 1),
+  outcome         text NOT NULL CHECK (outcome IN ('confirmed', 'not_routed', 'nacked', 'unconfirmed', 'refused')),
+  error           text CHECK (char_length(error) <= 500),     -- never a number or text
+  at              timestamptz NOT NULL DEFAULT now(),
+  CHECK ((message_id IS NULL) <> (batch_id IS NULL)),
+  FOREIGN KEY (message_id, tenant_id) REFERENCES messaging.messages (id, tenant_id),
+  FOREIGN KEY (batch_id, tenant_id) REFERENCES messaging.handoff_batches (id, tenant_id)
+);
+
+CREATE TABLE messaging.delivery_reports (       -- reports matched to a v4 message; messaging_system only
+  id              uuid PRIMARY KEY,
+  tenant_id       uuid NOT NULL,
+  message_id      uuid NOT NULL,
+  source          text NOT NULL CHECK (source ~ '^[a-z][a-z0-9_]{0,31}$'),   -- the parser: kannel_v3
+  correlator      bigint NOT NULL,
+  report_type     int NOT NULL,                  -- Kannel's %d: 1, 2, 4, 8, 16
+  outcome         text NOT NULL CHECK (outcome IN ('delivered', 'failed', 'pending', 'accepted', 'unknown')),
+  stat            text CHECK (char_length(stat) <= 32),   -- the stat: value, as reported
+  err             text CHECK (char_length(err) <= 32),    -- the err: value, as reported
+  reason_code     text CHECK (reason_code ~ '^DLR-[0-9]{4}$'),   -- from the pack, when it failed the message
+  effect          text NOT NULL CHECK (effect IN ('delivered', 'failed', 'sent', 'smsc_accepted', 'resubmitted', 'none')),
+  value_hash      bytea NOT NULL CHECK (octet_length(value_hash) = 32),   -- SHA-256 of the dlrvalue
+  raw             text,                          -- the body as received; NULL after retention
+  received_at     timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (correlator, report_type, value_hash),  -- a repeat is stored once
+  FOREIGN KEY (message_id, tenant_id) REFERENCES messaging.messages (id, tenant_id)
+);
+CREATE INDEX delivery_reports_message ON messaging.delivery_reports (message_id, received_at);
+
+CREATE TABLE messaging.unmatched_reports (      -- reports with no v4 message; messaging_system only
+  id              uuid PRIMARY KEY,
+  source          text NOT NULL CHECK (source ~ '^[a-z][a-z0-9_]{0,31}$'),
+  reason          text NOT NULL CHECK (reason IN ('missing', 'legacy', 'unknown', 'unparseable')),
+  correlator      text CHECK (char_length(correlator) <= 64),   -- as received; NULL when missing
+  report_type     int,
+  stat            text CHECK (char_length(stat) <= 32),
+  err             text CHECK (char_length(err) <= 32),
+  value_hash      bytea CHECK (octet_length(value_hash) = 32),
+  raw             text,                          -- NULL after retention
+  received_at     timestamptz NOT NULL DEFAULT now(),
+  UNIQUE NULLS DISTINCT (correlator, report_type, value_hash),
+  CHECK ((reason = 'missing') = (correlator IS NULL) OR reason = 'unparseable'),
+  CHECK (reason = 'unparseable' OR (report_type IS NOT NULL AND value_hash IS NOT NULL))
+);
+
+CREATE TABLE messaging.sandbox_reports (        -- the sandbox simulator's scripted reports; messaging_system only (7.13)
+  id              uuid PRIMARY KEY,
+  tenant_id       uuid NOT NULL,
+  correlator      bigint NOT NULL,               -- the sandbox message's
+  report_type     int NOT NULL CHECK (report_type IN (1, 2, 4, 8, 16)),
+  dlrvalue        text NOT NULL CHECK (char_length(dlrvalue) <= 4096),
+  due_at          timestamptz NOT NULL,          -- when the simulator's operator answers
+  delivered_at    timestamptz,                   -- taken through the report intake
+  created_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX sandbox_reports_due ON messaging.sandbox_reports (due_at) WHERE delivered_at IS NULL;
+
+CREATE TABLE messaging.limits (                 -- client limits (system design §5.1)
+  id              uuid PRIMARY KEY,
+  tenant_id       uuid NOT NULL,
+  scope           text NOT NULL CHECK (scope IN ('account', 'api_client', 'campaign', 'sender_id')),
+  scope_ref       text,                          -- NULL for the account
+  metric          text NOT NULL CHECK (metric IN ('messages', 'recipients', 'tokens')),
+  period          text NOT NULL CHECK (period IN ('day', 'month', 'campaign')),
+  value           numeric(18,6) NOT NULL CHECK (value > 0),
+  hard            boolean NOT NULL DEFAULT true,
+  warn_percent    int NOT NULL DEFAULT 80 CHECK (warn_percent BETWEEN 1 AND 99),
+  updated_by      uuid NOT NULL,
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  UNIQUE NULLS NOT DISTINCT (tenant_id, scope, scope_ref, metric, period),
+  CHECK ((scope = 'account') = (scope_ref IS NULL)),
+  CHECK ((period = 'campaign') = (scope = 'campaign'))
+);
+
+CREATE TABLE messaging.limit_warnings (         -- once per limit, level and period
+  tenant_id       uuid NOT NULL,
+  limit_id        uuid NOT NULL REFERENCES messaging.limits ON DELETE CASCADE,
+  period_start    date NOT NULL,
+  level           text NOT NULL DEFAULT 'warning' CHECK (level IN ('warning', 'exceeded')),   -- 7.12: a soft limit passed too
+  warned_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (limit_id, period_start, level)
+);
+
+CREATE TABLE messaging.uploads (                -- campaign recipient files (§8, 'transient'; 7.11)
+  id                 uuid PRIMARY KEY,
+  tenant_id          uuid NOT NULL,
+  status             text NOT NULL DEFAULT 'awaiting_upload'
+                     CHECK (status IN ('awaiting_upload', 'scanning', 'ready', 'failed', 'expired')),
+  file_name          text NOT NULL CHECK (char_length(file_name) BETWEEN 1 AND 255),   -- shown back; never in a path
+  content_type       text NOT NULL CHECK (content_type IN ('text/csv',
+                       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')),
+  size_bytes         bigint CHECK (size_bytes > 0),
+  sha256             bytea,                        -- of the plaintext
+  object_key         text NOT NULL UNIQUE,         -- uploads/transient/<tenant>/<id>
+  retention_class    text NOT NULL DEFAULT 'transient' CHECK (retention_class = 'transient'),
+  rows_valid         int CHECK (rows_valid >= 0),  -- rows with a valid number, counted when ready
+  rows_invalid       int CHECK (rows_invalid >= 0),
+  reason_code        text CHECK (reason_code ~ '^VAL-[0-9]{4}$'),
+  upload_expires_at  timestamptz NOT NULL,         -- end of the signed upload link
+  finished_at        timestamptz,                  -- ready, failed or expired
+  delete_after       timestamptz,                  -- NULL while a campaign waits to expand it
+  deleted_at         timestamptz,                  -- the file removed; the row stays
+  created_by         uuid,                         -- a user, or NULL for an API client
+  api_client_id      uuid,
+  created_at         timestamptz NOT NULL DEFAULT now(),
+  version            int NOT NULL DEFAULT 1,
+  UNIQUE (id, tenant_id),
+  CHECK ((finished_at IS NULL) = (status IN ('awaiting_upload', 'scanning'))),
+  CHECK ((status = 'failed') = (reason_code IS NOT NULL)),
+  CHECK ((status = 'ready') = (rows_valid IS NOT NULL AND rows_invalid IS NOT NULL)),
+  CHECK (delete_after IS NOT NULL OR status = 'ready')
+);
+CREATE INDEX uploads_scanning ON messaging.uploads (created_at) WHERE status = 'scanning';
+CREATE INDEX uploads_to_purge ON messaging.uploads (delete_after) WHERE deleted_at IS NULL;
+```
+Plus `outbox_events`, `processed_events` (none consumed yet; added when one is) and `idempotency_keys`.
+
+*Changed while building (7.2): a batch's recipient that isn't a valid number is stored `rejected` with VAL-4020 and no `recipient` (its `recipient_hash` is of what was sent), since the column only takes E.164.* *Changed while building (7.1): the redaction CHECK now requires both the number and the text gone, or both kept (the draft allowed one without the other), and a trigger lets the number and text change only to NULL, since `messaging_system` needs UPDATE on them to redact.*
+
+**RLS and roles.** The standard policy on `campaigns`, `handoff_batches`, `messages`, `handoffs`, `limits`, `limit_warnings`, `uploads` (7.11). `delivery_reports` has no client access at all: only `messaging_system` (NOLOGIN, `WITH INHERIT FALSE`, `WithRoleTx` only) reads and writes it, matches reports across clients, moves messages to final statuses, captures holds, expires and redacts. It also hands messages off (7.8): it claims due messages across clients, counts their attempts and writes the hand-off log (insert only, never read back). `messaging_service` updates columns, never a correlator, recipient hash, tenant or sender; the hand-off log is insert-only.
+
+**HTTP API** (`docs/api/messaging.yaml`, built in 7.2: `sendMessage`, `sendMessageBatch`, `getMessage`, `listMessages`, `listLimits`, `setLimit`, `deleteLimit`; a dashboard session or an API client's token, `sms:send`/`sms:read`, forwarded by the gateway as `X-Vaspro-Client-Id`, `-Tenant-Id` and `-Environment`; the path's account must be the token's; sandbox credentials are refused (AUTH-4016) until 7.13), under `/v1/messaging/tenants/{tenantId}/`; the outline was: `messages` (POST one; GET list by status, campaign, client reference, number, with a cursor), `messages/{id}` (with its timeline: statuses, hand-offs, reports), `message-batches` (POST up to 1,000 recipients, one text or one per recipient), `campaigns` (create, schedule, cancel, read, list), `limits` (list, set with step-up, delete). Public: the delivery-report route. **New permissions** (accounts): `messaging:read` (all four built-in roles), `messaging:send` and `messaging:manage` (campaigns and limits) (Admin, Developer). *Clarified in 7.2: the draft's wording could be read as letting a Viewer send.* API clients' scopes: `sms:send`, `sms:read`.
+
+**gRPC needed from other services:** ledger `RateFor(tenant, service, country, operator, variant)` → `tokens_per_event` (7.6); accounts' **`DescribeTenant(tenant)`** (7.4, replacing the draft's extension of `CheckTenantAccess`, which needs a user an API client's send doesn't have): country, currency, time zone, status, tier, each selected service's status (live SMS needs an active account with SMS enabled, KYC-4020 otherwise) and VASPRO's caps on the tier. Contacts' calls exist (6.5).
+
+**Events** (sent to clients; no number or text): `message.accepted`, `message.sent`, `message.delivered`, `message.failed`, `message.expired`, `message.rejected` (tenant, `message_id`, `client_ref`, `campaign_id`, status, `reason_code`, `network`, `segments`, `tokens`, time); `campaign.completed` (counts). Webhooks consumes `MESSAGING_EVENTS` for both its fan-out and the ClickHouse sink, which holds the per-message detail usage batches refer to (§5).
+
+*As built (7.12, OQ-31):* every status a message reaches writes its event to the outbox in the transaction that moves it, single sends and campaign messages alike, a page's or batch's up to 500 in one statement: `message.accepted` (status `accepted` or `queued`), `message.sent` (the confirm, or a report before it; once, not again after a resubmission, which sends nothing), `message.delivered`, `message.failed`, `message.expired`, `message.rejected` (a batch's or campaign's refusal; a refused single send stores nothing and sends nothing). Final events carry `billable`; all carry `sender_id`. `campaign.completed` carries the campaign's counts, `planned` and `reason_code`. **`messaging_limit.crossed`** (new): a send crossing one of the client's limits' warning level, or reaching a soft limit's value, once per limit, level and period (`limit_warnings.level`; a campaign limit's period starts with its campaign). The relay publishes on `messaging.<event>` to `MESSAGING_EVENTS`, 1,000 rows a pass (`platform/outbox` gained a limit). A message's `created_at`, its hand-offs' `at` and its reports' `received_at` are the app's clock, as its statuses are.
+
+**Shadow mode** (7.14, OQ-33): no tables. `vaspro messaging shadow` reads a copy of v3's quick hand-offs (JSONL) and compares each with v4's decisions from the pack and the routes: route, pages, tokens, the number, sender and text checks, and the window for promotional records. It writes a summary and a differences CSV keyed by v3 outbox ID, never with a number or text (`docs/runbooks/messaging-shadow.md`).
+
+**Timeline** (7.12): `GET …/messages/{id}/timeline`, oldest first: the statuses it reached with their reasons, each hand-off attempt (queue, attempt, outcome; a campaign message's are its batch's; never the adapter's error text), each delivery report (Kannel's type, outcome, the stat and err reported, its effect and reason; never the raw report, which carries the number, read as messaging_system after the message is found in the caller's account). Statuses come from the message's times, so a resubmitted message shows sent once, with the report that resubmitted it.
+
+**New error codes:** RTE-6001 (422, no route configured for this network), DLR-7099 (failed, reason not given), VAL-4027 (422, message text empty or over 15 segments; added with 7.3), BAL-4008 (409, no rate card for this service; 7.6), LIM-4502 to LIM-4506 (429; 7.5); the rest exist (VAL-4020, CMP-4030, RTE-6020, DLR-7001…, LIM-4501…, BAL-4002, KYC-4020).
+
+**From v3**
+
+| v3 | v4 | Notes |
+| --- | --- | --- |
+| `outbox` (`outbox_id`) | `messages` (`correlator`) | v4's correlators start above v3's range (ADR 0014); history isn't imported in Phase 7 |
+| `outbox_dlr` (2000–2003) | `delivery_reports`, `messages.status` | v3's codes map once; its DLR bugs aren't copied (findings §5.3) |
+| `bulk_campaign`, `bulk_campaign_reports` | `campaigns` with counts | counters move once per message, never per repeat report |
+| contact lists in `VASPRO_BULK_COMPOSE` | contacts' groups (§10) | v4 expands audiences itself |
+| sender registrations (CSV, `sender_id_network`) | sender-ID data per operator | ROADMAP 18.7 |
+
+**Open points**
+- The engine owners' answers (ADR 0014, questions 1–18), especially Safaricom 6D's reports (4), `OUTBOX_API` callbacks (5) and repeats (15).
+- Airtel, Telkom and Equitel's routing values (v3's `networks` table): until then they're refused.
+- Retention of 90 days (a legal call).
+- Contacts reads Kenyan mobiles by the pack's `mobile_prefixes` (`1`, `7`) while v3's table maps `25420` to Telkom (ADR 0014's CA-plan TODO).
+- Per-client rate cards (`rate_cards.tenant_id`) are read but no API sets them yet.
+
+## 12. Sandbox (Phase 8)
+
+*Drafted 1 Dec 2026 for task 8.0 (OQ-34, OQ-35). Every service a sandbox credential reaches keeps its sandbox work apart from live work, and every adapter that touches the outside world has a fake for sandbox and refuses the mix both ways. Messaging's sandbox (§11, 7.13) is the pattern; this section extends it to money, payments and webhooks.*
+
+**Rules**
+
+- **Who is in sandbox:**
+  - **an API client's environment:** a sandbox client works in sandbox, a live one live (`identity.api_clients.environment`; the gateway forwards it as `X-Vaspro-Environment`);
+  - **dashboard sessions are live.**
+- **Sandbox money is XTS**, ISO 4217's code for testing (2 decimals):
+  - **wallets:** a client's sandbox wallets are ledger accounts in XTS, and accounts carry `environment`, `sandbox` exactly when the currency is XTS;
+  - **the guards already in place:** every posting balances per currency and every line's currency must be its account's (§5, 3.2), so no posting can move XTS into KES or back. No transfer, conversion or withdrawal is possible.
+  - **refused outright:** reversals and payouts (Phase 13) refuse XTS.
+  - **display:** the API returns `XTS` as is; the portal shows it as "KES (test)" with a sandbox badge, never a bare "XTS" (`docs/frontend/portal-handoff.md`).
+- **Prices:** a sandbox purchase uses the account's live (KES) price, the same number in XTS: a deal or list price and its tier. Sandbox charges look like live ones.
+- **Free credit:** each month, the first sandbox operation tops the account's sandbox main wallet up to the pack's `monthly_credit_minor` (KE 100000, 1,000.00 XTS).
+  - **The posting:** a `sandbox_credit` from VASPRO's `sandbox_issuance` account (XTS), keyed `sandbox-credit:<tenant>:<yyyy-mm>`, so a month is credited once.
+  - **How much:** topped up to the amount, not by it; nothing if the wallet already holds that much.
+  - **Spending it:** the client buys sandbox tokens with it through the normal purchase or auto-buy. **Every account's sandbox SMS wallet has an auto-buy rule from the start** (1,000 tokens when under 100), which the developer may change or remove; the purchase shows in the message's timeline and the send response's links. **Live accounts have no auto-buy rule unless the client sets one**, as the go-live checklist says (OQ-36).
+  - **When:** on the month's first sandbox hold, purchase or balance read, in the account's time zone. Two at once make one posting (the key decides; the other carries on). A balance read never fails for the top-up and never writes against a read replica; it says when the credit next resets.
+- **Charging:** sandbox messages hold and capture from the XTS SMS wallet exactly as live ones do from KES (this replaces 7.13's uncharged path; the sandbox daily cap stays).
+  - **Settlement:** posts `usage` to VASPRO's revenue account in XTS with **no VAT**, since no country pack has XTS.
+  - **What leaves sandbox out:** revenue, tax and finance reports, reconciliation and financial exports select `environment = 'live'`. The nightly rebuild (3.8) checks both.
+- **Going live** carries nothing over: live wallets are KES accounts from the start.
+- **Payments:**
+  - **who:** a sandbox API client may call `createTopup`, `getTopup` and the checkout API (and so may the portal's explorer, with the user's sandbox key);
+  - **the rail:** a sandbox intent's STK push goes to the **STK simulator** (rail `sandbox`, built in by migration with VASPRO's sandbox paybill, active from the start, no credentials), never Daraja; Daraja refuses a sandbox push and the simulator a live one. **As built (8.2c, OQ-37), it scripts by the whole amount's last digit** (STK amounts are whole units), from `packs/<cc>/sandbox.yaml`'s `stk_outcomes`: 0 succeeds, 1 insufficient funds (PAY-6505), 2 is never answered (pending on query until the sweep expires it, **PAY-6508**, new), 3 cancelled (PAY-6503), 4 wrong PIN (PAY-6506), 5 a timeout callback (ResultCode 1037, PAY-6504), 6–9 succeed. A sandbox push prompts only the reserved test numbers (VAL-4029). Its callbacks are Daraja's own JSON, recorded and applied in-process by the same intake as Daraja's (no source or path token: nothing outside can reach it), for the sandbox paybill only. **PAY-6508 also replaces PAY-6504 for a live intent that is never answered**, so a rail's "the payer didn't respond" and no answer at all are told apart.
+  - **who:** an API client with scope `payments:topup` (top-ups and reading them) or `payments:checkout` (links), in its own account; a sandbox link and its page are in XTS, paid through the simulator. **A live client's top-up passes 8.2c-2's guardrails (OQ-38):** the payer must be on the account's **payer allowlist** (`payments.payer_allowlist`: at most 20 E.164 mobiles of the account's country, changed only in the dashboard with billing:manage and a fresh step-up, each change a `payer_allowlist.changed` event with no number; VAL-4030, VAL-4031); the amount at most the pack's `api_topups.max_amount_minor` (KE KES 150,000; PAY-6509); and at most `api_topups.per_hour` per account in a rolling hour (KE 10, counted in Redis per account; RATE-4290 with Retry-After). A replayed key isn't counted again, and one refused before its push gives its count back. A live link is held to the maximum and counted with them (its payer is whoever pays). Dashboard top-ups aren't limited by any of this; a country with no `api_topups` takes no live API top-ups (AUTH-4016).
+  - **the posting:** a sandbox top-up credits the XTS main wallet from a VASPRO `provider_clearing` account on rail `sandbox` (XTS).
+  - **live only:** statement imports and reconciliation; dashboard top-ups stay live.
+- **Webhooks:** an endpoint is `live` or `sandbox` (at most 16 of each), and an event goes only to the client's endpoints of its environment.
+  - **`environment` is required on every client event** (`docs/events/`, a contract test). Account, membership and tenant events always say `live`.
+  - **an event without it** is dead-lettered and alerted, never delivered.
+  - **As built (8.2d):** `webhooks.endpoints.environment` (default live; the service has no UPDATE on it); the cap of 16 is per environment; the fan-out matches the event's `data.environment`. A client event whose data has no `environment`, or another value, is logged with `alert=webhooks_event_without_environment` and sent to `webhooks.dead_letter.fanout` on its first delivery (`bus.ErrDeadLetter`), with nothing written. Internal events need none. `webhook_endpoint.disabled` carries its endpoint's environment.
+  - **Who says what:** the ledger's events say `sandbox` for XTS; payments' intents say their intent's environment; accounts', contacts', C2B's, reversals', the payer allowlist's and messaging's limit events always say `live`.
+- **ClickHouse:** the `events` table reads `environment` from each event (a MATERIALIZED column: `sandbox` exactly when the data says so, else `live`).
+  - **live only:** business, finance and usage reports (`getDailyActivity` and the staff reports);
+  - **filtered by environment:** a developer's own message history and reports in the portal.
+
+**Adapter registries.** For each, sandbox gets the fake, and the real adapter refuses a sandbox call.
+
+| Service | Live | Sandbox | Refusal |
+| --- | --- | --- | --- |
+| messaging | the SMS engine (RabbitMQ) | the simulator (7.13) | each refuses the other environment's message (`ErrWrongEnvironment`) |
+| payments | Daraja | the Daraja simulator | each refuses the other environment's intent |
+| accounts (KYC, registry) | the vendor | none: KYC is a dashboard flow, never a sandbox credential's | sandbox credentials never reach it |
+| webhooks | the sender | the sender (the endpoint is the client's own URL) | events go only to their environment's endpoints |
+
+**One isolation test** (8.2a) walks this table and proves a sandbox call reaches only the sandbox side, and a live call only the live side.
+
+**Tables** (new migrations; these schemas are on `main`):
+
+```sql
+-- ledger
+INSERT INTO ledger.currencies (code, minor_exponent) VALUES ('XTS', 2);
+ALTER TYPE ledger.account_type ADD VALUE 'sandbox_issuance';          -- VASPRO's, XTS only
+ALTER TYPE ledger.txn_type ADD VALUE 'sandbox_credit';
+ALTER TABLE ledger.accounts   -- as built (8.2b): generated, so it can't disagree with the currency
+  ADD COLUMN environment text NOT NULL
+    GENERATED ALWAYS AS (CASE WHEN currency = 'XTS' THEN 'sandbox' ELSE 'live' END) STORED,
+  ADD CHECK (type <> 'sandbox_issuance' OR currency = 'XTS'),   -- VASPRO's, by accounts_owner
+  ADD CHECK (type <> 'tax_payable' OR currency <> 'XTS');       -- sandbox money carries no tax
+-- A deferred trigger refuses a transaction whose lines mix XTS with another currency.
+CREATE TABLE ledger.sandbox_credits (   -- the month's credit, once per account (OQ-36)
+  tenant_id uuid NOT NULL, month text NOT NULL, amount_minor bigint NOT NULL,
+  transaction_id uuid REFERENCES ledger.transactions (id),   -- NULL when the wallet held the level already
+  created_at timestamptz NOT NULL, PRIMARY KEY (tenant_id, month));
+
+-- payments
+ALTER TABLE payments.payment_intents
+  ADD COLUMN environment text NOT NULL DEFAULT 'live' CHECK (environment IN ('live', 'sandbox')),
+  ADD CHECK ((environment = 'sandbox') = (currency = 'XTS'));
+
+-- webhooks
+ALTER TABLE webhooks.endpoints
+  ADD COLUMN environment text NOT NULL DEFAULT 'live' CHECK (environment IN ('live', 'sandbox'));
+-- ClickHouse events: environment LowCardinality(String), from the event (live where an old one has none).
+```
+
+**Packs.** `packs/<cc>/sandbox.yaml` gains `monthly_credit_minor`: the sandbox main wallet's monthly level, in XTS minor units; KE 100000.
+
+**Open points**
+
+- Sandbox wallets have no expiry or clean-up for accounts that never go live (system design §2's 60-day archiving covers the accounts themselves).
+- A sandbox for collections and payouts (Phase 13) follows this pattern when those rails exist.
+
+## 13. Next parts and open points
 
 | Part | Services | Why in this order |
 | --- | --- | --- |
 | 2 | Billing and invoicing, Payments | Done: sections 6 and 7 |
-| 3 | Messaging, USSD, Contacts and consent, Applications | The core traffic, including the ClickHouse event tables and the ops-ticket workflow. Contacts done first, for Phase 6: section 10 |
+| 3 | Messaging, USSD, Contacts and consent, Applications | The core traffic, including the ClickHouse event tables and the ops-ticket workflow. Contacts done first, for Phase 6: section 10; messaging drafted for Phase 7: section 11 |
 | 4 | Verify, Journeys, Surveys and rewards, Webhooks, Monitoring, sales and referrals | Built on top of Parts 1 to 3. Webhooks done first, for Phase 5: section 9 |
 
 **Open points raised by Part 1**

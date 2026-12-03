@@ -146,6 +146,14 @@ type PaymentsOutboxEvent struct {
 	PublishedAt pgtype.Timestamptz `json:"published_at"`
 }
 
+type PaymentsPayerAllowlist struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	PhoneE164 string    `json:"phone_e164"`
+	CreatedBy uuid.UUID `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type PaymentsPaymentIntent struct {
 	ID               uuid.UUID             `json:"id"`
 	TenantID         uuid.UUID             `json:"tenant_id"`
@@ -167,6 +175,7 @@ type PaymentsPaymentIntent struct {
 	ExpiresAt        time.Time             `json:"expires_at"`
 	CreatedAt        time.Time             `json:"created_at"`
 	CompletedAt      pgtype.Timestamptz    `json:"completed_at"`
+	Environment      string                `json:"environment"`
 }
 
 type PaymentsRail struct {

@@ -30,6 +30,13 @@ func (s *Service) PurchaseTokens(ctx context.Context, req PurchaseRequest) (Purc
 	if err := validatePurchase(req); err != nil {
 		return PurchaseResult{}, err
 	}
+	if domain.IsSandboxCurrency(req.Currency) {
+		pc, err := s.prepareSandbox(ctx, req.TenantID)
+		if err != nil {
+			return PurchaseResult{}, err
+		}
+		req.priceCurrency = pc
+	}
 	var res PurchaseResult
 	run := func() error {
 		return s.pool.WithTenantTx(ctx, req.TenantID, func(ctx context.Context, tx pgx.Tx) error {
@@ -74,7 +81,13 @@ func (s *Service) purchaseInTx(ctx context.Context, tx pgx.Tx, req PurchaseReque
 		return PurchaseResult{}, fmt.Errorf("app: looking up the idempotency key: %w", err)
 	}
 
-	rows, err := q.ListActivePrices(ctx, store.ListActivePricesParams{ServiceCode: req.ServiceCode, Currency: req.Currency, TenantID: pgUUID(&tenant)})
+	// Sandbox money pays the account's live prices, the same number in
+	// XTS (OQ-35).
+	priceCurrency := req.Currency
+	if req.priceCurrency != "" {
+		priceCurrency = req.priceCurrency
+	}
+	rows, err := q.ListActivePrices(ctx, store.ListActivePricesParams{ServiceCode: req.ServiceCode, Currency: priceCurrency, TenantID: pgUUID(&tenant)})
 	if err != nil {
 		return PurchaseResult{}, fmt.Errorf("app: reading prices: %w", err)
 	}
@@ -129,7 +142,7 @@ func (s *Service) purchaseInTx(ctx context.Context, tx pgx.Tx, req PurchaseReque
 	}
 	env, err := platformevents.New(eventID, "tokens.purchased", 1, tenant, now, "", map[string]any{
 		"tenant_id": tenant, "account_id": walletID, "lot_id": lotID, "transaction_id": posted.TransactionID,
-		"service_code": req.ServiceCode, "currency": req.Currency, "tokens": req.Tokens.String(),
+		"service_code": req.ServiceCode, "currency": req.Currency, "environment": environmentOf(req.Currency), "tokens": req.Tokens.String(),
 		"minor_per_token": price.MinorPerToken.String(), "cost_minor": cost, "token_price_id": price.ID,
 	})
 	if err != nil {

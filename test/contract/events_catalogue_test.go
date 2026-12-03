@@ -69,6 +69,18 @@ func TestEventCatalogue_EverySchemaSaysWhetherClientsGetIt(t *testing.T) {
 				if _, ok := schema.Props["tenant_id"]; !ok || !slices.Contains(schema.Required, "tenant_id") {
 					t.Errorf("sent to clients but tenant_id isn't a required property, so there's no client to send it to")
 				}
+				// Every client event says its environment (task 8.2d, OQ-35):
+				// webhooks sends it only to endpoints of that environment.
+				env, _ := schema.Props["environment"].(map[string]any)
+				enum, _ := env["enum"].([]any)
+				if !slices.Contains(schema.Required, "environment") || len(enum) == 0 {
+					t.Errorf("sent to clients but environment isn't a required property with an enum of live and/or sandbox")
+				}
+				for _, v := range enum {
+					if v != "live" && v != "sandbox" {
+						t.Errorf("environment's enum has %v", v)
+					}
+				}
 			}
 
 			doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))

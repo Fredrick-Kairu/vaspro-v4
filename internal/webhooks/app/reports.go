@@ -122,6 +122,24 @@ func (s *Service) EventsPerType(ctx context.Context, from, to string) ([]adapter
 	return out, nil
 }
 
+// DeprecatedCalls lists who called deprecated operations from through to
+// (UTC days), so VASPRO can contact them before a sunset (ADR 0015). For
+// staff; no API yet.
+func (s *Service) DeprecatedCalls(ctx context.Context, from, to string) ([]adapters.DeprecatedCalls, error) {
+	start, end, err := reportRange(from, to)
+	if err != nil {
+		return nil, err
+	}
+	if s.events == nil {
+		return nil, errors.New("app: no event store for reports")
+	}
+	out, err := s.events.DeprecatedCalls(ctx, start, end)
+	if err != nil {
+		return nil, fmt.Errorf("app: %w", err)
+	}
+	return out, nil
+}
+
 // reportRange reads from and to (YYYY-MM-DD, inclusive): to not before
 // from, and at most MaxReportDays days.
 func reportRange(from, to string) (time.Time, time.Time, error) {

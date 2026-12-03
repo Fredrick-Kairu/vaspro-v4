@@ -15,3 +15,19 @@ SELECT * FROM ledger.transactions WHERE tenant_id = $1 AND idempotency_key = $2;
 
 -- name: GetSystemTransactionByKey :one
 SELECT * FROM ledger.transactions WHERE tenant_id IS NULL AND idempotency_key = $1;
+
+-- HasLiveTopup is the go-live checklist's "first top-up" (task 8.5): a
+-- top-up credited to the tenant's live main wallet that didn't come from
+-- the sandbox rail (a staff dev top-up), unless dev top-ups count. In the
+-- tenant's transaction: it reads only its own postings' lines.
+-- name: HasLiveTopup :one
+SELECT EXISTS (
+  SELECT 1 FROM ledger.transactions t
+  JOIN ledger.entries w ON w.transaction_id = t.id AND w.direction = 'C'
+  JOIN ledger.accounts wa ON wa.id = w.account_id AND wa.type = 'main_wallet' AND wa.environment = 'live'
+  WHERE t.type = 'topup' AND t.tenant_id = sqlc.arg(tenant_id)::uuid
+    AND (sqlc.arg(dev_topups_count)::bool OR NOT EXISTS (
+      SELECT 1 FROM ledger.entries c
+      JOIN ledger.accounts ca ON ca.id = c.account_id AND ca.type = 'provider_clearing' AND ca.rail = 'sandbox'
+      WHERE c.transaction_id = t.id))
+) AS has;

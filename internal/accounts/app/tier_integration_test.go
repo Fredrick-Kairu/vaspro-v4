@@ -28,6 +28,7 @@ import (
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/packs"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/testkit"
 	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/clamd"
+	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/golive"
 	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/identityusers"
 	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/kycvendor"
 )
@@ -44,6 +45,7 @@ type harness struct {
 	vendor   *kycvendor.Vendor
 	objects  *objectstore.Store // only from newHarnessWithDocuments
 	scanner  *clamd.Server      // only from newHarnessWithDocuments
+	golive   *golive.Fake
 }
 
 func newHarness(t *testing.T) harness {
@@ -90,11 +92,13 @@ func newHarnessWith(t *testing.T, documents bool) harness {
 		t.Fatal(err)
 	}
 	identity := &identityusers.Fake{}
+	goLive := golive.New()
 	vendor := kycvendor.New(kycSecret)
 	t.Cleanup(vendor.Close)
 	deps := app.Deps{
 		Pool: appPool, Clock: testkit.NewClock(time.Now().UTC()), Packs: map[string]*packs.Pack{"KE": ke},
 		Identity: identity, KYC: adapters.NewFakeVendorProvider(vendor.URL(), kycSecret),
+		GoLive: goLive,
 	}
 	var (
 		objects *objectstore.Store
@@ -129,7 +133,7 @@ func newHarnessWith(t *testing.T, documents bool) harness {
 		}
 	}
 	svc := app.New(deps)
-	return harness{svc: svc, app: appPool, super: super, identity: identity, vendor: vendor, objects: objects, scanner: fake}
+	return harness{svc: svc, app: appPool, super: super, identity: identity, vendor: vendor, objects: objects, scanner: fake, golive: goLive}
 }
 
 func (h harness) newTenant(t *testing.T, status string) uuid.UUID {

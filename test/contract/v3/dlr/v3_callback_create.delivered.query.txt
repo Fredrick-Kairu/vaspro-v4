@@ -1,0 +1,1 @@
+GET /v3/callback/create?from=TESTSENDER&msg=MSG-1763882100&type=1&time=1763882100&usr=AIRTEL_TRX&message=Test+message+0001&kannel_id=ABCDEF0001&MSISDN=254700000003&dlrvalue=id%3AABCDEF0001+sub%3A001+dlvrd%3A001+submit+date%3A2611231015+done+date%3A2611231016+stat%3ADELIVRD+err%3A000+text%3ATest+message+000&message_id=5000000012

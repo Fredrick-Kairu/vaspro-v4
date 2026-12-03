@@ -1,0 +1,80 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/campaign.completed.schema.json",
+  "title": "campaign.completed",
+  "x-vaspro-webhook": true,
+  "description": "Published by messaging when every message of a handed-off campaign is final (task 7.12), with its counts. reason_code says why expansion stopped early, if it did (a hold or limit refused mid-way). No number or text. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "campaign_id",
+    "recipients",
+    "accepted",
+    "rejected",
+    "delivered",
+    "failed",
+    "expired",
+    "finished_at",
+    "environment"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "campaign_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "planned": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Recipients the up-front check allowed."
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^(VAL|CMP|LIM|BAL|RTE|KYC)-[0-9]{4}$"
+    },
+    "recipients": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "accepted": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "rejected": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "delivered": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "failed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "expired": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "finished_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "live",
+        "sandbox"
+      ],
+      "description": "sandbox: a sandbox credential's, answered by the simulator, never sent or charged (task 7.13)."
+    }
+  },
+  "additionalProperties": false
+}

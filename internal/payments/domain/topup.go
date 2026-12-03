@@ -30,6 +30,12 @@ func ValidateTopup(amountMinor int64, phone string, r TopupRules) error {
 	if err := ValidateTopupAmount(amountMinor, r.CurrencyExponent); err != nil {
 		return err
 	}
+	return ValidatePayer(phone, r)
+}
+
+// ValidatePayer checks a payer's number: E.164 for the country (a
+// top-up's, or one for the payer allowlist, task 8.2c-2).
+func ValidatePayer(phone string, r TopupRules) error {
 	national, ok := strings.CutPrefix(phone, "+"+r.CountryCode)
 	if !ok || len(national) != r.NationalNumberLength || strings.Trim(national, "0123456789") != "" {
 		return fmt.Errorf("%w: the payer's number must be +%s and %d digits", ErrInvalidTopup, r.CountryCode, r.NationalNumberLength)

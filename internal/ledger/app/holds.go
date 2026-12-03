@@ -32,6 +32,13 @@ func (s *Service) PlaceHold(ctx context.Context, req HoldRequest) (HoldResult, e
 	if err := s.validateHold(req); err != nil {
 		return HoldResult{}, err
 	}
+	if domain.IsSandboxCurrency(req.Account.Currency) {
+		pc, err := s.prepareSandbox(ctx, req.TenantID)
+		if err != nil {
+			return HoldResult{}, err
+		}
+		req.priceCurrency = pc
+	}
 	var res HoldResult
 	run := func() error {
 		return s.pool.WithTenantTx(ctx, req.TenantID, func(ctx context.Context, tx pgx.Tx) error {
@@ -114,6 +121,7 @@ func (s *Service) placeHoldInTx(ctx context.Context, tx pgx.Tx, req HoldRequest)
 	// wallet first: both balances are locked together, in account_id
 	// order, so it can't deadlock with a manual purchase (ADR 0010).
 	var rule *store.LedgerAutoBuyRule
+	var bought *AutoBuyPurchase
 	toLock := []uuid.UUID{acct.ID}
 	if isTokenWallet(req.Account) {
 		r, err := q.GetAutoBuyRule(ctx, store.GetAutoBuyRuleParams{TenantID: req.TenantID, ServiceCode: req.Account.ServiceCode, Currency: req.Account.Currency})
@@ -152,11 +160,11 @@ func (s *Service) placeHoldInTx(ctx context.Context, tx pgx.Tx, req HoldRequest)
 		dl := domainLots(lots)
 		held := toDecimal(b.HeldTokens)
 		if rule != nil {
-			bought, err := s.autoBuy(ctx, tx, req, *rule, tokensLeft(dl).Sub(held))
+			bought, err = s.autoBuy(ctx, tx, req, *rule, tokensLeft(dl).Sub(held))
 			if err != nil {
 				return HoldResult{}, err
 			}
-			if bought {
+			if bought != nil {
 				if lots, err = q.ListOpenLots(ctx, acct.ID); err != nil {
 					return HoldResult{}, err
 				}
@@ -190,7 +198,7 @@ func (s *Service) placeHoldInTx(ctx context.Context, tx pgx.Tx, req HoldRequest)
 	if err != nil {
 		return HoldResult{}, fmt.Errorf("app: raising held: %w", err)
 	}
-	return HoldResult{Hold: holdView(hold)}, nil
+	return HoldResult{Hold: holdView(hold), AutoBuy: bought}, nil
 }
 
 // CaptureHold records how much of a hold was used (OQ-14): tokens for a

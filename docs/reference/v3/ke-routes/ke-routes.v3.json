@@ -1,0 +1,132 @@
+{
+  "_provenance": "derived-from-code: MessagingController.php 2674-2690 and 2981-3035; helpers/SmsRates.php GetRatesAndRoute; helpers/MqSendSms.php SendOtherMnoSMS 680-870 and Send6DBulkSMS 465-633; helpers/BulkSenders.php; helpers/AirtelMapping.php; config/enviroment.php mnoApps",
+  "_key_point": "Queue hand-offs (VASPRO_QUICK*, VASPRO_OUTBOX_API) carry NO smsc, route, packageId or cpId. The engine picks those. v4 needs them only if it ever calls a gateway directly, so they are reference data for Phase 7, not message fields.",
+  "operators": [
+    {
+      "operator": "Safaricom",
+      "v3_network": "SAFARICOM",
+      "network_regex": 1,
+      "network_regex_source": "hard-coded for SAFARICOM in quick send (MessagingController 2674); the networks table is not consulted",
+      "alert_type": "TRANSACTIONAL",
+      "handoff_queue": {
+        "single": "VASPRO_QUICK | _1 | _2 | _3 | _5",
+        "bulk_and_groups": "VASPRO_OUTBOX_API"
+      },
+      "smsc": null,
+      "gateway": "Safaricom 6D bulk API (no Kannel SMSC)",
+      "route_selection": "by sender: BulkSenders::BulkSMSSettings(sender) gives the route key (safaricom_sender_routes.v3.csv); unknown sender means 400 'Invalid Safaricom ServiceID!'",
+      "oa_case_fix": "BulkSenders::SpecialMapping(sender) gives the exact registered case (safaricom_sender_case_fix.v3.csv)"
+    },
+    {
+      "operator": "Airtel Kenya",
+      "v3_network": "AIRTEL_KE",
+      "network_regex": "FROM DB networks.number_regex WHERE network_code='AIRTEL_KE'",
+      "alert_type": "from DB networks.is_local (1 TRANSACTIONAL, 0 INTERNATIONAL)",
+      "handoff_queue": {
+        "single": "VASPRO_QUICK family; also VASPRO_QUICK_7 if network_regex == 2",
+        "bulk_and_groups": "VASPRO_OUTBOX_API"
+      },
+      "smsc": "AIRTEL_TRX (alert_type 'mo' uses AIRTEL_MOMT; AIRTEL_BULK exists in config and is used once in ControllerBase 1093)",
+      "gateway": "KannelOutgoingUrl (Airtel SMSCs) with dlr_url = VasproDlrUrl",
+      "sender_name": "AirtelMapping::BulkSenderIDMapping(sender) (other_mno_sender_names.v3.csv). UNMAPPED SENDERS GO OUT AS '22067'."
+    },
+    {
+      "operator": "Telkom Kenya",
+      "v3_network": "TELKOM_KE",
+      "network_regex": "FROM DB networks.number_regex WHERE network_code='TELKOM_KE'",
+      "alert_type": "from DB networks.is_local",
+      "handoff_queue": {
+        "single": "VASPRO_QUICK family (+_7 if network_regex == 2)",
+        "bulk_and_groups": "VASPRO_OUTBOX_API"
+      },
+      "smsc": "TELKOM_MOMT",
+      "gateway": "MnoAppsAPI (mno_apps/outgoing.php) with dlr_url = v3 /v3/callback/create",
+      "sender_name": "same mapping as Airtel, default '22067'"
+    },
+    {
+      "operator": "Equitel (Finserve)",
+      "v3_network": "EQUITEL",
+      "network_regex": "FROM DB networks.number_regex WHERE network_code='EQUITEL'",
+      "alert_type": "from DB networks.is_local",
+      "handoff_queue": {
+        "single": "VASPRO_QUICK family (+_7 if network_regex == 2)",
+        "bulk_and_groups": "VASPRO_OUTBOX_API"
+      },
+      "smsc": "EQUITEL_MOMT",
+      "gateway": "MnoAppsAPI with dlr_url = v3 /v3/callback/create",
+      "sender_name": "same mapping as Airtel, default '22067'"
+    },
+    {
+      "operator": "Unknown prefix",
+      "v3_network": "UNKNOWN",
+      "v3_behaviour": "networks lookup returns nothing, so v3 falls back to route 1, network_regex 1 and OtherSMSUnitCost; SendOtherMnoSMS's default case uses INFNAT_TRX",
+      "v4_recommendation": "reject at validation with a clear error instead of sending through INFNAT"
+    }
+  ],
+  "safaricom_6d_routes": {
+    "_note": "From config mnoApps.Safaricom. CpId and PackageId are account identifiers, not secrets; keep them in deployment config. UserName, ApiUserName and ApiPassword are credentials: v3's are leaked, so get new ones.",
+    "southwellbulk": {
+      "CpId": "18",
+      "PackageId": "",
+      "isTest": false,
+      "senders_in_v3_map": 346
+    },
+    "karecobulk": {
+      "CpId": "73",
+      "PackageId": "",
+      "isTest": false,
+      "senders_in_v3_map": 425
+    },
+    "equilibriumbulk": {
+      "CpId": "78",
+      "PackageId": "",
+      "isTest": false,
+      "senders_in_v3_map": 4
+    },
+    "roodito": {
+      "CpId": "430",
+      "PackageId": "",
+      "isTest": true,
+      "senders_in_v3_map": 1
+    },
+    "stonewoodbulk": {
+      "CpId": "116",
+      "PackageId": "",
+      "isTest": false,
+      "senders_in_v3_map": 0
+    },
+    "vasprobulk": {
+      "CpId": "246",
+      "PackageId": "",
+      "isTest": false,
+      "senders_in_v3_map": 0
+    },
+    "lenstechbulk": {
+      "CpId": "281",
+      "PackageId": "",
+      "isTest": "unset (false)",
+      "senders_in_v3_map": 0
+    },
+    "morasbulk": {
+      "CpId": "235",
+      "PackageId": "",
+      "isTest": false,
+      "senders_in_v3_map": 0
+    },
+    "vaspro": {
+      "CpId": "316",
+      "PackageId": "5092",
+      "isTest": true,
+      "senders_in_v3_map": 0
+    },
+    "southwelltest": {
+      "CpId": "19",
+      "PackageId": "4576",
+      "isTest": false,
+      "senders_in_v3_map": 0
+    },
+    "_packageId_rule": "Send6DBulkSMS sends packageId from the route config; it is empty for every production bulk route, and v3 drops it for test gateways",
+    "_broken_entry": "sender city_attic maps to 'karecoulk' (typo), so its Safaricom sends fail with 'Invalid Gateway settings!'"
+  },
+  "token": "Query6DToken: reuses a non-expired token from MySQL sdp_credentials for the route's CpId. If no row exists it logs in (newSafAuthUrl) and stores the token. If a row exists with is_blocked = 0 it returns code 2077 'account is blocked' without logging in. A 401 writes an empty-token row. Note the inverted-looking is_blocked check; confirm with the engine owners."
+}

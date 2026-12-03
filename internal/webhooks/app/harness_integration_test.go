@@ -369,10 +369,17 @@ func activeEndpoint(t *testing.T, h harness, m member, r *receiver, events ...st
 	return ep
 }
 
-// publish hands the service an event as the bus would, and returns it.
+// publish hands the service a live event as the bus would, and returns
+// it.
 func publish(t *testing.T, h harness, eventType string, tenant uuid.UUID) events.Envelope {
 	t.Helper()
-	env, err := events.New(uuid.New(), eventType, 1, tenant, h.clk.Now(), "trace-1", map[string]any{"tenant_id": tenant, "n": 1})
+	return publishIn(t, h, eventType, tenant, domain.EnvLive)
+}
+
+// publishIn is publish for an event of the given environment (task 8.2d).
+func publishIn(t *testing.T, h harness, eventType string, tenant uuid.UUID, environment string) events.Envelope {
+	t.Helper()
+	env, err := events.New(uuid.New(), eventType, 1, tenant, h.clk.Now(), "trace-1", map[string]any{"tenant_id": tenant, "environment": environment, "n": 1})
 	if err != nil {
 		t.Fatal(err)
 	}

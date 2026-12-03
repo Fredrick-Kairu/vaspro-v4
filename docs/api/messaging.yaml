@@ -1,0 +1,1851 @@
+openapi: 3.1.0
+info:
+  title: VASPRO messaging API
+  version: '1'
+  description: >-
+    The messaging service's HTTP API (data model §11, system design §5): sending SMS, campaigns and their
+    recipient uploads, reading messages, and the account's own limits. Every operation is reached through the gateway. Two kinds of caller: a dashboard
+    user (sessionBearer), whose role in the account decides (messaging:send, messaging:read, messaging:manage;
+    AUTH-4024 otherwise), and an API client (clientToken, OAuth2 client credentials), whose token's scopes
+    decide (sms:send, sms:read; AUTH-4014 otherwise) and whose token names its account: the path's tenantId must
+    be that account (VAL-4003 otherwise, as for an account the caller isn't a member of). A sandbox client's
+    messages and campaigns go to the sandbox simulator (never the SMS engine) and only to the country's reserved
+    test numbers (VAL-4029 otherwise), each scripting its outcome; they're rated but never charged, count against
+    a sandbox cap per day instead of the account's limits, and a sandbox credential sees only sandbox messages
+    (task 7.13). Nothing is held or charged for a request that's refused.
+servers:
+- url: "/"
+paths:
+  "/v1/messaging/tenants/{tenantId}/messages":
+    post:
+      operationId: sendMessage
+      x-vaspro-public: client
+      summary: Send one SMS
+      description: >-
+        Checks the message in order (the number and its operator, the operator's route, the sender ID, the text),
+        then consent, the send window, VASPRO's tier caps and the account's limits, then rates it and holds its
+        tokens. Accepted, it's 202 with the message, `accepted` or `queued` (a promotional message outside the
+        country's hours waits for them unless outside_window is reject). A refusal is answered with its problem
+        and nothing is stored: VAL-4020 (not a number VASPRO can send to), RTE-6001 (no route for the network),
+        RTE-6020 (sender ID not allowed), VAL-4027 (text empty or over 15 segments), CMP-4030 (no consent, or
+        outside the window when refusal was chosen), LIM-4501 to LIM-4506 (a limit or the tier's cap), BAL-4002
+        (not enough SMS tokens), BAL-4008 (no rate), KYC-4020 (SMS isn't enabled on the account's tier). A repeated
+        Idempotency-Key returns the first answer. Needs messaging:send or sms:send.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - sms:send
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SendMessageRequest"
+            example:
+              to: "0700000001"
+              sender_id: VASPRO
+              text: Your order 4471 is on its way.
+              purpose: transactional
+              client_ref: order-4471
+      responses:
+        '202':
+          description: Accepted; it's sent or queued.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Message"
+              example:
+                id: msg_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a601
+                to: "+254700000001"
+                network: SAFARICOM
+                sender_id: VASPRO
+                text: Your order 4471 is on its way.
+                purpose: transactional
+                encoding: gsm7
+                segments: 1
+                tokens: "1"
+                status: accepted
+                client_ref: order-4471
+                created_at: '2026-11-24T09:15:02Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '402':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        '422':
+          "$ref": "#/components/responses/Problem"
+        '429':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+    get:
+      operationId: listMessages
+      x-vaspro-public: client
+      summary: The account's messages
+      description: >-
+        Newest first, cursor-paged. Filter by status, campaign or the client's own reference. Messages are listed
+        by ID and reference, never searched by number in the URL. Needs messaging:read or sms:read.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - sms:read
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - name: status
+        in: query
+        required: false
+        schema:
+          "$ref": "#/components/schemas/MessageStatus"
+      - name: campaign_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: client_ref
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+      - name: environment
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - live
+          - sandbox
+        description: A dashboard user's filter; an API client sees only its own environment's.
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/PageLimit"
+      responses:
+        '200':
+          description: A page of messages.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MessageList"
+              example:
+                messages:
+                - id: msg_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a601
+                  to: "+254700000001"
+                  network: SAFARICOM
+                  sender_id: VASPRO
+                  text: Your order 4471 is on its way.
+                  purpose: transactional
+                  encoding: gsm7
+                  segments: 1
+                  tokens: "1"
+                  status: delivered
+                  client_ref: order-4471
+                  sent_at: '2026-11-24T09:15:03Z'
+                  final_at: '2026-11-24T09:15:09Z'
+                  created_at: '2026-11-24T09:15:02Z'
+                next_cursor: eyJjIjoiMjAyNi0xMS0yNFQwOToxNTowMloifQ
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/messaging/tenants/{tenantId}/messages/{messageId}":
+    get:
+      operationId: getMessage
+      x-vaspro-public: client
+      summary: One message
+      description: >-
+        The message with its number and text (blanked after 90 days).
+        Another account's message, or an unknown one, is VAL-4003. Needs
+        messaging:read or sms:read.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - sms:read
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/MessageID"
+      responses:
+        '200':
+          description: The message.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Message"
+              example:
+                id: msg_0193b1d7-0a1b-7c2d-9e3f-405162738495
+                to: "+254700000055"
+                network: SAFARICOM
+                sender_id: VASPRO
+                text: Your code is 482913.
+                purpose: transactional
+                encoding: gsm7
+                segments: 1
+                tokens: "1"
+                status: failed
+                reason_code: DLR-7003
+                client_ref: otp-90211
+                sent_at: '2026-11-24T09:20:01Z'
+                final_at: '2026-11-24T09:21:40Z'
+                created_at: '2026-11-24T09:20:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/messaging/tenants/{tenantId}/messages/{messageId}/timeline":
+    get:
+      operationId: getMessageTimeline
+      x-vaspro-public: client
+      summary: A message's timeline
+      description: >-
+        What happened to the message, oldest first: the statuses it reached (with their reasons), each attempt to
+        hand it to the SMS engine (the queue, the attempt and its outcome; a campaign message's are its batch's), and
+        each delivery report about it (Kannel's type, what it said, the stat and err the operator reported, and what
+        it did). Never the report as received: it carries the number. Another account's message, or an unknown
+        one, is VAL-4003. Needs messaging:read or sms:read.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - sms:read
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/MessageID"
+      responses:
+        '200':
+          description: The timeline.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Timeline"
+              example:
+                message_id: msg_0193b1d7-0a1b-7c2d-9e3f-405162738495
+                entries:
+                - at: '2026-11-24T09:20:00Z'
+                  kind: status
+                  status: accepted
+                - at: '2026-11-24T09:20:00.4Z'
+                  kind: handoff
+                  queue: VASPRO_QUICK_3
+                  attempt: 1
+                  outcome: unconfirmed
+                - at: '2026-11-24T09:20:01Z'
+                  kind: handoff
+                  queue: VASPRO_QUICK_3
+                  attempt: 2
+                  outcome: confirmed
+                - at: '2026-11-24T09:20:01Z'
+                  kind: status
+                  status: sent
+                - at: '2026-11-24T09:20:03Z'
+                  kind: report
+                  report_type: 8
+                  outcome: accepted
+                  effect: smsc_accepted
+                - at: '2026-11-24T09:21:40Z'
+                  kind: report
+                  report_type: 2
+                  outcome: failed
+                  stat: UNDELIV
+                  err: '001'
+                  effect: failed
+                  reason_code: DLR-7099
+                - at: '2026-11-24T09:21:40Z'
+                  kind: status
+                  status: failed
+                  reason_code: DLR-7099
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/messaging/tenants/{tenantId}/message-batches":
+    post:
+      operationId: sendMessageBatch
+      x-vaspro-public: client
+      summary: Send up to 1,000 SMS
+      description: >-
+        One sender, purpose and outside_window for the batch; a number, text and reference for each message.
+        Each message is checked, rated and held on its own: one that's refused is stored as `rejected` with its
+        code and costs nothing, and the rest go ahead. A refusal of the whole request (a malformed body, a sender
+        ID not allowed, SMS not enabled) is its problem, and nothing is stored. Needs messaging:send or sms:send.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - sms:send
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SendBatchRequest"
+            example:
+              sender_id: VASPRO
+              purpose: promotional
+              outside_window: queue
+              messages:
+              - to: "+254700000002"
+                text: Karibu! 20% off this week. Reply STOP to opt out.
+                client_ref: promo-1
+              - to: "0700000003"
+                text: Karibu! 20% off this week. Reply STOP to opt out.
+                client_ref: promo-2
+      responses:
+        '202':
+          description: Every message, accepted, queued or rejected, in the order sent.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/BatchResult"
+              example:
+                accepted: 1
+                rejected: 1
+                messages:
+                - id: msg_0193b3f0-1a2b-7c3d-8e4f-5a6b7c8d9e01
+                  to: "+254700000002"
+                  network: SAFARICOM
+                  sender_id: VASPRO
+                  text: Karibu! 20% off this week. Reply STOP to opt out.
+                  purpose: promotional
+                  encoding: gsm7
+                  segments: 1
+                  tokens: "1"
+                  status: queued
+                  client_ref: promo-1
+                  send_after: '2026-11-25T05:00:00Z'
+                  created_at: '2026-11-24T20:30:00Z'
+                - id: msg_0193b3f0-1a2b-7c3d-8e4f-5a6b7c8d9e02
+                  to: "+254700000003"
+                  network: SAFARICOM
+                  sender_id: VASPRO
+                  text: Karibu! 20% off this week. Reply STOP to opt out.
+                  purpose: promotional
+                  encoding: gsm7
+                  segments: 1
+                  tokens: "0"
+                  status: rejected
+                  reason_code: CMP-4030
+                  client_ref: promo-2
+                  final_at: '2026-11-24T20:30:00Z'
+                  created_at: '2026-11-24T20:30:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        '422':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/messaging/tenants/{tenantId}/limits":
+    get:
+      operationId: listLimits
+      x-vaspro-public: portal
+      summary: The account's limits
+      description: >-
+        The account's own limits, and VASPRO's caps on its tier, which
+        the account can't change. Needs messaging:read; dashboard only.
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      responses:
+        '200':
+          description: The limits and caps.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/LimitList"
+              example:
+                limits:
+                - id: 0193a5f2-7c1e-7b3a-9f00-4c2d8e1a6b55
+                  scope: account
+                  scope_ref: null
+                  metric: messages
+                  period: day
+                  value: "20000"
+                  hard: true
+                  warn_percent: 80
+                  updated_at: '2026-11-24T08:00:00Z'
+                tier_caps:
+                - metric: sms_messages
+                  period: day
+                  value: 500
+                - metric: sms_messages
+                  period: month
+                  value: 5000
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+    post:
+      operationId: setLimit
+      x-vaspro-public: portal
+      summary: Set a limit
+      description: >-
+        One limit per scope, metric and period: setting it again replaces it (200), a new one is 201. A campaign
+        limit's period is campaign, and only a campaign's is. Takes effect at once and is audited. Needs
+        messaging:manage and a fresh step-up (AUTH-4012); dashboard only.
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SetLimitRequest"
+            example:
+              scope: account
+              metric: messages
+              period: day
+              value: "20000"
+              hard: true
+      responses:
+        '201':
+          description: The new limit.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Limit"
+              example:
+                id: 0193a5f2-7c1e-7b3a-9f00-4c2d8e1a6b55
+                scope: account
+                scope_ref: null
+                metric: messages
+                period: day
+                value: "20000"
+                hard: true
+                warn_percent: 80
+                updated_at: '2026-11-24T08:00:00Z'
+        '200':
+          description: The limit, replaced.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Limit"
+              example:
+                id: 0193a5f2-7c1e-7b3a-9f00-4c2d8e1a6b55
+                scope: account
+                scope_ref: null
+                metric: messages
+                period: day
+                value: "20000"
+                hard: true
+                warn_percent: 80
+                updated_at: '2026-11-24T08:00:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/messaging/tenants/{tenantId}/limits/{limitId}":
+    delete:
+      operationId: deleteLimit
+      x-vaspro-public: portal
+      summary: Remove a limit
+      description: Needs messaging:manage and a fresh step-up (AUTH-4012); dashboard only. An unknown limit is VAL-4003.
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/LimitID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/messaging/tenants/{tenantId}/campaigns":
+    post:
+      operationId: createCampaign
+      x-vaspro-public: client
+      summary: Schedule a campaign
+      description: >-
+        One text from one of the country's sender IDs to a contacts group or segment, or to a ready recipient
+        upload (which the campaign then takes; one campaign per upload, VAL-4028 otherwise). The text and sender
+        are checked now (VAL-4027, RTE-6020); at scheduled_at (now when it's left out or past) the campaign is
+        checked once up front: every recipient consent allows, at the highest rate among the networks VASPRO can
+        reach, against the SMS tokens available and the account's hard limits and tier caps. When they can't
+        cover everyone it fails with BAL-4002 or the limit's LIM- code, or, with on_shortfall send_partial, goes
+        to as many as fit in audience order. It's then expanded a page at a time, each page a hand-off batch of
+        up to 500 messages with its own token hold, handed to the SMS engine at pace batches a minute. A
+        promotional campaign expands only inside the country's hours, pausing at their close; with
+        outside_window reject it can't be scheduled outside them (CMP-4030). Each recipient is checked as a
+        batch's are and a refused one stored rejected with its code; a number named twice is sent once. Needs
+        messaging:manage or sms:send.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - sms:send
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CreateCampaignRequest"
+            example:
+              name: November launch
+              sender_id: VASPRO
+              text: Karibu! Your account is ready. Reply STOP to opt out.
+              purpose: promotional
+              audience:
+                type: group
+                id: 0193b1e0-1a2b-7c3d-8e4f-506172839405
+              scheduled_at: '2026-11-25T06:00:00Z'
+              on_shortfall: cancel
+              pace: 60
+      responses:
+        '201':
+          description: Scheduled.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Campaign"
+              example:
+                id: 0193b1e2-3c4d-7e5f-8061-728394a5b6c7
+                name: November launch
+                status: scheduled
+                audience:
+                  type: group
+                  id: 0193b1e0-1a2b-7c3d-8e4f-506172839405
+                sender_id: VASPRO
+                text: Karibu! Your account is ready. Reply STOP to opt out.
+                purpose: promotional
+                encoding: gsm7
+                segments: 1
+                outside_window: queue
+                on_shortfall: cancel
+                pace: 60
+                scheduled_at: '2026-11-25T06:00:00Z'
+                recipients: 0
+                accepted: 0
+                rejected: 0
+                delivered: 0
+                failed: 0
+                expired: 0
+                created_at: '2026-11-24T15:02:11Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        '422':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+    get:
+      operationId: listCampaigns
+      x-vaspro-public: client
+      summary: The account's campaigns
+      description: Newest first, cursor-paged, optionally by status. Needs messaging:read or sms:read.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - sms:read
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - name: status
+        in: query
+        required: false
+        schema:
+          "$ref": "#/components/schemas/CampaignStatus"
+      - name: environment
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - live
+          - sandbox
+        description: A dashboard user's filter; an API client sees only its own environment's.
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/PageLimit"
+      responses:
+        '200':
+          description: A page of campaigns.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CampaignList"
+              example:
+                campaigns:
+                - id: 0193b1e2-3c4d-7e5f-8061-728394a5b6c7
+                  name: November launch
+                  status: completed
+                  audience:
+                    type: group
+                    id: 0193b1e0-1a2b-7c3d-8e4f-506172839405
+                  sender_id: VASPRO
+                  text: Karibu! Your account is ready. Reply STOP to opt out.
+                  purpose: promotional
+                  encoding: gsm7
+                  segments: 1
+                  outside_window: queue
+                  on_shortfall: cancel
+                  pace: 60
+                  scheduled_at: '2026-11-25T06:00:00Z'
+                  started_at: '2026-11-25T06:00:00Z'
+                  planned: 1200
+                  expanded_at: '2026-11-25T06:00:03Z'
+                  finished_at: '2026-11-25T06:12:40Z'
+                  recipients: 1240
+                  accepted: 1200
+                  rejected: 40
+                  delivered: 1180
+                  failed: 15
+                  expired: 5
+                  created_at: '2026-11-24T15:02:11Z'
+                next_cursor:
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/messaging/tenants/{tenantId}/campaigns/{campaignId}":
+    get:
+      operationId: getCampaign
+      x-vaspro-public: client
+      summary: One campaign
+      description: >-
+        Its progress: recipients expanded, accepted and rejected, then delivered, failed and expired as reports
+        arrive. Its messages are listMessages with campaign_id. Needs messaging:read or sms:read.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - sms:read
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/CampaignID"
+      responses:
+        '200':
+          description: The campaign.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Campaign"
+              example:
+                id: 0193b1e2-3c4d-7e5f-8061-728394a5b6c7
+                name: November launch
+                status: sending
+                audience:
+                  type: upload
+                  id: 0193b1e1-2b3c-7d4e-8f50-61728394a5b6
+                sender_id: VASPRO
+                text: Your statement for November is ready.
+                purpose: transactional
+                encoding: gsm7
+                segments: 1
+                outside_window: queue
+                on_shortfall: send_partial
+                pace: 120
+                scheduled_at: '2026-11-25T06:00:00Z'
+                started_at: '2026-11-25T06:00:00Z'
+                planned: 800
+                expanded_at: '2026-11-25T06:00:07Z'
+                reason_code: BAL-4002
+                recipients: 812
+                accepted: 800
+                rejected: 12
+                delivered: 640
+                failed: 3
+                expired: 0
+                created_at: '2026-11-24T15:02:11Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/messaging/tenants/{tenantId}/campaigns/{campaignId}/cancellation":
+    post:
+      operationId: cancelCampaign
+      x-vaspro-public: client
+      summary: Cancel a campaign
+      description: >-
+        Stops a scheduled or expanding campaign: nothing more is expanded, and messages already handed off carry
+        on. Once it's sending or final, VAL-4028. Needs messaging:manage or sms:send.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - sms:send
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/CampaignID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      responses:
+        '200':
+          description: Cancelled.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Campaign"
+              example:
+                id: 0193b1e2-3c4d-7e5f-8061-728394a5b6c7
+                name: November launch
+                status: cancelled
+                audience:
+                  type: segment
+                  id: 0193b1e0-9a8b-7c6d-8e5f-4a3b2c1d0e9f
+                sender_id: VASPRO
+                text: Karibu! Your account is ready. Reply STOP to opt out.
+                purpose: promotional
+                encoding: gsm7
+                segments: 1
+                outside_window: queue
+                on_shortfall: cancel
+                pace: 60
+                scheduled_at: '2026-11-25T06:00:00Z'
+                finished_at: '2026-11-24T16:00:00Z'
+                recipients: 0
+                accepted: 0
+                rejected: 0
+                delivered: 0
+                failed: 0
+                expired: 0
+                created_at: '2026-11-24T15:02:11Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/messaging/tenants/{tenantId}/recipient-uploads":
+    post:
+      operationId: createRecipientUpload
+      x-vaspro-public: client
+      summary: Upload a recipient file
+      description: >-
+        A signed form for one CSV or XLSX file of at most 20 MB, posted
+        straight to storage. Its header names the number column (phone,
+        msisdn, mobile, number or phone_number); other columns are
+        ignored. Confirm it once posted; it's then scanned and its rows
+        counted. The file is deleted 2 days after a campaign has
+        expanded it, or 2 days after it was refused or left unused.
+        Needs messaging:manage or sms:send.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - sms:send
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CreateUploadRequest"
+            example:
+              file_name: november-recipients.csv
+              content_type: text/csv
+      responses:
+        '201':
+          description: The upload and its form.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/UploadTicket"
+              example:
+                upload:
+                  id: 0193b1e1-2b3c-7d4e-8f50-61728394a5b6
+                  status: awaiting_upload
+                  file_name: november-recipients.csv
+                  content_type: text/csv
+                  upload_expires_at: '2026-11-24T15:17:11Z'
+                  delete_after: '2026-11-26T15:17:11Z'
+                  deleted: false
+                  created_at: '2026-11-24T15:02:11Z'
+                url: https://files.example.test/messaging
+                fields:
+                  key: quarantine/0193b1d0-0000-7000-8000-000000000001/0193b1e1-2b3c-7d4e-8f50-61728394a5b6
+                  policy: eyJleHBpcmF0aW9uIjoiMjAyNi0xMS0yNFQxNToxNzoxMVoifQ # gitleaks:allow (made up)
+                  x-amz-signature: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0 # gitleaks:allow (made up)
+                max_bytes: 20971520
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/messaging/tenants/{tenantId}/recipient-uploads/{uploadId}":
+    get:
+      operationId: getRecipientUpload
+      x-vaspro-public: client
+      summary: One recipient upload
+      description: >-
+        Ready with its valid and invalid rows counted, or failed with its code (VAL-4007 not CSV or XLSX,
+        VAL-4008 empty or too large, VAL-4009 malware, VAL-4022 unreadable or no number column). Needs
+        messaging:read or sms:read.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - sms:read
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/UploadID"
+      responses:
+        '200':
+          description: The upload.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Upload"
+              example:
+                id: 0193b1e1-2b3c-7d4e-8f50-61728394a5b6
+                status: ready
+                file_name: november-recipients.csv
+                content_type: text/csv
+                size_bytes: 24180
+                rows_valid: 1198
+                rows_invalid: 2
+                upload_expires_at: '2026-11-24T15:17:11Z'
+                delete_after: '2026-11-26T15:04:02Z'
+                deleted: false
+                created_at: '2026-11-24T15:02:11Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/messaging/tenants/{tenantId}/recipient-uploads/{uploadId}/confirmation":
+    post:
+      operationId: confirmRecipientUpload
+      x-vaspro-public: client
+      summary: Confirm a recipient file is uploaded
+      description: >-
+        Starts its scan and count. Only while its form works and only once (VAL-4028). Needs messaging:manage
+        or sms:send.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - sms:send
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/UploadID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      responses:
+        '202':
+          description: Being scanned.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Upload"
+              example:
+                id: 0193b1e1-2b3c-7d4e-8f50-61728394a5b6
+                status: scanning
+                file_name: november-recipients.csv
+                content_type: text/csv
+                upload_expires_at: '2026-11-24T15:17:11Z'
+                delete_after: '2026-11-26T15:17:11Z'
+                deleted: false
+                created_at: '2026-11-24T15:02:11Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/messaging/dlr/{source}/{token}":
+    parameters:
+    - name: source
+      in: path
+      required: true
+      description: The report's format, which picks its parser. Only `kannel_v3` (v3's /v3/callback/create query) for now.
+      schema:
+        type: string
+        pattern: "^[a-z][a-z0-9_]{0,31}$"
+      example: kannel_v3
+    - name: token
+      in: path
+      required: true
+      description: The path token VASPRO put in the dlr_url it handed the engine (hex HMAC of the source).
+      schema:
+        type: string
+        pattern: "^[0-9a-f]{64}$"
+      example: 9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a0c2e4f6a8b0d2c4e6f8a0b  # gitleaks:allow -- a made-up token
+    get:
+      operationId: receiveDeliveryReport
+      summary: Receive a delivery report (the SMS engine only)
+      description: >
+        Called by the SMS engine, not by clients (task 7.9, OQ-28), at the
+        dlr_url v4 sent with each message: no session and no
+        Idempotency-Key. The caller's address must be in the engine's
+        configured ranges and the token must match the source; otherwise
+        AUTH-4013 and nothing is stored. Any other report is answered 200,
+        even one v4 can't read or match, which is kept apart for staff. The
+        kannel_v3 fields are v3's: type (Kannel's %d), message_id (the
+        correlator), dlrvalue (%A) and the rest, all kept raw. A repeat of
+        a correlator, type and dlrvalue changes nothing.
+      security: []
+      parameters:
+      - name: type
+        in: query
+        schema:
+          type: string
+        example: "1"
+      - name: message_id
+        in: query
+        schema:
+          type: string
+        example: "100000000000042"
+      - name: dlrvalue
+        in: query
+        schema:
+          type: string
+        example: "id:ABCDEF0001 sub:001 dlvrd:001 submit date:2611231015 done date:2611231016 stat:DELIVRD err:000 text:Test message 000"
+      - name: MSISDN
+        in: query
+        schema:
+          type: string
+        example: "254700000003"
+      responses:
+        '200':
+          description: Received.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: OK
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+    post:
+      operationId: receiveDeliveryReportForm
+      summary: Receive a delivery report as a form (the SMS engine only)
+      description: The same report as a form body, as v3's endpoint also took it. Fields in the query are read too.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties:
+                type: string
+            example:
+              type: "2"
+              message_id: "100000000000042"
+              MSISDN: "254700000003"
+              dlrvalue: "id:ABCDEF0003 sub:001 dlvrd:000 submit date:2611231015 done date:2611231016 stat:UNDELIV err:001 text:Test message 000"
+      responses:
+        '200':
+          description: Received.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: OK
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+components:
+  securitySchemes:
+    sessionBearer:
+      type: http
+      scheme: bearer
+      description: >-
+        A dashboard session token from identity's sign-in. The gateway resolves it and forwards the user and
+        session to messaging.
+    clientToken:
+      type: oauth2
+      description: >-
+        An API client's access token from identity's /v1/oauth/token (client credentials). The gateway checks it
+        (signature, audience, expiry, scope, IP allowlist, rate limit) and forwards the client, its account and its
+        environment (sandbox or live) to messaging.
+      flows:
+        clientCredentials:
+          tokenUrl: "/v1/oauth/token"
+          scopes:
+            sms:send: Send SMS.
+            sms:read: Read the account's messages.
+  parameters:
+    TenantID:
+      name: tenantId
+      in: path
+      required: true
+      schema:
+        type: string
+    MessageID:
+      name: messageId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: The message's msg_ ID.
+    CampaignID:
+      name: campaignId
+      in: path
+      required: true
+      schema:
+        type: string
+    UploadID:
+      name: uploadId
+      in: path
+      required: true
+      schema:
+        type: string
+    LimitID:
+      name: limitId
+      in: path
+      required: true
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+      description: Required on every write.
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+      description: The next_cursor of the page before.
+    PageLimit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+  responses:
+    Problem:
+      description: application/problem+json error.
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/Problem"
+  schemas:
+    Purpose:
+      type: string
+      enum:
+      - transactional
+      - promotional
+      description: Transactional (OTPs, alerts, receipts) ignores send windows; promotional doesn't.
+    OutsideWindow:
+      type: string
+      enum:
+      - queue
+      - reject
+      default: queue
+      description: >-
+        For a promotional message outside the country's hours: queue it for the next opening, or refuse it
+        (CMP-4030).
+    MessageStatus:
+      type: string
+      enum:
+      - accepted
+      - queued
+      - sent
+      - delivered
+      - failed
+      - expired
+      - rejected
+    SendMessageRequest:
+      type: object
+      required:
+      - to
+      - sender_id
+      - text
+      - purpose
+      additionalProperties: false
+      properties:
+        to:
+          type: string
+          maxLength: 20
+          description: The number, in any of the country's usual formats (07…, 01…, 254…, +254… in Kenya).
+        sender_id:
+          type: string
+          maxLength: 11
+          description: One of the sender IDs VASPRO sends on in the country (Tier 1), matched ignoring case.
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2295
+          description: At most 15 segments once split; one character outside GSM-7 makes it UCS-2 (67 a segment).
+        purpose:
+          "$ref": "#/components/schemas/Purpose"
+        outside_window:
+          "$ref": "#/components/schemas/OutsideWindow"
+        client_ref:
+          type: string
+          maxLength: 64
+          description: The client's own reference, returned with the message and its events.
+    BatchItem:
+      type: object
+      required:
+      - to
+      - text
+      additionalProperties: false
+      properties:
+        to:
+          type: string
+          maxLength: 20
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2295
+        client_ref:
+          type: string
+          maxLength: 64
+    SendBatchRequest:
+      type: object
+      required:
+      - sender_id
+      - purpose
+      - messages
+      additionalProperties: false
+      properties:
+        sender_id:
+          type: string
+          maxLength: 11
+        purpose:
+          "$ref": "#/components/schemas/Purpose"
+        outside_window:
+          "$ref": "#/components/schemas/OutsideWindow"
+        messages:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            "$ref": "#/components/schemas/BatchItem"
+    Message:
+      type: object
+      required:
+      - id
+      - sender_id
+      - purpose
+      - encoding
+      - segments
+      - tokens
+      - status
+      - created_at
+      properties:
+        environment:
+          type: string
+          enum:
+          - live
+          - sandbox
+          description: >-
+            sandbox is a sandbox credential's, answered by the simulator
+            from the country's reserved numbers and never sent. It holds
+            and is charged sandbox money (XTS, shown as "KES (test)"),
+            never live money.
+        explorer_user_id:
+          type: string
+          description: >-
+            The dashboard user who sent it from the portal's API explorer,
+            which runs as the account's sandbox client. Absent otherwise.
+        id:
+          type: string
+          description: msg_ and the message's ID (a UUIDv7).
+        auto_buy:
+          description: >-
+            Present when this message's token hold, or its campaign
+            batch's, bought tokens first through the SMS wallet's
+            auto-buy rule. Every sandbox account's wallet starts with a
+            rule (1,000 tokens when under 100); a live account has one
+            only if the client sets one.
+          type:
+          - object
+          - 'null'
+          required:
+          - tokens
+          - cost_minor
+          - currency
+          - transaction_id
+          properties:
+            tokens:
+              type: string
+              description: Tokens bought (a decimal).
+            cost_minor:
+              type: integer
+              format: int64
+              description: What they cost, in minor units of currency.
+            currency:
+              type: string
+              description: The wallet's currency; XTS is sandbox money.
+            transaction_id:
+              type: string
+              description: The ledger's purchase, as the wallet's statement shows it.
+        links:
+          type: object
+          required:
+          - self
+          - timeline
+          properties:
+            self:
+              type: string
+              description: This message.
+            timeline:
+              type: string
+              description: Its statuses, hand-offs, reports and any auto-buy, oldest first.
+            balances:
+              type: string
+              description: The account's wallets, present with auto_buy, where the purchase shows.
+        to:
+          type:
+          - string
+          - 'null'
+          description: E.164; null once redacted (90 days after its final status).
+        network:
+          type:
+          - string
+          - 'null'
+          description: The operator (SAFARICOM, AIRTEL_KE, TELKOM_KE, EQUITEL).
+        sender_id:
+          type: string
+        text:
+          type:
+          - string
+          - 'null'
+          description: Null once redacted.
+        purpose:
+          "$ref": "#/components/schemas/Purpose"
+        encoding:
+          type: string
+          enum:
+          - gsm7
+          - ucs2
+        segments:
+          type: integer
+          minimum: 1
+          maximum: 15
+        tokens:
+          type: string
+          description: SMS tokens it costs (a decimal); 0 when rejected. Charged only when delivered or billable.
+        status:
+          "$ref": "#/components/schemas/MessageStatus"
+        reason_code:
+          type:
+          - string
+          - 'null'
+          description: Why it was rejected, failed or expired (a catalogue code, e.g. CMP-4030, DLR-7001).
+        client_ref:
+          type:
+          - string
+          - 'null'
+        campaign_id:
+          type:
+          - string
+          - 'null'
+        send_after:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When a queued message's window opens.
+        sent_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        final_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    MessageList:
+      type: object
+      required:
+      - messages
+      properties:
+        messages:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Message"
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    BatchResult:
+      type: object
+      required:
+      - accepted
+      - rejected
+      - messages
+      properties:
+        accepted:
+          type: integer
+          description: Accepted or queued.
+        rejected:
+          type: integer
+        messages:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Message"
+    SetLimitRequest:
+      type: object
+      required:
+      - scope
+      - metric
+      - period
+      - value
+      additionalProperties: false
+      properties:
+        scope:
+          type: string
+          enum:
+          - account
+          - api_client
+          - campaign
+          - sender_id
+        scope_ref:
+          type: string
+          maxLength: 64
+          description: The API client's or campaign's ID, or the sender ID; none for the account.
+        metric:
+          type: string
+          enum:
+          - messages
+          - recipients
+          - tokens
+        period:
+          type: string
+          enum:
+          - day
+          - month
+          - campaign
+        value:
+          type: string
+          description: A decimal more than 0; whole for messages and recipients, at most 6 places for tokens.
+        hard:
+          type: boolean
+          default: true
+          description: A hard limit refuses (LIM-); a soft one only warns.
+        warn_percent:
+          type: integer
+          minimum: 1
+          maximum: 99
+          default: 80
+    Limit:
+      type: object
+      required:
+      - id
+      - scope
+      - metric
+      - period
+      - value
+      - hard
+      - warn_percent
+      - updated_at
+      properties:
+        id:
+          type: string
+        scope:
+          type: string
+        scope_ref:
+          type:
+          - string
+          - 'null'
+        metric:
+          type: string
+        period:
+          type: string
+        value:
+          type: string
+        hard:
+          type: boolean
+        warn_percent:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    TierCap:
+      type: object
+      required:
+      - metric
+      - period
+      - value
+      properties:
+        metric:
+          type: string
+          description: e.g. sms_messages.
+        period:
+          type: string
+        value:
+          type: integer
+    LimitList:
+      type: object
+      required:
+      - limits
+      - tier_caps
+      properties:
+        limits:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Limit"
+        tier_caps:
+          type: array
+          description: VASPRO's caps on the account's tier; the account can't change them.
+          items:
+            "$ref": "#/components/schemas/TierCap"
+    Timeline:
+      type: object
+      required:
+      - message_id
+      - entries
+      properties:
+        message_id:
+          type: string
+        entries:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TimelineEntry"
+    TimelineEntry:
+      type: object
+      required:
+      - at
+      - kind
+      properties:
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum:
+          - status
+          - handoff
+          - report
+          - auto_buy
+        status:
+          "$ref": "#/components/schemas/MessageStatus"
+        reason_code:
+          type: string
+          description: Why it reached a status, or the reason a report failed it with.
+        queue:
+          type: string
+          description: The engine's queue a hand-off went to.
+        attempt:
+          type: integer
+        outcome:
+          type: string
+          description: >-
+            A hand-off's (confirmed, not_routed, nacked, unconfirmed, refused) or a report's (delivered, failed,
+            pending, accepted, unknown).
+        report_type:
+          type: integer
+          description: Kannel's DLR type (1 delivered, 2 failed, 4 buffered, 8 accepted by the SMSC, 16 refused by it).
+        stat:
+          type: string
+        err:
+          type: string
+        effect:
+          type: string
+          enum:
+          - delivered
+          - failed
+          - sent
+          - smsc_accepted
+          - resubmitted
+          - none
+          description: What the report did to the message; none for a repeat or one after a final status.
+        tokens:
+          type: string
+          description: An auto_buy's tokens bought (a decimal).
+        cost_minor:
+          type: integer
+          format: int64
+          description: An auto_buy's cost, in minor units of currency.
+        currency:
+          type: string
+          description: An auto_buy's wallet currency (XTS for sandbox money).
+        transaction_id:
+          type: string
+          description: An auto_buy's ledger purchase.
+    CampaignStatus:
+      type: string
+      enum:
+      - scheduled
+      - expanding
+      - sending
+      - completed
+      - cancelled
+      - failed
+      description: >-
+        scheduled until its time; expanding while its recipients are read and handed off; sending once they all
+        have been, until every message is final; completed. failed: refused up front, nothing sent.
+    Audience:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - id
+      properties:
+        type:
+          type: string
+          enum:
+          - group
+          - segment
+          - upload
+        id:
+          type: string
+          format: uuid
+          description: A contacts group or segment, or a recipient upload.
+    CreateCampaignRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - sender_id
+      - text
+      - purpose
+      - audience
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        sender_id:
+          type: string
+        text:
+          type: string
+          minLength: 1
+        purpose:
+          "$ref": "#/components/schemas/Purpose"
+        audience:
+          "$ref": "#/components/schemas/Audience"
+        scheduled_at:
+          type: string
+          format: date-time
+        outside_window:
+          "$ref": "#/components/schemas/OutsideWindow"
+        on_shortfall:
+          type: string
+          enum:
+          - cancel
+          - send_partial
+          default: cancel
+        pace:
+          type: integer
+          minimum: 1
+          maximum: 6000
+          description: Hand-off batches of up to 500 a minute; 60 when left out. A configured ceiling may be lower.
+    Campaign:
+      type: object
+      required:
+      - id
+      - name
+      - status
+      - audience
+      - sender_id
+      - purpose
+      - encoding
+      - segments
+      - outside_window
+      - on_shortfall
+      - pace
+      - recipients
+      - accepted
+      - rejected
+      - delivered
+      - failed
+      - expired
+      - created_at
+      properties:
+        environment:
+          type: string
+          enum:
+          - live
+          - sandbox
+          description: sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent or charged.
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          "$ref": "#/components/schemas/CampaignStatus"
+        audience:
+          "$ref": "#/components/schemas/Audience"
+        sender_id:
+          type: string
+        text:
+          type:
+          - string
+          - 'null'
+          description: Blanked after 90 days, with its messages'.
+        purpose:
+          "$ref": "#/components/schemas/Purpose"
+        encoding:
+          type: string
+          enum:
+          - gsm7
+          - ucs2
+        segments:
+          type: integer
+        outside_window:
+          "$ref": "#/components/schemas/OutsideWindow"
+        on_shortfall:
+          type: string
+          enum:
+          - cancel
+          - send_partial
+        pace:
+          type: integer
+        scheduled_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          description: When the up-front check ran.
+        planned:
+          type:
+          - integer
+          - 'null'
+          description: Recipients the up-front check allowed; expansion stops there.
+        next_batch_at:
+          type: string
+          format: date-time
+          description: When its next batch may go (its pace, or the send window's next opening).
+        expanded_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        reason_code:
+          type:
+          - string
+          - 'null'
+          description: Why it failed up front, or why expansion stopped early (a hold or limit refused mid-way).
+        recipients:
+          type: integer
+          description: Expanded so far, rejected ones and those consent blocked included.
+        accepted:
+          type: integer
+        rejected:
+          type: integer
+        delivered:
+          type: integer
+        failed:
+          type: integer
+        expired:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+    CampaignList:
+      type: object
+      required:
+      - campaigns
+      properties:
+        campaigns:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Campaign"
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    CreateUploadRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - file_name
+      - content_type
+      properties:
+        file_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        content_type:
+          type: string
+          enum:
+          - text/csv
+          - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+    Upload:
+      type: object
+      required:
+      - id
+      - status
+      - file_name
+      - content_type
+      - upload_expires_at
+      - deleted
+      - created_at
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum:
+          - awaiting_upload
+          - scanning
+          - ready
+          - failed
+          - expired
+        file_name:
+          type: string
+        content_type:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        rows_valid:
+          type:
+          - integer
+          - 'null'
+        rows_invalid:
+          type:
+          - integer
+          - 'null'
+        reason_code:
+          type:
+          - string
+          - 'null'
+        upload_expires_at:
+          type: string
+          format: date-time
+        delete_after:
+          type: string
+          format: date-time
+          description: When its file is deleted; absent while a campaign holds it.
+        deleted:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    UploadTicket:
+      type: object
+      required:
+      - upload
+      - url
+      - fields
+      - max_bytes
+      properties:
+        upload:
+          "$ref": "#/components/schemas/Upload"
+        url:
+          type: string
+          description: POST the fields and then the file (as "file") here, as multipart/form-data.
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+        max_bytes:
+          type: integer
+          format: int64
+    Problem:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - code
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        request_id:
+          type: string

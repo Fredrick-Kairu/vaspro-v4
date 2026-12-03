@@ -1272,7 +1272,7 @@ components:
       required: true
       schema:
         type: string
-      description: Required on every write (.claude/rules/api.md).
+      description: Required on every write.
     Cursor:
       name: cursor
       in: query
@@ -1298,7 +1298,7 @@ components:
       description: Only this group's contacts.
   responses:
     Problem:
-      description: application/problem+json error (system design §8).
+      description: application/problem+json error.
       content:
         application/problem+json:
           schema:
@@ -1931,15 +1931,20 @@ components:
     SegmentFilter:
       type: object
       description: >-
-        A group, {"all": [...]} or {"any": [...]}, of conditions {"field", "op", "value"} and at most
-        one more level of groups; at most 20 conditions. Fields: first_name, last_name, email (ignoring
-        case), created_at (a date in the account's time zone), group, and attributes.<key>. Operators
-        by type: text eq, neq, in, contains, starts_with, exists; number eq, neq, gt, gte, lt, lte, between,
-        exists; date eq, before, after, between, exists; boolean eq, exists; group in, not_in. Text comparisons
-        are exact (case-sensitive) except email; neq and the comparisons need a value, so a contact without
-        one doesn't match; not_in matches a contact in no group. Values suit their field: text of 1 to
-        255 characters, numbers as JSON numbers or decimal text, dates as YYYY-MM-DD, true or false, group
-        IDs; in, not_in take a list of 1 to 100, between two (inclusive). At most 16 KB (data model §10).
+        A group, {"all": [...]} or {"any": [...]}, of conditions
+        {"field", "op", "value"} and at most one more level of groups;
+        at most 20 conditions. Fields: first_name, last_name, email
+        (ignoring case), created_at (a date in the account's time zone),
+        group, and attributes.<key>. Operators by type: text eq, neq,
+        in, contains, starts_with, exists; number eq, neq, gt, gte, lt,
+        lte, between, exists; date eq, before, after, between, exists;
+        boolean eq, exists; group in, not_in. Text comparisons are exact
+        (case-sensitive) except email; neq and the comparisons need a
+        value, so a contact without one doesn't match; not_in matches a
+        contact in no group. Values suit their field: text of 1 to 255
+        characters, numbers as JSON numbers or decimal text, dates as
+        YYYY-MM-DD, true or false, group IDs; in, not_in take a list of
+        1 to 100, between two (inclusive). At most 16 KB.
       x-go-type: json.RawMessage
     SegmentCreateRequest:
       type: object

@@ -91,13 +91,13 @@ type Service struct {
 
 // New builds a Service from already-connected dependencies and the
 // loaded country packs, by country code.
-func New(cfg Config, pool *db.Pool, b *bus.Bus, identity adapters.Identity, accounts adapters.Accounts, loaded map[string]*packs.Pack) *Service {
+func New(cfg Config, pool *db.Pool, b *bus.Bus, identity adapters.Identity, accounts adapters.Accounts, loaded map[string]*packs.Pack, sandboxes map[string]*packs.Sandbox) *Service {
 	if cfg.DevTopUps {
 		slog.Warn("ledger: LEDGER_DEV_TOPUPS is on: staff can credit main wallets from the sandbox rail. Dev environments only.")
 	}
 	a := app.New(app.Deps{
 		Pool: pool, Clock: clock.Real{}, Logger: slog.Default(), Identity: identity, Accounts: accounts,
-		DevTopUps: cfg.DevTopUps, Packs: loaded, SettlementWindow: cfg.SettlementWindow,
+		DevTopUps: cfg.DevTopUps, Packs: loaded, Sandboxes: sandboxes, SettlementWindow: cfg.SettlementWindow,
 	})
 	rtr := api.Routes(api.NewHandlers(a), slog.Default(), []httpx.Check{
 		func(ctx context.Context) error { return pool.Ping(ctx) },
@@ -129,7 +129,12 @@ func Bootstrap(ctx context.Context) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return New(cfg, pool, b, identity, accounts, loaded), nil
+	// packs/<cc>/sandbox.yaml: the monthly sandbox credit (task 8.2b).
+	sandboxes, err := packs.LoadSandboxes(cfg.PacksDir)
+	if err != nil {
+		return nil, fmt.Errorf("ledger: %w", err)
+	}
+	return New(cfg, pool, b, identity, accounts, loaded, sandboxes), nil
 }
 
 // loadPacks loads every <dir>/<cc>/pack.yaml against <dir>/schema.json.
@@ -166,6 +171,11 @@ func (s *Service) Run(ctx context.Context) error {
 	// without a new date, or two packs sharing a currency, stops startup.
 	if err := s.app.SyncTaxRates(ctx); err != nil {
 		return fmt.Errorf("ledger: syncing tax rates from the packs: %w", err)
+	}
+	// And of the standard rate cards (task 7.6); a changed rate without a
+	// new date stops startup.
+	if err := s.app.SyncRateCards(ctx); err != nil {
+		return fmt.Errorf("ledger: syncing rate cards from the packs: %w", err)
 	}
 	if err := s.bus.EnsureStream(ctx, "LEDGER_EVENTS", []string{"ledger.>"}); err != nil {
 		return fmt.Errorf("ledger: ensuring stream: %w", err)

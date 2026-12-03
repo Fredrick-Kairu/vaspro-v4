@@ -29,6 +29,8 @@ const (
 	LedgerService_RecordPayback_FullMethodName       = "/ledger.v1.LedgerService/RecordPayback"
 	LedgerService_GetBalances_FullMethodName         = "/ledger.v1.LedgerService/GetBalances"
 	LedgerService_ListClearingEntries_FullMethodName = "/ledger.v1.LedgerService/ListClearingEntries"
+	LedgerService_RateFor_FullMethodName             = "/ledger.v1.LedgerService/RateFor"
+	LedgerService_HasLiveTopup_FullMethodName        = "/ledger.v1.LedgerService/HasLiveTopup"
 )
 
 // LedgerServiceClient is the client API for LedgerService service.
@@ -96,6 +98,16 @@ type LedgerServiceClient interface {
 	// client postings' lines too. A page holds at most 1000; pass
 	// next_after_entry_id back as after_entry_id for the next.
 	ListClearingEntries(ctx context.Context, in *ListClearingEntriesRequest, opts ...grpc.CallOption) (*ListClearingEntriesResponse, error)
+	// RateFor is the rate card in force for a client (task 7.6): how many
+	// tokens one event of a service uses, for an operator and variant if
+	// the caller has them. The client's own card wins over the standard, a
+	// named operator and variant over any, then the latest start. No card
+	// is NOT_FOUND with BAL-4008.
+	RateFor(ctx context.Context, in *RateForRequest, opts ...grpc.CallOption) (*RateForResponse, error)
+	// HasLiveTopup answers whether the tenant has had a real live top-up
+	// credited (task 8.5's go-live checklist): from M-Pesa, or out of
+	// suspense; a staff dev top-up only where dev top-ups are on.
+	HasLiveTopup(ctx context.Context, in *HasLiveTopupRequest, opts ...grpc.CallOption) (*HasLiveTopupResponse, error)
 }
 
 type ledgerServiceClient struct {
@@ -206,6 +218,26 @@ func (c *ledgerServiceClient) ListClearingEntries(ctx context.Context, in *ListC
 	return out, nil
 }
 
+func (c *ledgerServiceClient) RateFor(ctx context.Context, in *RateForRequest, opts ...grpc.CallOption) (*RateForResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RateForResponse)
+	err := c.cc.Invoke(ctx, LedgerService_RateFor_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ledgerServiceClient) HasLiveTopup(ctx context.Context, in *HasLiveTopupRequest, opts ...grpc.CallOption) (*HasLiveTopupResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HasLiveTopupResponse)
+	err := c.cc.Invoke(ctx, LedgerService_HasLiveTopup_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // LedgerServiceServer is the server API for LedgerService service.
 // All implementations must embed UnimplementedLedgerServiceServer
 // for forward compatibility.
@@ -271,6 +303,16 @@ type LedgerServiceServer interface {
 	// client postings' lines too. A page holds at most 1000; pass
 	// next_after_entry_id back as after_entry_id for the next.
 	ListClearingEntries(context.Context, *ListClearingEntriesRequest) (*ListClearingEntriesResponse, error)
+	// RateFor is the rate card in force for a client (task 7.6): how many
+	// tokens one event of a service uses, for an operator and variant if
+	// the caller has them. The client's own card wins over the standard, a
+	// named operator and variant over any, then the latest start. No card
+	// is NOT_FOUND with BAL-4008.
+	RateFor(context.Context, *RateForRequest) (*RateForResponse, error)
+	// HasLiveTopup answers whether the tenant has had a real live top-up
+	// credited (task 8.5's go-live checklist): from M-Pesa, or out of
+	// suspense; a staff dev top-up only where dev top-ups are on.
+	HasLiveTopup(context.Context, *HasLiveTopupRequest) (*HasLiveTopupResponse, error)
 	mustEmbedUnimplementedLedgerServiceServer()
 }
 
@@ -310,6 +352,12 @@ func (UnimplementedLedgerServiceServer) GetBalances(context.Context, *GetBalance
 }
 func (UnimplementedLedgerServiceServer) ListClearingEntries(context.Context, *ListClearingEntriesRequest) (*ListClearingEntriesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListClearingEntries not implemented")
+}
+func (UnimplementedLedgerServiceServer) RateFor(context.Context, *RateForRequest) (*RateForResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RateFor not implemented")
+}
+func (UnimplementedLedgerServiceServer) HasLiveTopup(context.Context, *HasLiveTopupRequest) (*HasLiveTopupResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method HasLiveTopup not implemented")
 }
 func (UnimplementedLedgerServiceServer) mustEmbedUnimplementedLedgerServiceServer() {}
 func (UnimplementedLedgerServiceServer) testEmbeddedByValue()                       {}
@@ -512,6 +560,42 @@ func _LedgerService_ListClearingEntries_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _LedgerService_RateFor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RateForRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).RateFor(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_RateFor_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).RateFor(ctx, req.(*RateForRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LedgerService_HasLiveTopup_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HasLiveTopupRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).HasLiveTopup(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_HasLiveTopup_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).HasLiveTopup(ctx, req.(*HasLiveTopupRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // LedgerService_ServiceDesc is the grpc.ServiceDesc for LedgerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -558,6 +642,14 @@ var LedgerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListClearingEntries",
 			Handler:    _LedgerService_ListClearingEntries_Handler,
+		},
+		{
+			MethodName: "RateFor",
+			Handler:    _LedgerService_RateFor_Handler,
+		},
+		{
+			MethodName: "HasLiveTopup",
+			Handler:    _LedgerService_HasLiveTopup_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

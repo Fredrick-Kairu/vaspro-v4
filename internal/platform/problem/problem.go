@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
+	"time"
 
 	vaslog "github.com/Fredrick-Kairu/vaspro-v4/internal/platform/log"
 )
@@ -24,6 +26,9 @@ type Problem struct {
 	Detail    string `json:"detail"`
 	Retryable bool   `json:"retryable"`
 	RequestID string `json:"request_id,omitempty"`
+	// RetryAfter, when set, is sent as a Retry-After header in whole
+	// seconds, rounded up (a rate limit's, task 8.2c-2); never in the body.
+	RetryAfter time.Duration `json:"-"`
 }
 
 func (p *Problem) Error() string {
@@ -60,6 +65,17 @@ func Respond(w http.ResponseWriter, r *http.Request, p *Problem) {
 		p.RequestID = id
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
+	if p.RetryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.FormatInt(int64((p.RetryAfter+time.Second-1)/time.Second), 10))
+	}
 	w.WriteHeader(p.Status)
 	_ = json.NewEncoder(w).Encode(p)
+}
+
+// Billable is the catalogue's billable flag for c: whether a final
+// outcome with this code is charged (task 7.6). ok is false for a code
+// that isn't in the catalogue.
+func (c Code) Billable() (billable, ok bool) {
+	e, ok := registry[c]
+	return e.Billable, ok
 }

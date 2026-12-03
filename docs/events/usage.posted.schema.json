@@ -5,10 +5,11 @@
   "x-vaspro-webhook": true,
   "description": "Published by the ledger when it settles a service wallet's usage for one settlement window (data model §5's Events table, task 3.5): one batch, one usage posting that drew the captured tokens from the lots, oldest first, and split the value into revenue and VAT. holds names every hold the batch settled, so services can tag their per-message rows with batch_id. Money is in minor units; tokens are a decimal string. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
   "type": "object",
-  "required": ["tenant_id", "account_id", "batch_id", "transaction_id", "service_code", "currency", "window_start", "window_end",
+  "required": ["environment", "tenant_id", "account_id", "batch_id", "transaction_id", "service_code", "currency", "window_start", "window_end",
                "events", "tokens", "value_minor", "revenue_minor", "vat_minor", "vat_inclusive", "vat_from_main_minor", "vat_to_receivable_minor", "holds"],
   "properties": {
     "tenant_id": {"type": "string", "format": "uuid"},
+    "environment": {"type": "string", "enum": ["live", "sandbox"], "description": "sandbox for sandbox money or a sandbox credential's work (XTS), live otherwise (task 8.2d): webhooks sends it only to endpoints of this environment."},
     "account_id": {"type": "string", "format": "uuid", "description": "The service wallet settled."},
     "batch_id": {"type": "string", "format": "uuid"},
     "transaction_id": {"type": "string", "format": "uuid"},

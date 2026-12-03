@@ -10,10 +10,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/environment"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/ids"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/money"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/packs"
 
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments/adapters"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments/domain"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments/store"
 )
@@ -64,6 +66,12 @@ func (s *Service) CreateCheckoutLink(ctx context.Context, user, tenant uuid.UUID
 	if err != nil {
 		return CheckoutLink{}, err
 	}
+	return s.createCheckoutLink(ctx, tenant, info, environment.Live, amountMinor, ttl)
+}
+
+// createCheckoutLink makes the link once the caller is known; a sandbox
+// link is in sandbox money, paid to the sandbox paybill (task 8.2c).
+func (s *Service) createCheckoutLink(ctx context.Context, tenant uuid.UUID, info adapters.TenantInfo, env environment.Environment, amountMinor int64, ttl time.Duration) (CheckoutLink, error) {
 	if len(s.coSecret) == 0 {
 		return CheckoutLink{}, errors.New("app: no checkout secret configured")
 	}
@@ -80,14 +88,18 @@ func (s *Service) CreateCheckoutLink(ctx context.Context, user, tenant uuid.UUID
 	if err := domain.ValidateTopupAmount(amountMinor, pack.Currency.Exponent); err != nil {
 		return CheckoutLink{}, fmt.Errorf("%w: %w", ErrValidation, err)
 	}
-	if _, _, err := s.checkoutPaybill(ctx, tenant, pack); err != nil {
+	if _, _, err := s.checkoutPaybill(ctx, tenant, pack, env); err != nil {
 		return CheckoutLink{}, err
 	}
 	id, err := ids.New()
 	if err != nil {
 		return CheckoutLink{}, err
 	}
-	c := domain.Checkout{LinkID: id, TenantID: tenant, AmountMinor: amountMinor, Currency: info.Currency, Expires: s.clk.Now().Add(ttl).Truncate(time.Second).UTC()}
+	currency := info.Currency
+	if env == environment.Sandbox {
+		currency = SandboxCurrency
+	}
+	c := domain.Checkout{LinkID: id, TenantID: tenant, AmountMinor: amountMinor, Currency: currency, Expires: s.clk.Now().Add(ttl).Truncate(time.Second).UTC()}
 	token := domain.SignCheckout(s.coSecret, c)
 	return CheckoutLink{
 		LinkID: id, Token: token, URL: s.coBase + "/pay/" + token,
@@ -97,21 +109,21 @@ func (s *Service) CreateCheckoutLink(ctx context.Context, user, tenant uuid.UUID
 
 // checkoutPaybill is the active paybill the tenant tops up on, and the
 // tenant's number on it (issued if needed).
-func (s *Service) checkoutPaybill(ctx context.Context, tenant uuid.UUID, pack *packs.Pack) (store.PaymentsRailAccount, string, error) {
-	rail, ok := pack.TopupRail()
-	if !ok {
-		return store.PaymentsRailAccount{}, "", fmt.Errorf("%w: %s has no top-up rail", ErrTopupUnavailable, pack.CountryCode)
+func (s *Service) checkoutPaybill(ctx context.Context, tenant uuid.UUID, pack *packs.Pack, env environment.Environment) (store.PaymentsRailAccount, string, error) {
+	railCode, err := s.topupRail(pack, env)
+	if err != nil {
+		return store.PaymentsRailAccount{}, "", err
 	}
 	var (
 		paybill store.PaymentsRailAccount
 		number  string
 	)
-	err := s.pool.WithTenantTx(ctx, tenant, func(ctx context.Context, tx pgx.Tx) error {
+	err = s.pool.WithTenantTx(ctx, tenant, func(ctx context.Context, tx pgx.Tx) error {
 		q := store.New(tx)
 		var err error
-		paybill, err = q.GetActiveTopupRailAccount(ctx, rail.Code)
+		paybill, err = q.GetActiveTopupRailAccount(ctx, railCode)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("%w: no verified paybill on %s", ErrTopupUnavailable, rail.Code)
+			return fmt.Errorf("%w: no verified paybill on %s", ErrTopupUnavailable, railCode)
 		}
 		if err != nil {
 			return err
@@ -124,11 +136,16 @@ func (s *Service) checkoutPaybill(ctx context.Context, tenant uuid.UUID, pack *p
 
 // parseCheckout reads a token: one VASPRO didn't sign is ErrNotFound.
 // An expired link is returned with expired set.
-func (s *Service) parseCheckout(token string) (domain.Checkout, *packs.Pack, bool, error) {
+func (s *Service) parseCheckout(ctx context.Context, token string) (domain.Checkout, *packs.Pack, bool, error) {
 	c, err := domain.ParseCheckout(s.coSecret, token, s.clk.Now())
 	expired := errors.Is(err, domain.ErrCheckoutExpired)
 	if err != nil && !expired {
 		return c, nil, false, fmt.Errorf("%w: not a checkout link", ErrNotFound)
+	}
+	if checkoutEnvironment(c) == environment.Sandbox {
+		// Sandbox money has no pack: the account's country's (task 8.2c).
+		p, err := s.accountPack(ctx, c.TenantID)
+		return c, p, expired, err
 	}
 	for _, p := range s.packs {
 		if p.Currency.Code == c.Currency {
@@ -155,11 +172,11 @@ func (s *Service) checkoutPaid(ctx context.Context, link uuid.UUID) (paid bool, 
 // GetCheckout is what a link asks for, and whether it's open, paid or
 // expired (task 4.8).
 func (s *Service) GetCheckout(ctx context.Context, token string) (CheckoutView, error) {
-	c, pack, expired, err := s.parseCheckout(token)
+	c, pack, expired, err := s.parseCheckout(ctx, token)
 	if err != nil {
 		return CheckoutView{}, err
 	}
-	paybill, number, err := s.checkoutPaybill(ctx, c.TenantID, pack)
+	paybill, number, err := s.checkoutPaybill(ctx, c.TenantID, pack, checkoutEnvironment(c))
 	if err != nil {
 		return CheckoutView{}, err
 	}
@@ -185,7 +202,7 @@ func (s *Service) GetCheckout(ctx context.Context, token string) (CheckoutView, 
 // link is ErrCheckoutPaid; an expired or foreign one ErrNotFound; a
 // link's sixth attempt ErrTooManyAttempts.
 func (s *Service) PayCheckout(ctx context.Context, token, idempotencyKey, phone string) (Topup, error) {
-	c, pack, expired, err := s.parseCheckout(token)
+	c, pack, expired, err := s.parseCheckout(ctx, token)
 	if err != nil {
 		return Topup{}, err
 	}
@@ -218,12 +235,12 @@ func (s *Service) PayCheckout(ctx context.Context, token, idempotencyKey, phone 
 			return Topup{}, ErrTooManyAttempts
 		}
 	}
-	return s.startTopup(ctx, c.TenantID, pack.CountryCode, c.Currency, key, c.AmountMinor, phone, &c.LinkID)
+	return s.startTopup(ctx, c.TenantID, pack.CountryCode, c.Currency, checkoutEnvironment(c), key, c.AmountMinor, phone, &c.LinkID)
 }
 
 // GetCheckoutPayment is one of a link's payments.
 func (s *Service) GetCheckoutPayment(ctx context.Context, token string, paymentID uuid.UUID) (Topup, error) {
-	c, _, _, err := s.parseCheckout(token)
+	c, _, _, err := s.parseCheckout(ctx, token)
 	if err != nil {
 		return Topup{}, err
 	}
@@ -240,4 +257,12 @@ func (s *Service) GetCheckoutPayment(ctx context.Context, token string, paymentI
 		return nil
 	})
 	return out, err
+}
+
+// checkoutEnvironment is a link's environment: sandbox money is sandbox.
+func checkoutEnvironment(c domain.Checkout) environment.Environment {
+	if c.Currency == SandboxCurrency {
+		return environment.Sandbox
+	}
+	return environment.Live
 }

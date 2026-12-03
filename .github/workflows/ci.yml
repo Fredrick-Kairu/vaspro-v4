@@ -13,6 +13,7 @@ env:
   GOLANGCI_LINT_VERSION: "v2.11.4"
   GITLEAKS_VERSION: "8.30.1"
   GOVULNCHECK_VERSION: "v1.9.0"
+  TRIVY_VERSION: "0.76.2"
   # Must match the versions in the generated files' headers, or
   # gen-check reports a diff on the version comment alone.
   SQLC_VERSION: "v1.31.1"
@@ -60,7 +61,7 @@ jobs:
         run: make gen-check lint test
 
   integration:
-    name: Integration (test-int, test-contract)
+    name: Integration (test-int, test-contract, test-contract-provisional)
     needs: fast
     runs-on: ubuntu-latest
     steps:
@@ -73,8 +74,10 @@ jobs:
 
       # testcontainers-go drives the runner's own Docker daemon directly;
       # ubuntu-latest already has one, so no `services:` block is needed here.
-      - name: make test-int test-contract
-        run: make test-int test-contract
+      # test-contract-provisional runs the tests that read v3 samples not
+      # yet captured from production (ADR 0014), until they are.
+      - name: make test-int test-contract test-contract-provisional
+        run: make test-int test-contract test-contract-provisional
 
   e2e:
     name: End to end
@@ -131,24 +134,65 @@ jobs:
       - name: gitleaks detect
         run: gitleaks detect --no-banner --redact --verbose
 
+      # Every image `make images` builds (task 8.7), by a pinned trivy;
+      # a HIGH or CRITICAL finding with a fix fails the job.
       - name: trivy image
         run: |
-          shopt -s nullglob
-          images=(cmd/*/Dockerfile)
-          if [ ${#images[@]} -eq 0 ]; then
-            echo "trivy: no service Dockerfiles yet, skipping image scan"
-            exit 0
-          fi
-          curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
-            | sh -s -- -b /usr/local/bin
-          for f in "${images[@]}"; do
-            svc=$(basename "$(dirname "$f")")
-            docker build -t "vaspro-v4/${svc}:${GITHUB_SHA}" -f "$f" .
-            trivy image --exit-code 1 --severity HIGH,CRITICAL "vaspro-v4/${svc}:${GITHUB_SHA}"
+          make images IMAGE_TAG=scan
+          for n in identity accounts ledger payments webhooks contacts messaging gateway migrate cli; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "aquasec/trivy:${TRIVY_VERSION}" \
+              image --quiet --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "vaspro-${n}:scan"
           done
 
   build:
-    name: Build binaries and images
+    name: Build binaries and images; push from main
+    needs: fast
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # GHCR, from main only (task 8.7, OQ-44)
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build each cmd/* binary
+        run: |
+          mkdir -p bin
+          for d in cmd/*/; do
+            svc=$(basename "$d")
+            echo "building ${svc}"
+            go build -o "bin/${svc}" "./cmd/${svc}"
+          done
+
+      - name: make images
+        run: make images IMAGE_TAG="${GITHUB_SHA}"
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Pull requests build the images and push nothing.
+      - name: Push to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          for n in identity accounts ledger payments webhooks contacts messaging gateway migrate cli; do
+            for tag in "${GITHUB_SHA}" main; do
+              docker tag "vaspro-${n}:${GITHUB_SHA}" "ghcr.io/${owner}/vaspro-${n}:${tag}"
+              docker push "ghcr.io/${owner}/vaspro-${n}:${tag}"
+            done
+          done
+
+  staging:
+    name: Staging (manifests, the compose profile)
     needs: fast
     runs-on: ubuntu-latest
     steps:
@@ -159,26 +203,71 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Build each cmd/* binary and image
-        run: |
-          shopt -s nullglob
-          mains=(cmd/*/main.go)
-          if [ ${#mains[@]} -eq 0 ]; then
-            echo "build: no cmd/* services yet, skipping"
-            exit 0
-          fi
-          mkdir -p bin
-          for f in "${mains[@]}"; do
-            svc=$(basename "$(dirname "$f")")
-            echo "building ${svc}"
-            go build -o "bin/${svc}" "./cmd/${svc}"
-            if [ -f "cmd/${svc}/Dockerfile" ]; then
-              docker build -t "vaspro-v4/${svc}:${GITHUB_SHA}" -f "cmd/${svc}/Dockerfile" .
-            fi
-          done
+      # The overlay built and validated against Kubernetes 1.31 (task 8.7).
+      - name: make staging-check
+        run: make staging-check
+
+      # Every service from its image against the compose stack, a person
+      # signed up through the gateway.
+      - name: make test-staging
+        run: make test-staging
+
+  docs:
+    name: Developer site
+    needs: fast
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # The guides, error pages and snippets, then the API reference by
+      # Redocly in Docker (task 8.1). Published with staging (8.7); until
+      # then the site is this artifact.
+      - name: make docs
+        run: make docs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: developer-site
+          path: dist/docs
+          retention-days: 14
+
+  sdks:
+    name: SDKs, TypeScript client and Postman collection
+    needs: fast
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Generated from the public spec in Docker (task 8.6, OQ-43); never
+      # committed. Their smoke tests run in the integration job's
+      # test-contract. Publishing to package registries waits for the
+      # package names and accounts.
+      - name: make sdks gen-ts postman
+        run: make sdks gen-ts postman
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdks
+          path: |
+            dist/sdks
+            !dist/sdks/*.log
+            dist/ts
+            !dist/ts/node_modules
+            dist/postman
+          retention-days: 14
 
   nightly:
-    name: Nightly (fuzz, chaos, k6, Daraja sandbox)
+    name: Nightly (fuzz, timing, chaos, k6, Daraja sandbox)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
@@ -203,6 +292,9 @@ jobs:
               go test -run=^$ -fuzz="^${name}$" -fuzztime=5m "./${pkg}"
             done
           done
+
+      - name: Timing checks (make test-perf)
+        run: make test-perf
 
       - name: Chaos scenarios
         run: |

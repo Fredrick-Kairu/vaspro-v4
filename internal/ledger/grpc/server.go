@@ -118,7 +118,13 @@ func (s *Server) PlaceHold(ctx context.Context, req *ledgerv1.PlaceHoldRequest) 
 	if err != nil {
 		return nil, s.toStatus(err)
 	}
-	return &ledgerv1.PlaceHoldResponse{Hold: holdMessage(res.Hold), Replayed: res.Replayed}, nil
+	out := &ledgerv1.PlaceHoldResponse{Hold: holdMessage(res.Hold), Replayed: res.Replayed}
+	if b := res.AutoBuy; b != nil {
+		out.AutoBuy = &ledgerv1.AutoBuyPurchase{
+			Tokens: b.Tokens.String(), CostMinor: b.CostMinor, LotId: b.LotID.String(), TransactionId: b.TransactionID.String(),
+		}
+	}
+	return out, nil
 }
 
 // CaptureHold implements ledgerv1.LedgerServiceServer.
@@ -268,6 +274,40 @@ func (s *Server) GetBalances(ctx context.Context, req *ledgerv1.GetBalancesReque
 	return out, nil
 }
 
+// RateFor implements ledgerv1.LedgerServiceServer (task 7.6).
+func (s *Server) RateFor(ctx context.Context, req *ledgerv1.RateForRequest) (*ledgerv1.RateForResponse, error) {
+	tenant, err := requiredTenant(req.GetTenantId())
+	if err != nil {
+		return nil, err
+	}
+	if req.GetAtUnix() <= 0 {
+		return nil, invalid("at_unix must be set")
+	}
+	r, err := s.svc.RateFor(ctx, app.RateQuery{
+		Tenant: tenant, Service: req.GetServiceCode(), Country: req.GetCountryCode(),
+		Operator: req.GetOperatorCode(), Variant: req.GetVariant(), At: time.Unix(req.GetAtUnix(), 0).UTC(),
+	})
+	if err != nil {
+		return nil, s.toStatus(err)
+	}
+	return &ledgerv1.RateForResponse{
+		RateCardId: r.CardID.String(), TokensPerEvent: r.TokensPerEvent.String(), PricesIncludeTax: r.PricesIncludeTax,
+	}, nil
+}
+
+// HasLiveTopup implements ledgerv1.LedgerServiceServer (task 8.5).
+func (s *Server) HasLiveTopup(ctx context.Context, req *ledgerv1.HasLiveTopupRequest) (*ledgerv1.HasLiveTopupResponse, error) {
+	tenant, err := requiredTenant(req.GetTenantId())
+	if err != nil {
+		return nil, err
+	}
+	has, err := s.svc.HasLiveTopup(ctx, tenant)
+	if err != nil {
+		return nil, s.toStatus(err)
+	}
+	return &ledgerv1.HasLiveTopupResponse{Has: has}, nil
+}
+
 // ListClearingEntries implements ledgerv1.LedgerServiceServer (task
 // 4.6): a bad request is INVALID_ARGUMENT.
 func (s *Server) ListClearingEntries(ctx context.Context, req *ledgerv1.ListClearingEntriesRequest) (*ledgerv1.ListClearingEntriesResponse, error) {
@@ -317,6 +357,8 @@ func (s *Server) toStatus(err error) error {
 		return withCode(codes.FailedPrecondition, problem.VAL4016, err.Error())
 	case errors.Is(err, domain.ErrReversalNotCovered):
 		return withCode(codes.FailedPrecondition, problem.BAL4007, err.Error())
+	case errors.Is(err, app.ErrNoRate):
+		return withCode(codes.NotFound, problem.BAL4008, err.Error())
 	}
 	s.log.Error("ledger: request failed", "error", err)
 	return withCode(codes.Internal, problem.SYS9000, "internal error")

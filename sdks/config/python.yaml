@@ -1,0 +1,5 @@
+generatorName: python
+outputDir: dist/sdks/python
+additionalProperties:
+  packageName: vaspro
+  projectName: vaspro

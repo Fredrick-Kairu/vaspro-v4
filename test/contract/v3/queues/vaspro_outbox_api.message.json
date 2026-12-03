@@ -1,0 +1,19 @@
+{
+  "campaignId": 1000002,
+  "0": {
+    "correlator": "5000000002",
+    "msisdn": "254700000001",
+    "network": "SAFARICOM",
+    "message": "Test message 0001 for contract samples.",
+    "short_code": "TESTSENDER",
+    "send_time": "2026-11-23 10:15:00"
+  },
+  "1": {
+    "correlator": "5000000003",
+    "msisdn": "254700000002",
+    "network": "AIRTEL_KE",
+    "message": "Test message 0001 for contract samples.",
+    "short_code": "TESTSENDER",
+    "send_time": "2026-11-23 10:15:00"
+  }
+}

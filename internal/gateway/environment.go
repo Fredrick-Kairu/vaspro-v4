@@ -3,6 +3,7 @@ package gateway
 import (
 	"net/http"
 
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/environment"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/problem"
 )
 
@@ -17,7 +18,7 @@ func requireLiveEnvironment(next http.Handler) http.Handler {
 			problem.Respond(w, r, problem.New(problem.SYS9000, "An unexpected error occurred."))
 			return
 		}
-		if claims.Environment != "live" {
+		if claims.Environment != string(environment.Live) {
 			problem.Respond(w, r, problem.New(problem.AUTH4016, "this route can only be reached with a live credential"))
 			return
 		}

@@ -36,7 +36,7 @@ func TestSqlc_RoundTripUnderRLS(t *testing.T) {
 	inTenant("endpoint, secrets and subscription", func(q *store.Queries) error {
 		e, err := q.CreateEndpoint(ctx, store.CreateEndpointParams{
 			ID: uuid.New(), TenantID: tenant, Url: "https://hooks.example.com/vaspro",
-			Description: pgtype.Text{String: "orders", Valid: true}, CreatedBy: uuid.New(),
+			Description: pgtype.Text{String: "orders", Valid: true}, CreatedBy: uuid.New(), Environment: "live",
 		})
 		if err != nil {
 			return err
@@ -98,12 +98,16 @@ func TestSqlc_RoundTripUnderRLS(t *testing.T) {
 			}
 			want := map[string]int{"pending": 0, "verified": 1}[step]
 			for eventType, w := range map[string]int{"wallet.credited": want, "tokens.purchased": 0} {
-				es, err := q.ListEndpointsForEvent(ctx, eventType)
+				es, err := q.ListEndpointsForEvent(ctx, store.ListEndpointsForEventParams{EventType: eventType, Environment: "live"})
 				if err != nil {
 					return err
 				}
 				if len(es) != w {
 					t.Errorf("%s, %s: %d endpoints, want %d", step, eventType, len(es), w)
+				}
+				// A live endpoint never receives sandbox events (task 8.2d).
+				if es, err := q.ListEndpointsForEvent(ctx, store.ListEndpointsForEventParams{EventType: eventType, Environment: "sandbox"}); err != nil || len(es) != 0 {
+					t.Errorf("%s, %s: %d sandbox endpoints, %v", step, eventType, len(es), err)
 				}
 			}
 		}

@@ -89,6 +89,9 @@ func (s *Service) paybillCallback(ctx context.Context, railAccountID uuid.UUID, 
 
 // railPack is the pack that lists rail.
 func (s *Service) railPack(rail string) (*packs.Pack, error) {
+	if rail == SandboxRail {
+		return s.sandboxPack()
+	}
 	for _, p := range s.packs {
 		for _, r := range p.Rails {
 			if r.Code == rail {
@@ -206,6 +209,9 @@ func (s *Service) writeNoticeEvent(ctx context.Context, tx pgx.Tx, eventType str
 	eventID, err := ids.New()
 	if err != nil {
 		return err
+	}
+	if eventType == "collection_notice.matched" { // sent to clients: C2B is live only (task 8.2d)
+		data["environment"] = "live"
 	}
 	env, err := platformevents.New(eventID, eventType, 1, tenant, s.clk.Now(), "", data)
 	if err != nil {

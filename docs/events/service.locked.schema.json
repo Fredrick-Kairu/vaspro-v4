@@ -5,9 +5,10 @@
   "x-vaspro-webhook": true,
   "description": "Published by accounts when an account is demoted below a service's minimum tier and the service goes back to selected (task 2.4, OQ-06; an addition to data model §4's Events table), in the same transaction. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
   "type": "object",
-  "required": ["tenant_id", "service_code", "min_tier"],
+  "required": ["environment", "tenant_id", "service_code", "min_tier"],
   "properties": {
     "tenant_id": {"type": "string", "format": "uuid"},
+    "environment": {"type": "string", "enum": ["live"], "description": "Always live: this event has no sandbox side (task 8.2d). Webhooks sends it only to live endpoints."},
     "service_code": {"type": "string", "minLength": 1},
     "min_tier": {"type": "string", "enum": ["sandbox", "starter", "business", "financial"]}
   },

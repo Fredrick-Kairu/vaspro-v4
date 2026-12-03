@@ -13,17 +13,18 @@ paths:
   /v1/payments/tenants/{tenantId}/topup-details:
     get:
       operationId: getTopupDetails
+      x-vaspro-public: portal
       summary: Where and how the account tops up its main wallet
       description: >
         VASPRO's M-Pesa paybill for the account's country and the
-        account's own account number on it (task 4.3, OQ-22). A payment
-        to that paybill with that account number credits the main
-        wallet. The number is issued the first time it's asked for and
-        never changes; it has two check characters, so a mistyped one
-        is never credited to another account. Needs billing:read in the
-        account (AUTH-4024 otherwise); an account the caller isn't a
-        member of is VAL-4003, as if it didn't exist. PAY-6507 while
-        VASPRO's paybill for the country isn't available.
+        account's own account number on it. A payment to that paybill
+        with that account number credits the main wallet. The number is
+        issued the first time it's asked for and never changes; it has
+        two check characters, so a mistyped one is never credited to
+        another account. Needs billing:read in the account (AUTH-4024
+        otherwise); an account the caller isn't a member of is VAL-4003,
+        as if it didn't exist. PAY-6507 while VASPRO's paybill for the
+        country isn't available.
       security:
         - sessionBearer: []
       parameters:
@@ -54,21 +55,35 @@ paths:
   /v1/payments/tenants/{tenantId}/topups:
     post:
       operationId: createTopup
+      x-vaspro-public: client
       summary: Top up the main wallet by STK push
       description: >
         Prompts the payer's phone to pay VASPRO's paybill for the
-        account's country, with the account's number as the reference
-        (task 4.4). The wallet is credited only when M-Pesa confirms the
-        payment, by the amount M-Pesa reports; poll getTopup or wait for
-        the wallet.credited webhook. Replaying the Idempotency-Key
-        returns the same top-up and never prompts again. An outcome the
-        rail gives at once (refused, timed out) comes back as status
-        failed with its PAY code, not as an HTTP error. Needs
-        billing:manage (AUTH-4024 otherwise); an account the caller
-        isn't a member of is VAL-4003. PAY-6507 while VASPRO's paybill
-        isn't available.
+        account's country, with the account's number as the reference.
+        The wallet is credited only when M-Pesa confirms the payment, by
+        the amount M-Pesa reports; poll getTopup or wait for the
+        wallet.credited webhook. Replaying the Idempotency-Key returns
+        the same top-up and never prompts again. An outcome the rail
+        gives at once (refused, timed out) comes back as status failed
+        with its PAY code, not as an HTTP error. Needs billing:manage
+        (AUTH-4024 otherwise); an account the caller isn't a member of
+        is VAL-4003. PAY-6507 while VASPRO's paybill isn't available. An
+        API client may call it too (scope payments:topup), in its own
+        account only (VAL-4003 otherwise). A sandbox client's top-up is
+        in sandbox money (XTS, shown as "KES (test)"), prompts only the
+        reserved test numbers (VAL-4029 otherwise), and is answered by
+        the simulator by the amount's last digit: 0 succeeds, 1
+        insufficient funds (PAY-6505), 2 never answered (expired,
+        PAY-6508), 3 cancelled (PAY-6503), 4 wrong PIN (PAY-6506), 5 the
+        payer didn't respond (PAY-6504), 6 to 9 succeed. A live client's
+        top-up may prompt only a number on the account's payer allowlist
+        (VAL-4030), at most the pack's maximum (KE KES 150,000,
+        PAY-6509), and at most the pack's count per account in a rolling
+        hour (KE 10; RATE-4290 with Retry-After); AUTH-4016 where the
+        country takes no API top-ups.
       security:
         - sessionBearer: []
+        - clientToken: [payments:topup]
       parameters:
         - $ref: '#/components/parameters/TenantID'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -80,7 +95,7 @@ paths:
               $ref: '#/components/schemas/TopupRequest'
             example:
               amount_minor: 150000
-              payer_phone: "+254708374149"
+              payer_phone: "+254700000001"
       responses:
         "201":
           description: The top-up, usually pending until the payer answers the prompt.
@@ -93,7 +108,7 @@ paths:
                 status: pending
                 amount_minor: 150000
                 currency: KES
-                payer_phone: "+254708374149"
+                payer_phone: "+254700000001"
                 account_reference: ABC23456
                 created_at: "2026-11-11T09:00:00Z"
                 expires_at: "2026-11-11T09:03:00Z"
@@ -112,14 +127,17 @@ paths:
   /v1/payments/tenants/{tenantId}/topups/{topupId}:
     get:
       operationId: getTopup
+      x-vaspro-public: client
       summary: One STK top-up and its outcome
       description: >
         succeeded with the M-Pesa receipt once confirmed; failed,
         cancelled or expired with a PAY code otherwise. Needs
         billing:read (AUTH-4024 otherwise); an account or top-up the
-        caller can't see is VAL-4003.
+        caller can't see is VAL-4003. An API client (payments:topup)
+        reads only its own account's top-ups in its own environment.
       security:
         - sessionBearer: []
+        - clientToken: [payments:topup]
       parameters:
         - $ref: '#/components/parameters/TenantID'
         - name: topupId
@@ -134,6 +152,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Topup'
+              example:
+                id: "0192c3a1-7f00-7000-8000-0000000000aa"
+                status: succeeded
+                amount_minor: 150000
+                currency: XTS
+                payer_phone: "+254700000001"
+                account_reference: ABC23456
+                receipt: SBX0192C3A1
+                created_at: "2026-11-11T09:00:00Z"
+                expires_at: "2026-11-11T09:03:00Z"
+                completed_at: "2026-11-11T09:00:05Z"
         "401":
           $ref: '#/components/responses/Problem'
         "403":
@@ -471,19 +500,136 @@ paths:
           $ref: '#/components/responses/Problem'
         default:
           $ref: '#/components/responses/Problem'
+  /v1/payments/tenants/{tenantId}/payers:
+    get:
+      operationId: listPayers
+      x-vaspro-public: portal
+      summary: The account's payer allowlist
+      description: >
+        The numbers a live API top-up may prompt, oldest first; at most
+        20. Dashboard top-ups aren't limited by it. Needs
+        billing:read.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+      responses:
+        "200":
+          description: The allowlist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayerList'
+              example:
+                payers:
+                  - id: "0192c3a1-7f00-7000-8000-0000000000c1"
+                    phone: "+254700000001"
+                    created_by: "0192c3a1-7f00-7000-8000-0000000000d1"
+                    created_at: "2026-12-01T09:00:00Z"
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: addPayer
+      x-vaspro-public: portal
+      summary: Add a number to the payer allowlist
+      description: >
+        Needs billing:manage and a fresh step-up (AUTH-4012 otherwise). A
+        mobile of the account's country, in E.164 (VAL-4000 otherwise);
+        at most 20 (VAL-4031). A number already listed is 200 with its
+        entry; a new one is 201 and writes payer_allowlist.changed.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayerRequest'
+            example:
+              phone: "+254700000001"
+      responses:
+        "200":
+          description: Already listed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payer'
+        "201":
+          description: Added.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payer'
+              example:
+                id: "0192c3a1-7f00-7000-8000-0000000000c1"
+                phone: "+254700000001"
+                created_by: "0192c3a1-7f00-7000-8000-0000000000d1"
+                created_at: "2026-12-01T09:00:00Z"
+        "400":
+          $ref: '#/components/responses/Problem'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/payments/tenants/{tenantId}/payers/{payerId}:
+    delete:
+      operationId: removePayer
+      x-vaspro-public: portal
+      summary: Remove a number from the payer allowlist
+      description: >
+        Needs billing:manage and a fresh step-up (AUTH-4012 otherwise);
+        writes payer_allowlist.changed. An unknown entry is VAL-4003.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: payerId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Removed.
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
   /v1/payments/tenants/{tenantId}/checkout-links:
     post:
       operationId: createCheckoutLink
+      x-vaspro-public: client
       summary: Create a checkout link to top up the main wallet
       description: >
         A signed link anyone can open, with no sign-in, to pay this
-        amount into the account's main wallet by STK push (task 4.8):
-        send it to whoever pays, often your finance team. It expires
-        (default 24 hours, at most 7 days) and stops working once paid.
-        Needs billing:manage (AUTH-4024 otherwise); PAY-6507 while
-        VASPRO's paybill isn't available.
+        amount into the account's main wallet by STK push: send it to
+        whoever pays, often your finance team. It expires (default 24
+        hours, at most 7 days) and stops working once paid. Needs
+        billing:manage (AUTH-4024 otherwise); PAY-6507 while VASPRO's
+        paybill isn't available.
       security:
         - sessionBearer: []
+        - clientToken: [payments:checkout]
       parameters:
         - $ref: '#/components/parameters/TenantID'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -503,6 +649,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CheckoutLink'
+              example:
+                link_id: "0192c3a1-7f00-7000-8000-0000000000ab"
+                token: eyJsIjoiMDE5MmMzYTEifQ.EXAMPLE # gitleaks:allow (a made-up example)
+                url: https://pay.example.com/pay/eyJsIjoiMDE5MmMzYTEifQ.EXAMPLE
+                amount_minor: 500000
+                currency: KES
+                expires_at: "2026-11-12T09:00:00Z"
         "400":
           $ref: '#/components/responses/Problem'
         "401":
@@ -557,7 +710,7 @@ paths:
             schema:
               $ref: '#/components/schemas/CheckoutPaymentRequest'
             example:
-              payer_phone: "+254708374149"
+              payer_phone: "+254700000001"
       responses:
         "201":
           description: The payment, usually pending until the payer answers.
@@ -603,6 +756,22 @@ paths:
           $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
+    clientToken:
+      type: oauth2
+      description: >-
+        An API client's access token from identity's /v1/oauth/token
+        (client credentials). The gateway checks it (signature,
+        audience, expiry, scope, IP allowlist, rate limit) and forwards
+        the client, its account and its environment (sandbox or live) to
+        payments. payments:topup and payments:checkout are never granted
+        by default: an API client has only the scopes it was created
+        with.
+      flows:
+        clientCredentials:
+          tokenUrl: "/v1/oauth/token"
+          scopes:
+            payments:topup: Top up the account's main wallet by STK push, and read those top-ups.
+            payments:checkout: Create checkout links.
     sessionBearer:
       type: http
       scheme: bearer
@@ -623,7 +792,7 @@ components:
       required: true
       schema:
         type: string
-      description: Required on every write (.claude/rules/api.md).
+      description: Required on every write.
     RailAccountID:
       name: railAccountId
       in: path
@@ -644,12 +813,41 @@ components:
         type: string
   responses:
     Problem:
-      description: application/problem+json error (system design §8).
+      description: application/problem+json error.
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    PayerRequest:
+      type: object
+      additionalProperties: false
+      required: [phone]
+      properties:
+        phone:
+          type: string
+          description: E.164, a mobile of the account's country.
+    Payer:
+      type: object
+      required: [id, phone, created_by, created_at]
+      properties:
+        id:
+          type: string
+        phone:
+          type: string
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    PayerList:
+      type: object
+      required: [payers]
+      properties:
+        payers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Payer'
     TopupDetails:
       type: object
       required: [rail, paybill_number, paybill_name, account_number, currency]
@@ -680,7 +878,7 @@ components:
           description: In minor units of the account's currency, a whole number of shillings (STK pushes whole units).
         payer_phone:
           type: string
-          description: The phone to prompt, in E.164, e.g. +254708374149.
+          description: The phone to prompt, in E.164, e.g. +254700000001.
     Topup:
       type: object
       required: [id, status, amount_minor, currency, payer_phone, account_reference, created_at, expires_at]
@@ -900,7 +1098,7 @@ components:
       properties:
         payer_phone:
           type: string
-          description: E.164, e.g. +254708374149.
+          description: E.164, e.g. +254700000001.
     CheckoutPayment:
       type: object
       required: [payment_id, status]

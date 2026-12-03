@@ -25,3 +25,15 @@ make reset   # wipe data, start clean
 Credentials come from `.env` (see `env.example`); they're local-dev placeholders, not secrets, and `.env` itself is gitignored.
 
 **Why SeaweedFS instead of MinIO.** ROADMAP §3.1/§11 (task 0.2) call for MinIO as the local S3-compatible store. As of this task, `minio/minio` has been removed from Docker Hub — `docker pull` fails even after `docker login`, and Docker Hub's API confirms the repository no longer exists. SeaweedFS's S3 gateway (`chrislusf/seaweedfs`, actively published, 31M+ pulls) is a drop-in replacement at the API level. If MinIO comes back or a different provider is preferred later, swap the `object-storage` service image/command — nothing elsewhere depends on it being MinIO specifically.
+
+## The staging profile
+
+Every service from its image against this stack (task 8.7, ADR 0016):
+
+```
+make images staging-env
+docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/staging.yml \
+  --env-file dist/staging.env --profile staging up -d
+```
+
+`vaspro-migrate` runs first and gives each service its own login role; the gateway is on `localhost:18081`, each service's `/readyz` on `18080`–`18087`. `dist/staging.env` holds fresh random keys and passwords and is never committed. Every host port above can be moved with its variable (`POSTGRES_PORT`, `GATEWAY_PORT` ...); `make test-staging` starts an isolated copy that way and signs a person up through it.

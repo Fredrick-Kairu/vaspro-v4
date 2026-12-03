@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -544,6 +545,11 @@ func toProblem(err error) error {
 		return problem.New(problem.AUTH4025, "staff only")
 	case errors.Is(err, app.ErrNotFound):
 		return problem.New(problem.VAL4003, "not found")
+	case errors.Is(err, app.ErrGoLiveIncomplete):
+		_, missing, _ := strings.Cut(err.Error(), "still to do: ")
+		return problem.New(problem.AUTH4027, "live API credentials need the go-live checklist complete; still to do: "+missing)
+	case errors.Is(err, app.ErrNotSandbox):
+		return problem.New(problem.AUTH4016, "the explorer runs sandbox clients only")
 	case errors.Is(err, app.ErrExternalSignInFailed):
 		return problem.New(problem.AUTH4018, "Sign in with Google failed; start again")
 	case errors.Is(err, app.ErrSSORequired):
@@ -557,4 +563,26 @@ func toProblem(err error) error {
 	default:
 		return err
 	}
+}
+
+// CreateExplorerToken mints the API explorer's token for one of the
+// selected account's sandbox clients (task 8.3).
+func (h *Handlers) CreateExplorerToken(ctx context.Context, request CreateExplorerTokenRequestObject) (CreateExplorerTokenResponseObject, error) {
+	tenantID, userID, err := h.sessionTenant(ctx, credentialsRead)
+	if err != nil {
+		return nil, toProblem(err)
+	}
+	clientID, err := uuid.Parse(request.Body.ClientId)
+	if err != nil {
+		return nil, toProblem(app.ErrNotFound)
+	}
+	scope := ""
+	if request.Body.Scope != nil {
+		scope = *request.Body.Scope
+	}
+	tok, err := h.app.ExplorerToken(ctx, userID, sessionIDFromContext(ctx), tenantID, clientID, scope)
+	if err != nil {
+		return nil, toProblem(err)
+	}
+	return CreateExplorerToken201JSONResponse{AccessToken: &tok.AccessToken, TokenType: tok.TokenType, ExpiresIn: tok.ExpiresIn, Scope: tok.Scope}, nil
 }

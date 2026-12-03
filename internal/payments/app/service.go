@@ -104,6 +104,12 @@ type Deps struct {
 	CheckoutBaseURL string
 	// Rand feeds account numbers; crypto/rand when nil.
 	Rand io.Reader
+	// Sandboxes are packs/<cc>/sandbox.yaml by country code: who a sandbox
+	// top-up may prompt (task 8.2c). Rails["sandbox"] is the simulator.
+	Sandboxes map[string]*packs.Sandbox
+	// Limiter counts live API top-ups per account (task 8.2c-2); nil
+	// refuses them (AUTH-4016).
+	Limiter adapters.TopupLimiter
 }
 
 // Service holds payments' use cases.
@@ -127,6 +133,9 @@ type Service struct {
 	coSecret []byte
 	coBase   string
 	rand     io.Reader
+	// sandboxes: see Deps.Sandboxes.
+	sandboxes map[string]*packs.Sandbox
+	limiter   adapters.TopupLimiter
 }
 
 // Defaults for Deps' STK timings.
@@ -160,6 +169,6 @@ func New(d Deps) *Service {
 		packs: d.Packs, kms: d.KMS, fpKey: d.FingerprintKey, rails: d.Rails, ledger: d.Ledger,
 		cbBase: strings.TrimRight(d.CallbackBaseURL, "/"), cbSecret: d.CallbackSecret, cbCIDRs: d.CallbackCIDRs,
 		expiry: d.STKExpiry, giveUp: d.STKGiveUp, stmtDue: d.StatementDue, rand: d.Rand,
-		coSecret: d.CheckoutSecret, coBase: strings.TrimRight(d.CheckoutBaseURL, "/"),
+		coSecret: d.CheckoutSecret, coBase: strings.TrimRight(d.CheckoutBaseURL, "/"), sandboxes: d.Sandboxes, limiter: d.Limiter,
 	}
 }

@@ -59,6 +59,10 @@ func startRealAccountsWith(t *testing.T, identityGRPCAddr string, extraEnv ...st
 		"ACCOUNTS_GRPC_ADDR="+grpcAddr,
 		"ACCOUNTS_PACKS_DIR="+filepath.Join(root, "packs"),
 		"ACCOUNTS_IDENTITY_GRPC_ADDR="+identityGRPCAddr,
+		// The go-live checklist's sources (task 8.5): nothing listens
+		// unless a test passes real ones in extraEnv, which win.
+		"ACCOUNTS_LEDGER_GRPC_ADDR="+freeTCPAddr(t),
+		"ACCOUNTS_WEBHOOKS_GRPC_ADDR="+freeTCPAddr(t),
 	)
 	cmd.Env = append(cmd.Env, extraEnv...)
 	cmd.Stdout = os.Stdout

@@ -8,12 +8,14 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -56,6 +58,7 @@ func config() webhooks.Config {
 		Workers: 16, PerEndpoint: 4, BatchSize: 100, Lease: 5 * time.Minute,
 		PollInterval: time.Second, RequestTimeout: 10 * time.Second, StreamRetry: 5 * time.Second,
 		PacksDir: "../../packs", SinkBatch: 1000, SinkWait: time.Second,
+		AttemptBodyRetention: 720 * time.Hour, DeliveryRetention: 2160 * time.Hour, RetentionInterval: time.Hour,
 	}
 }
 
@@ -168,7 +171,7 @@ func TestService_DeliversABusEventEndToEnd(t *testing.T) {
 	if err := b.EnsureStream(ctx, "LEDGER_EVENTS", []string{"ledger.>"}); err != nil {
 		t.Fatal(err)
 	}
-	env, err := events.New(uuid.New(), "wallet.credited", 1, tenant, time.Now().UTC(), "trace", map[string]any{"tenant_id": tenant, "amount_minor": 500})
+	env, err := events.New(uuid.New(), "wallet.credited", 1, tenant, time.Now().UTC(), "trace", map[string]any{"tenant_id": tenant, "environment": "live", "amount_minor": 500})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +241,7 @@ func TestService_DeliversABusEventEndToEnd(t *testing.T) {
 	if err := b.EnsureStream(ctx, "CONTACTS_EVENTS", []string{"contacts.>"}); err != nil {
 		t.Fatal(err)
 	}
-	imported, err := events.New(uuid.New(), "contact_import.finished", 1, tenant, time.Now().UTC(), "trace", map[string]any{"tenant_id": tenant, "status": "completed"})
+	imported, err := events.New(uuid.New(), "contact_import.finished", 1, tenant, time.Now().UTC(), "trace", map[string]any{"tenant_id": tenant, "environment": "live", "status": "completed"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,6 +265,104 @@ func TestService_DeliversABusEventEndToEnd(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
+	// And messaging's (task 7.12: its events need its stream consumed).
+	if err := b.EnsureStream(ctx, "MESSAGING_EVENTS", []string{"messaging.>"}); err != nil {
+		t.Fatal(err)
+	}
+	delivered, err := events.New(uuid.New(), "message.delivered", 1, tenant, time.Now().UTC(), "trace", map[string]any{
+		"tenant_id": tenant, "environment": "live", "message_id": "msg_" + uuid.NewString(), "status": "delivered", "sender_id": "VASPRO",
+		"segments": 1, "tokens": "1", "billable": true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawDelivered, _ := json.Marshal(delivered)
+	if err := b.Publish(ctx, "messaging.message.delivered", rawDelivered); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(20 * time.Second)
+	for arrived := false; !arrived; {
+		mu.Lock()
+		for _, r := range received {
+			arrived = arrived || r.Header.Get(domain.HeaderID) == delivered.ID.String()
+		}
+		mu.Unlock()
+		var n int64
+		_ = raw2.QueryRowContext(ctx, "SELECT count() FROM events FINAL WHERE id = ? AND source = 'messaging'", delivered.ID).Scan(&n)
+		arrived = arrived && n == 1
+		if !arrived && time.Now().After(deadline) {
+			t.Fatal("message.delivered didn't reach both the endpoint and ClickHouse")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	// The gateway's calls to deprecated operations reach ClickHouse too
+	// (ADR 0015, task 8.1), never an endpoint.
+	if err := b.EnsureStream(ctx, "GATEWAY_EVENTS", []string{"gateway.>"}); err != nil {
+		t.Fatal(err)
+	}
+	depCall, err := events.New(uuid.New(), "api.deprecated_call", 1, tenant, time.Now().UTC(), "", map[string]any{
+		"operation_id": "getOldThing", "method": "GET", "route": "/v1/x", "environment": "live",
+		"deprecated_at": "2027-01-04", "sunset_at": "2027-07-05", "called_at": time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawDep, _ := json.Marshal(depCall)
+	if err := b.Publish(ctx, "gateway.api.deprecated_call", rawDep); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(20 * time.Second)
+	for {
+		var n int64
+		_ = raw2.QueryRowContext(ctx, "SELECT count() FROM events FINAL WHERE id = ? AND source = 'gateway'", depCall.ID).Scan(&n)
+		if n == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("api.deprecated_call didn't reach ClickHouse")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	// A client event that doesn't say its environment is dead-lettered on
+	// its first delivery, never sent (task 8.2d).
+	var dead atomic.Int32
+	noEnv, _ := events.New(uuid.New(), "message.delivered", 1, tenant, time.Now().UTC(), "trace", map[string]any{"tenant_id": tenant, "status": "delivered"})
+	rawNoEnv, _ := json.Marshal(noEnv)
+	watch, err := b.Consume(ctx, bus.ConsumeConfig{Stream: "WEBHOOKS_EVENTS", Durable: "dlq-watch", FilterSubject: "webhooks.dead_letter.fanout", AckWait: time.Second, MaxDeliver: 1},
+		func(_ context.Context, data []byte) error {
+			if bytes.Equal(data, rawNoEnv) {
+				dead.Add(1)
+			}
+			return nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watch.Stop()
+	if err := b.Publish(ctx, "messaging.message.delivered", rawNoEnv); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(20 * time.Second)
+	for dead.Load() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the event without an environment wasn't dead-lettered")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	// Dead-lettered at once, not after the fan-out's 10 attempts.
+	if err := webhooks.HandleEvent(svc, ctx, rawNoEnv); !errors.Is(err, bus.ErrDeadLetter) {
+		t.Fatalf("the handler answered %v, want bus.ErrDeadLetter", err)
+	}
+	mu.Lock()
+	for _, r := range received {
+		if r.Header.Get(domain.HeaderID) == noEnv.ID.String() {
+			t.Error("the event without an environment reached the endpoint")
+		}
+	}
+	mu.Unlock()
+
 	cancel()
 	select {
 	case err := <-done:
@@ -276,20 +377,23 @@ func TestService_DeliversABusEventEndToEnd(t *testing.T) {
 func TestService_RefusesBadConfig(t *testing.T) {
 	good := config()
 	for name, mutate := range map[string]func(*webhooks.Config){
-		"a KMS key that isn't base64":    func(c *webhooks.Config) { c.SecretsKMSKey = "not base64!" },
-		"a KMS key of the wrong length":  func(c *webhooks.Config) { c.SecretsKMSKey = base64.StdEncoding.EncodeToString([]byte("short")) },
-		"a short fingerprint key":        func(c *webhooks.Config) { c.SecretFingerprintKey = base64.StdEncoding.EncodeToString([]byte("short")) },
-		"no endpoints allowed":           func(c *webhooks.Config) { c.MaxEndpoints = 0 },
-		"a malformed retry schedule":     func(c *webhooks.Config) { c.RetrySchedule = "30s,soon" },
-		"jitter of 1":                    func(c *webhooks.Config) { c.RetryJitter = 1 },
-		"negative jitter":                func(c *webhooks.Config) { c.RetryJitter = -0.1 },
-		"no workers":                     func(c *webhooks.Config) { c.Workers = 0 },
-		"more per endpoint than workers": func(c *webhooks.Config) { c.PerEndpoint = 32 },
-		"a lease shorter than a batch":   func(c *webhooks.Config) { c.Lease = time.Minute },
-		"no request timeout":             func(c *webhooks.Config) { c.RequestTimeout = 0 },
-		"no disabling time":              func(c *webhooks.Config) { c.DisableAfter = 0 },
-		"no sink batch":                  func(c *webhooks.Config) { c.SinkBatch = 0 },
-		"no packs":                       func(c *webhooks.Config) { c.PacksDir = "../../packs-missing/schema" },
+		"a KMS key that isn't base64":       func(c *webhooks.Config) { c.SecretsKMSKey = "not base64!" },
+		"a KMS key of the wrong length":     func(c *webhooks.Config) { c.SecretsKMSKey = base64.StdEncoding.EncodeToString([]byte("short")) },
+		"a short fingerprint key":           func(c *webhooks.Config) { c.SecretFingerprintKey = base64.StdEncoding.EncodeToString([]byte("short")) },
+		"no endpoints allowed":              func(c *webhooks.Config) { c.MaxEndpoints = 0 },
+		"a malformed retry schedule":        func(c *webhooks.Config) { c.RetrySchedule = "30s,soon" },
+		"jitter of 1":                       func(c *webhooks.Config) { c.RetryJitter = 1 },
+		"negative jitter":                   func(c *webhooks.Config) { c.RetryJitter = -0.1 },
+		"no workers":                        func(c *webhooks.Config) { c.Workers = 0 },
+		"more per endpoint than workers":    func(c *webhooks.Config) { c.PerEndpoint = 32 },
+		"a lease shorter than a batch":      func(c *webhooks.Config) { c.Lease = time.Minute },
+		"no request timeout":                func(c *webhooks.Config) { c.RequestTimeout = 0 },
+		"no disabling time":                 func(c *webhooks.Config) { c.DisableAfter = 0 },
+		"no sink batch":                     func(c *webhooks.Config) { c.SinkBatch = 0 },
+		"no attempt retention":              func(c *webhooks.Config) { c.AttemptBodyRetention = 0 },
+		"no sweep interval":                 func(c *webhooks.Config) { c.RetentionInterval = 0 },
+		"deliveries kept less than answers": func(c *webhooks.Config) { c.DeliveryRetention = 24 * time.Hour },
+		"no packs":                          func(c *webhooks.Config) { c.PacksDir = "../../packs-missing/schema" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := good

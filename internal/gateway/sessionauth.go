@@ -52,6 +52,10 @@ func stripForwardedIdentity(next http.Handler) http.Handler {
 		r.Header.Del(headerUserID)
 		r.Header.Del(headerSessionID)
 		r.Header.Del(headerClientIP)
+		r.Header.Del(headerClientID)
+		r.Header.Del(headerTenantID)
+		r.Header.Del(headerEnvironment)
+		r.Header.Del(headerExplorerUserID)
 		if ip, ok := callerIP(r); ok {
 			r.Header.Set(headerClientIP, ip.String())
 		}
@@ -142,6 +146,16 @@ func (g *GRPCSessions) ResolveSession(ctx context.Context, token string) (string
 		return "", "", fmt.Errorf("gateway: resolving session: %w", err)
 	}
 	return resp.GetSessionId(), resp.GetUserId(), nil
+}
+
+// CheckExplorerSession implements ExplorerSessionChecker over identity's
+// gRPC (task 8.3).
+func (g *GRPCSessions) CheckExplorerSession(ctx context.Context, sessionID, userID, tenantID string) (bool, error) {
+	resp, err := g.client.CheckExplorerSession(ctx, &identityv1.CheckExplorerSessionRequest{SessionId: sessionID, UserId: userID, TenantId: tenantID})
+	if err != nil {
+		return false, fmt.Errorf("gateway: checking the explorer session: %w", err)
+	}
+	return resp.GetValid(), nil
 }
 
 // Close closes the gRPC connection.

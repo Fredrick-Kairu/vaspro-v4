@@ -109,3 +109,21 @@ func TestCORS_PreflightFromDisallowedOrigin_NoAllowHeaders(t *testing.T) {
 		t.Fatalf("expected no Access-Control-Allow-Methods for a disallowed origin, got %q", got)
 	}
 }
+
+// TestCORS_ExposesListedHeaders: a browser's script reads only the
+// response headers CORS exposes, so Retry-After and the deprecation
+// headers are listed (task 8.3). A disallowed origin gets none.
+func TestCORS_ExposesListedHeaders(t *testing.T) {
+	cfg := testCORSConfig()
+	cfg.ExposedHeaders = []string{"Retry-After", "Sunset"}
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	for origin, want := range map[string]string{"https://console.vaspro.io": "Retry-After, Sunset", "https://evil.example": ""} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		httpx.CORS(cfg)(next).ServeHTTP(w, r)
+		if got := w.Header().Get("Access-Control-Expose-Headers"); got != want {
+			t.Errorf("%s: exposed %q, want %q", origin, got, want)
+		}
+	}
+}

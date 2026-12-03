@@ -55,6 +55,12 @@ type Config struct {
 	// invitations, step-up checks and members' names. Dialled lazily,
 	// so accounts starts while identity is down.
 	IdentityGRPCAddr string `env:"ACCOUNTS_IDENTITY_GRPC_ADDR,required"`
+	// LedgerGRPCAddr and WebhooksGRPCAddr answer the go-live checklist's
+	// live top-up and verified live endpoint (task 8.5). Dialled lazily;
+	// while either is down the checklist, and creating live API clients,
+	// fail closed.
+	LedgerGRPCAddr   string `env:"ACCOUNTS_LEDGER_GRPC_ADDR,required"`
+	WebhooksGRPCAddr string `env:"ACCOUNTS_WEBHOOKS_GRPC_ADDR,required"`
 	// KYC (task 2.6, ADR 0008): the vendor's adapter, its base URL and
 	// the secret its webhooks are signed with. Only "fake" exists until
 	// OD-03 picks a vendor; with no URL, KYC is off and starting a
@@ -90,7 +96,7 @@ type Service struct {
 }
 
 // New builds a Service from already-connected dependencies.
-func New(cfg Config, pool *db.Pool, b *bus.Bus, identity adapters.Identity) (*Service, error) {
+func New(cfg Config, pool *db.Pool, b *bus.Bus, identity adapters.Identity, goLive adapters.GoLiveSources) (*Service, error) {
 	loaded, err := loadPacks(cfg.PacksDir)
 	if err != nil {
 		return nil, err
@@ -103,7 +109,7 @@ func New(cfg Config, pool *db.Pool, b *bus.Bus, identity adapters.Identity) (*Se
 	if err != nil {
 		return nil, err
 	}
-	a := app.New(app.Deps{Pool: pool, Clock: clock.Real{}, Packs: loaded, Identity: identity, KYC: kyc, Documents: documents})
+	a := app.New(app.Deps{Pool: pool, Clock: clock.Real{}, Packs: loaded, Identity: identity, KYC: kyc, Documents: documents, GoLive: goLive})
 	rtr := api.Routes(api.NewHandlers(a), slog.Default(), []httpx.Check{
 		func(ctx context.Context) error { return pool.Ping(ctx) },
 	}, idempotency.NewPostgresStore(pool))
@@ -194,7 +200,11 @@ func Bootstrap(ctx context.Context) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("accounts: %w", err)
 	}
-	return New(cfg, pool, b, identity)
+	goLive, err := adapters.DialGoLive(cfg.LedgerGRPCAddr, cfg.WebhooksGRPCAddr)
+	if err != nil {
+		return nil, fmt.Errorf("accounts: %w", err)
+	}
+	return New(cfg, pool, b, identity, goLive)
 }
 
 // Router is accounts' HTTP handler, exported for tests.

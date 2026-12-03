@@ -384,3 +384,208 @@ func TestParse_MobilePrefixesAndOptOut(t *testing.T) {
 		}
 	}
 }
+
+// TestParse_SMS: the sms block (task 7.3, data model §11): validity,
+// whether expired messages are charged, the sender IDs VASPRO sends on,
+// and how many hand-offs a message gets.
+func TestParse_SMS(t *testing.T) {
+	schema := readFile(t, realSchemaPath)
+	base := string(readFile(t, realKEPackPath))
+	p, err := packs.Parse(schema, []byte(base))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if p.SMS == nil {
+		t.Fatal("KE has no sms block")
+	}
+	if p.SMS.Validity != 48*time.Hour || p.SMS.ExpiredBillable || p.SMS.HandoffAttempts != 5 {
+		t.Errorf("KE sms = %+v, want 48h, expired not billable, 5 hand-offs", p.SMS)
+	}
+	if !slices.Equal(p.SMS.SenderIDs, []string{"VASPRO"}) {
+		t.Errorf("KE sender IDs = %v", p.SMS.SenderIDs)
+	}
+
+	i := strings.Index(base, "\nsms:")
+	if i < 0 {
+		t.Fatal("KE pack has no sms block")
+	}
+	j := strings.Index(base[i+1:], "\n\n")
+	if p, err = packs.Parse(schema, []byte(base[:i]+base[i+1+j:])); err != nil || p.SMS != nil {
+		t.Fatalf("a pack without sms: %v, %+v", err, p.SMS)
+	}
+
+	for name, bad := range map[string][2]string{
+		"validity not a duration":      {`validity: "48h"`, `validity: "two days"`},
+		"validity of zero":             {`validity: "48h"`, `validity: "0h"`},
+		"validity over 7 days":         {`validity: "48h"`, `validity: "169h"`},
+		"expired billable as a string": {`expired_billable: false`, `expired_billable: "no"`},
+		"no sender IDs":                {`sender_ids: ["VASPRO"]`, `sender_ids: []`},
+		"a sender ID of 12":            {`sender_ids: ["VASPRO"]`, `sender_ids: ["VASPRO123456"]`},
+		"a sender ID with a symbol":    {`sender_ids: ["VASPRO"]`, `sender_ids: ["VAS@PRO"]`},
+		"a sender ID twice":            {`sender_ids: ["VASPRO"]`, `sender_ids: ["VASPRO", "vaspro"]`},
+		"no hand-offs":                 {`handoff_attempts: 5`, `handoff_attempts: 0`},
+		"11 hand-offs":                 {`handoff_attempts: 5`, `handoff_attempts: 11`},
+	} {
+		changed := strings.Replace(base, bad[0], bad[1], 1)
+		if changed == base {
+			t.Fatalf("%s: the KE pack has no %q to change", name, bad[0])
+		}
+		if _, err := packs.Parse(schema, []byte(changed)); err == nil {
+			t.Errorf("%s: accepted, want refused", name)
+		}
+	}
+}
+
+// TestParse_SMSDeliveryReports: what the sms block says about delivery
+// reports (task 7.9, OQ-28): whether a failure with no known reason is
+// charged, the waits before a refused submission is handed off again,
+// the stat/err → DLR- reasons and the err codes never retried. KE's
+// tables are empty until operators give their codes.
+func TestParse_SMSDeliveryReports(t *testing.T) {
+	schema := readFile(t, realSchemaPath)
+	base := string(readFile(t, realKEPackPath))
+	p, err := packs.Parse(schema, []byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, 45 * time.Minute}
+	if !p.SMS.BillUnknownFailure || !slices.Equal(p.SMS.ResubmitBackoff, want) || len(p.SMS.DLRReasons) != 0 || len(p.SMS.PermanentErrors) != 0 {
+		t.Fatalf("KE = %+v", p.SMS)
+	}
+
+	tables := "  dlr_reasons: []\n  permanent_errors: []\n"
+	if !strings.Contains(base, tables) {
+		t.Fatal("the KE pack's DLR tables aren't written as the test expects")
+	}
+	with := func(reasons, permanent string) string {
+		return strings.Replace(base, tables, "  dlr_reasons:"+reasons+"\n  permanent_errors:"+permanent+"\n", 1)
+	}
+	p, err = packs.Parse(schema, []byte(with(`
+    - {stat: UNDELIV, code: DLR-7003}
+    - {network: SAFARICOM, err: "001", code: DLR-7001}
+    - {network: SAFARICOM, stat: REJECTD, err: "069", code: DLR-7020}`, `
+    - {err: "001"}
+    - {network: AIRTEL_KE, err: "0B"}`)))
+	if err != nil {
+		t.Fatalf("filled tables: %v", err)
+	}
+	if got := p.SMS.DLRReasons; len(got) != 3 || got[0] != (packs.DLRReason{Stat: "UNDELIV", Code: "DLR-7003"}) ||
+		got[2] != (packs.DLRReason{Network: "SAFARICOM", Stat: "REJECTD", Err: "069", Code: "DLR-7020"}) {
+		t.Fatalf("reasons = %+v", got)
+	}
+	if got := p.SMS.PermanentErrors; len(got) != 2 || got[1] != (packs.PermanentError{Network: "AIRTEL_KE", Err: "0B"}) {
+		t.Fatalf("permanent = %+v", got)
+	}
+
+	for name, changed := range map[string]string{
+		"bill_unknown_failure missing":  strings.Replace(base, "  bill_unknown_failure: true\n", "", 1),
+		"bill_unknown_failure a string": strings.Replace(base, "bill_unknown_failure: true", `bill_unknown_failure: "yes"`, 1),
+		"no backoff":                    strings.Replace(base, `resubmit_backoff: ["1m", "5m", "15m", "45m"]`, `resubmit_backoff: []`, 1),
+		"a backoff not a duration":      strings.Replace(base, `"45m"`, `"soon"`, 1),
+		"a backoff of zero":             strings.Replace(base, `"45m"`, `"0m"`, 1),
+		"a backoff over a day":          strings.Replace(base, `"45m"`, `"25h"`, 1),
+		"a reason with neither stat nor err": with(`
+    - {network: SAFARICOM, code: DLR-7001}`, ` []`),
+		"a reason code not DLR-": with(`
+    - {stat: UNDELIV, code: RTE-6001}`, ` []`),
+		"a stat in lower case": with(`
+    - {stat: undeliv, code: DLR-7003}`, ` []`),
+		"one reason twice": with(`
+    - {stat: UNDELIV, code: DLR-7003}
+    - {stat: UNDELIV, code: DLR-7001}`, ` []`),
+		"an unknown field": with(`
+    - {stat: UNDELIV, code: DLR-7003, billable: true}`, ` []`),
+		"a permanent error with no err": with(` []`, `
+    - {network: SAFARICOM}`),
+		"a permanent error twice": with(` []`, `
+    - {err: "001"}
+    - {err: "001"}`),
+	} {
+		if changed == base {
+			t.Fatalf("%s: nothing changed", name)
+		}
+		if _, err := packs.Parse(schema, []byte(changed)); err == nil {
+			t.Errorf("%s: accepted, want refused", name)
+		}
+	}
+}
+
+// TestParse_RateCards: the standard rate cards the ledger syncs (task
+// 7.6, answered 24 Nov): how many tokens one event uses, per service and
+// optionally operator and variant, from a date.
+func TestParse_RateCards(t *testing.T) {
+	schema := readFile(t, realSchemaPath)
+	base := string(readFile(t, realKEPackPath))
+	p, err := packs.Parse(schema, []byte(base))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := []packs.RateCard{{Service: "sms", TokensPerEvent: "1", EffectiveFrom: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}}
+	if !slices.Equal(p.RateCards, want) {
+		t.Fatalf("KE rate cards = %+v, want %+v", p.RateCards, want)
+	}
+
+	card := "  - service: sms\n    tokens_per_event: \"1\"\n    effective_from: \"2026-01-01\"\n"
+	if !strings.Contains(base, card) {
+		t.Fatalf("the KE pack's rate card isn't written as the test expects")
+	}
+	extra := func(c string) string { return strings.Replace(base, card, card+c, 1) }
+	ok := extra("  - service: sms\n    operator: AIRTEL_KE\n    variant: promotional\n    tokens_per_event: \"0.5\"\n    effective_from: \"2026-02-01\"\n")
+	p, err = packs.Parse(schema, []byte(ok))
+	if err != nil || len(p.RateCards) != 2 || p.RateCards[1] != (packs.RateCard{Service: "sms", Operator: "AIRTEL_KE", Variant: "promotional", TokensPerEvent: "0.5", EffectiveFrom: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)}) {
+		t.Fatalf("an operator and variant card: %+v, %v", p.RateCards, err)
+	}
+
+	for name, bad := range map[string]string{
+		"zero tokens":           strings.Replace(base, `tokens_per_event: "1"`, `tokens_per_event: "0"`, 1),
+		"zero with decimals":    strings.Replace(base, `tokens_per_event: "1"`, `tokens_per_event: "0.000000"`, 1),
+		"seven decimals":        strings.Replace(base, `tokens_per_event: "1"`, `tokens_per_event: "1.0000001"`, 1),
+		"tokens as a number":    strings.Replace(base, `tokens_per_event: "1"`, `tokens_per_event: 1`, 1),
+		"a negative":            strings.Replace(base, `tokens_per_event: "1"`, `tokens_per_event: "-1"`, 1),
+		"not a date":            strings.Replace(base, `effective_from: "2026-01-01"`, `effective_from: "2026-02-30"`, 1),
+		"an unknown variant":    extra("  - service: sms\n    variant: bulk\n    tokens_per_event: \"1\"\n    effective_from: \"2026-03-01\"\n"),
+		"a service in capitals": strings.Replace(base, "  - service: sms\n", "  - service: SMS\n", 1),
+		"the same card twice":   extra(card),
+		"an unknown field":      extra("  - service: sms\n    smsc: X\n    tokens_per_event: \"1\"\n    effective_from: \"2026-03-01\"\n"),
+	} {
+		if bad == base {
+			t.Fatalf("%s: nothing changed", name)
+		}
+		if _, err := packs.Parse(schema, []byte(bad)); err == nil {
+			t.Errorf("%s: accepted, want refused", name)
+		}
+	}
+}
+
+// TestParse_APITopups: KE's guardrails on live API top-ups (task 8.2c-2,
+// OQ-38): a per-request maximum and a rate limit per account.
+func TestParse_APITopups(t *testing.T) {
+	schema := readFile(t, realSchemaPath)
+	p, err := packs.Parse(schema, readFile(t, realKEPackPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.APITopups == nil || p.APITopups.MaxAmountMinor != 15000000 || p.APITopups.PerHour != 10 {
+		t.Fatalf("KE's API top-up guardrails %+v", p.APITopups)
+	}
+	base := string(readFile(t, realKEPackPath))
+	const block = "api_topups:\n  max_amount_minor: 15000000\n  per_hour: 10\n"
+	if !strings.Contains(base, block) {
+		t.Fatal("KE pack's api_topups block has changed shape; update this test")
+	}
+	without, err := packs.Parse(schema, []byte(strings.Replace(base, block, "", 1)))
+	if err != nil || without.APITopups != nil {
+		t.Fatalf("a pack without the block: %+v, %v", without.APITopups, err)
+	}
+	for name, bad := range map[string]string{
+		"a zero maximum":    strings.Replace(base, "max_amount_minor: 15000000", "max_amount_minor: 0", 1),
+		"a maximum in text": strings.Replace(base, "max_amount_minor: 15000000", `max_amount_minor: "150000.00"`, 1),
+		"no rate limit":     strings.Replace(base, "  per_hour: 10\n", "", 1),
+		"a zero rate limit": strings.Replace(base, "per_hour: 10", "per_hour: 0", 1),
+		"an unknown field":  strings.Replace(base, "per_hour: 10", "per_hour: 10\n  per_day: 50", 1),
+	} {
+		if _, err := packs.Parse(schema, []byte(bad)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

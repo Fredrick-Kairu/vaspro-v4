@@ -21,6 +21,10 @@ const (
 	// Contacts, groups, imports and consent (task 6.2, OQ-26).
 	PermContactsRead   = "contacts:read"
 	PermContactsManage = "contacts:manage"
+	// Messages, campaigns and limits (task 7.2, data model §11).
+	PermMessagingRead   = "messaging:read"
+	PermMessagingSend   = "messaging:send"
+	PermMessagingManage = "messaging:manage"
 )
 
 // Built-in role IDs.
@@ -53,15 +57,17 @@ var catalogue = []string{
 	PermCredentialsRead, PermCredentialsManage,
 	PermBillingRead, PermBillingManage,
 	PermContactsRead, PermContactsManage,
+	PermMessagingRead, PermMessagingSend, PermMessagingManage,
 }
 
 // builtinRoles must match what migrations seed (20261030160000,
-// 20261103090000, 20261117100000); a store test checks they do.
+// 20261103090000, 20261117100000, 20261124110000); a store test checks
+// they do.
 var builtinRoles = []Role{
 	{ID: BuiltinAdminRoleID, Name: "Admin", Permissions: []string{PermAll}},
-	{ID: BuiltinDeveloperRoleID, Name: "Developer", Permissions: []string{PermAccountRead, PermMembersRead, PermCredentialsRead, PermCredentialsManage, PermContactsRead, PermContactsManage}},
-	{ID: BuiltinFinanceRoleID, Name: "Finance", Permissions: []string{PermAccountRead, PermMembersRead, PermBillingRead, PermBillingManage, PermContactsRead}},
-	{ID: BuiltinViewerRoleID, Name: "Viewer", Permissions: []string{PermAccountRead, PermMembersRead, PermCredentialsRead, PermBillingRead, PermContactsRead}},
+	{ID: BuiltinDeveloperRoleID, Name: "Developer", Permissions: []string{PermAccountRead, PermMembersRead, PermCredentialsRead, PermCredentialsManage, PermContactsRead, PermContactsManage, PermMessagingRead, PermMessagingSend, PermMessagingManage}},
+	{ID: BuiltinFinanceRoleID, Name: "Finance", Permissions: []string{PermAccountRead, PermMembersRead, PermBillingRead, PermBillingManage, PermContactsRead, PermMessagingRead}},
+	{ID: BuiltinViewerRoleID, Name: "Viewer", Permissions: []string{PermAccountRead, PermMembersRead, PermCredentialsRead, PermBillingRead, PermContactsRead, PermMessagingRead}},
 }
 
 // Catalogue returns every known permission name.

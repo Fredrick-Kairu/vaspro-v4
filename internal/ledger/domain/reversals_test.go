@@ -26,6 +26,7 @@ func TestValidateNewReversal(t *testing.T) {
 		{"a wallet named twice", func(r *domain.NewReversal) { r.ClawbackServices = []string{"sms", "sms"} }, false},
 		{"a malformed service code", func(r *domain.NewReversal) { r.ClawbackServices = []string{"SMS!"} }, false},
 		{"a malformed currency", func(r *domain.NewReversal) { r.Currency = "kes" }, false},
+		{"sandbox money (XTS) is never reversed", func(r *domain.NewReversal) { r.Currency = "XTS" }, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

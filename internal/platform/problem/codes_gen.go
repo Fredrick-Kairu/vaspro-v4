@@ -33,6 +33,7 @@ const (
 	AUTH4024 Code = "AUTH-4024"
 	AUTH4025 Code = "AUTH-4025"
 	AUTH4026 Code = "AUTH-4026"
+	AUTH4027 Code = "AUTH-4027"
 	BAL4001  Code = "BAL-4001"
 	BAL4002  Code = "BAL-4002"
 	BAL4003  Code = "BAL-4003"
@@ -40,11 +41,20 @@ const (
 	BAL4005  Code = "BAL-4005"
 	BAL4006  Code = "BAL-4006"
 	BAL4007  Code = "BAL-4007"
+	BAL4008  Code = "BAL-4008"
 	CMP4030  Code = "CMP-4030"
 	DLR7001  Code = "DLR-7001"
+	DLR7003  Code = "DLR-7003"
+	DLR7010  Code = "DLR-7010"
+	DLR7099  Code = "DLR-7099"
 	KYC4020  Code = "KYC-4020"
 	KYC4021  Code = "KYC-4021"
 	LIM4501  Code = "LIM-4501"
+	LIM4502  Code = "LIM-4502"
+	LIM4503  Code = "LIM-4503"
+	LIM4504  Code = "LIM-4504"
+	LIM4505  Code = "LIM-4505"
+	LIM4506  Code = "LIM-4506"
 	PAY6501  Code = "PAY-6501"
 	PAY6502  Code = "PAY-6502"
 	PAY6503  Code = "PAY-6503"
@@ -52,7 +62,11 @@ const (
 	PAY6505  Code = "PAY-6505"
 	PAY6506  Code = "PAY-6506"
 	PAY6507  Code = "PAY-6507"
+	PAY6508  Code = "PAY-6508"
+	PAY6509  Code = "PAY-6509"
 	RATE4290 Code = "RATE-4290"
+	RTE6001  Code = "RTE-6001"
+	RTE6002  Code = "RTE-6002"
 	RTE6020  Code = "RTE-6020"
 	SYS5030  Code = "SYS-5030"
 	SYS9000  Code = "SYS-9000"
@@ -83,6 +97,11 @@ const (
 	VAL4024  Code = "VAL-4024"
 	VAL4025  Code = "VAL-4025"
 	VAL4026  Code = "VAL-4026"
+	VAL4027  Code = "VAL-4027"
+	VAL4028  Code = "VAL-4028"
+	VAL4029  Code = "VAL-4029"
+	VAL4030  Code = "VAL-4030"
+	VAL4031  Code = "VAL-4031"
 )
 
 var registry = map[Code]entry{
@@ -214,6 +233,14 @@ var registry = map[Code]entry{
 		Retryable: false,
 		Billable:  false,
 	},
+	AUTH4027: {
+		Status:    403,
+		Title:     "Go-live checklist not complete",
+		Cause:     "Live API credentials need the account's go-live checklist complete, and an item is still missing; the detail names it.",
+		Fix:       "Finish the go-live checklist in the portal (the tier, a first top-up, a verified live webhook endpoint), then create the live credentials.",
+		Retryable: false,
+		Billable:  false,
+	},
 	BAL4001: {
 		Status:    402,
 		Title:     "Insufficient balance",
@@ -270,6 +297,14 @@ var registry = map[Code]entry{
 		Retryable: false,
 		Billable:  false,
 	},
+	BAL4008: {
+		Status:    409,
+		Title:     "No rate for this service",
+		Cause:     "No rate card is in force for this service in the client's country, so its use can't be charged (task 7.6; the country pack's rate_cards). Nothing was held.",
+		Fix:       "Contact VASPRO support; this is a configuration problem on VASPRO's side.",
+		Retryable: false,
+		Billable:  false,
+	},
 	CMP4030: {
 		Status:    422,
 		Title:     "Blocked by a compliance rule",
@@ -284,6 +319,30 @@ var registry = map[Code]entry{
 		Cause:     "The operator reports the destination number doesn't exist or is inactive.",
 		Fix:       "Confirm the number with the recipient; remove it from future sends if it keeps failing.",
 		Retryable: false,
+		Billable:  false,
+	},
+	DLR7003: {
+		Status:    200,
+		Title:     "Absent subscriber",
+		Cause:     "The operator couldn't reach the phone (switched off or out of coverage) within its retry period (task 7.13; KE's sandbox reports it for its reserved absent-subscriber numbers).",
+		Fix:       "Send again later, or reach the person another way.",
+		Retryable: true,
+		Billable:  false,
+	},
+	DLR7010: {
+		Status:    200,
+		Title:     "No delivery report within the validity period",
+		Cause:     "The message reached the SMS engine, but no final delivery report arrived before its validity (the country pack's sms.validity, counted from when it could first be sent) ran out. It may or may not have reached the handset.",
+		Fix:       "Send it again if it matters. Whether it's charged depends on the country's rules.",
+		Retryable: true,
+		Billable:  false,
+	},
+	DLR7099: {
+		Status:    200,
+		Title:     "Failed, reason not given",
+		Cause:     "The operator reported the message failed without a reason v4 can map (the country pack's dlr_reasons has no entry for its stat and err), or the SMSC kept refusing it.",
+		Fix:       "Check the number and try again later. If it keeps happening, tell VASPRO the time and message ID.",
+		Retryable: true,
 		Billable:  false,
 	},
 	KYC4020: {
@@ -307,6 +366,46 @@ var registry = map[Code]entry{
 		Title:     "Daily message limit reached",
 		Cause:     "The client's own configured daily send limit for this service has been reached.",
 		Fix:       "Wait for the limit to reset, or raise it in the dashboard.",
+		Retryable: false,
+		Billable:  false,
+	},
+	LIM4502: {
+		Status:    429,
+		Title:     "Monthly message limit reached",
+		Cause:     "The client's own monthly limit on messages or recipients has been reached (system design §5.1; months follow the client's time zone).",
+		Fix:       "Wait for the next month, or raise the limit in the dashboard.",
+		Retryable: false,
+		Billable:  false,
+	},
+	LIM4503: {
+		Status:    429,
+		Title:     "Campaign limit reached",
+		Cause:     "The campaign would pass the client's own limit on its messages or recipients.",
+		Fix:       "Send to fewer recipients, or raise the campaign's limit.",
+		Retryable: false,
+		Billable:  false,
+	},
+	LIM4504: {
+		Status:    429,
+		Title:     "Daily token spend limit reached",
+		Cause:     "The client's own daily limit on tokens spent has been reached.",
+		Fix:       "Wait for the limit to reset, or raise it in the dashboard.",
+		Retryable: false,
+		Billable:  false,
+	},
+	LIM4505: {
+		Status:    429,
+		Title:     "Monthly token spend limit reached",
+		Cause:     "The client's own monthly limit on tokens spent has been reached.",
+		Fix:       "Wait for the next month, or raise the limit in the dashboard.",
+		Retryable: false,
+		Billable:  false,
+	},
+	LIM4506: {
+		Status:    429,
+		Title:     "Tier limit reached",
+		Cause:     "The account has reached VASPRO's cap for its verification tier (for example 500 SMS a day on Starter in Kenya).",
+		Fix:       "Wait for the period to reset, or complete business verification to move to a higher tier.",
 		Retryable: false,
 		Billable:  false,
 	},
@@ -366,11 +465,43 @@ var registry = map[Code]entry{
 		Retryable: true,
 		Billable:  false,
 	},
+	PAY6508: {
+		Status:    504,
+		Title:     "No result from the rail",
+		Cause:     "The rail never reported a result for the payment prompt, and asking it found none before the payment expired. Unlike PAY-6504, the rail didn't say the payer failed to respond.",
+		Fix:       "Check the payer's mobile money messages; if they paid, contact support with the payment's ID. Otherwise start a new payment.",
+		Retryable: true,
+		Billable:  false,
+	},
+	PAY6509: {
+		Status:    422,
+		Title:     "Over the API top-up maximum",
+		Cause:     "A live top-up started by an API client may be at most the country pack's maximum (KE KES 150,000; task 8.2c-2).",
+		Fix:       "Top up in smaller amounts, or top up from the dashboard.",
+		Retryable: false,
+		Billable:  false,
+	},
 	RATE4290: {
 		Status:    429,
 		Title:     "Rate limit exceeded",
 		Cause:     "This credential has made more requests than its configured rate limit allows in the current window.",
 		Fix:       "Slow down and retry after the window given in Retry-After.",
+		Retryable: true,
+		Billable:  false,
+	},
+	RTE6001: {
+		Status:    422,
+		Title:     "No route for this network",
+		Cause:     "The number's operator has no routing configured in v4 yet, so the message can't be handed to the SMS engine (data model §11; ADR 0014). Nothing was held or charged.",
+		Fix:       "Send to a number on another network, or try again once VASPRO has configured this one.",
+		Retryable: false,
+		Billable:  false,
+	},
+	RTE6002: {
+		Status:    502,
+		Title:     "Couldn't hand the message to the SMS engine",
+		Cause:     "The SMS engine's broker refused, didn't route or didn't confirm the message on every attempt the country allows (data model §11, ADR 0014). It was never sent; its tokens were released.",
+		Fix:       "Send it again. If many messages fail this way, VASPRO is already looking into it.",
 		Retryable: true,
 		Billable:  false,
 	},
@@ -611,6 +742,46 @@ var registry = map[Code]entry{
 		Title:     "Consent withdrawn by the person",
 		Cause:     "The person withdrew this consent themselves, by replying with a stop word or on their preference page, and only they can give it back (data model §10).",
 		Fix:       "Ask the person to reply with the start word or use their preference page. Recording the withdrawal again is accepted and changes nothing.",
+		Retryable: false,
+		Billable:  false,
+	},
+	VAL4027: {
+		Status:    422,
+		Title:     "Message text not valid",
+		Cause:     "The text is empty, isn't UTF-8, or needs more than 15 segments (153 GSM-7 characters or 67 UCS-2 units each once it's split; data model §11).",
+		Fix:       "Send non-empty text that fits in 15 segments. One character outside GSM-7 makes the whole message UCS-2, which fits less per segment.",
+		Retryable: false,
+		Billable:  false,
+	},
+	VAL4028: {
+		Status:    409,
+		Title:     "Campaign or upload not in a state for this",
+		Cause:     "The campaign has already been handed off, finished or cancelled, so it can't be cancelled; or the recipient upload isn't awaiting its file, isn't ready (still being checked, refused or expired), its file was deleted, or another campaign has taken it (task 7.11).",
+		Fix:       "Read the campaign or upload to see its status. An upload can be used by one campaign; upload the file again for another.",
+		Retryable: false,
+		Billable:  false,
+	},
+	VAL4029: {
+		Status:    422,
+		Title:     "Sandbox number not reserved",
+		Cause:     "A sandbox credential sends only to the country's reserved test numbers (KE +254700000001 to +254700000099; packs/<cc>/sandbox.yaml), each of which scripts an outcome (task 7.13).",
+		Fix:       "Use a reserved test number, or a live credential for real numbers.",
+		Retryable: false,
+		Billable:  false,
+	},
+	VAL4030: {
+		Status:    422,
+		Title:     "Payer not on the account's payer allowlist",
+		Cause:     "A live API top-up may prompt only a number registered on the account's payer allowlist (task 8.2c-2).",
+		Fix:       "Add the number to the payer allowlist in the dashboard (billing:manage and a fresh step-up), or top up from the dashboard.",
+		Retryable: false,
+		Billable:  false,
+	},
+	VAL4031: {
+		Status:    409,
+		Title:     "Payer allowlist full",
+		Cause:     "An account's payer allowlist holds at most 20 numbers.",
+		Fix:       "Remove a number you no longer use, then add the new one.",
 		Retryable: false,
 		Billable:  false,
 	},

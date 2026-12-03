@@ -206,7 +206,10 @@ type ExpandAudienceRequest struct {
 	Channel  string                           `protobuf:"bytes,4,opt,name=channel,proto3" json:"channel,omitempty"`
 	Purpose  string                           `protobuf:"bytes,5,opt,name=purpose,proto3" json:"purpose,omitempty"`
 	// Contacts read per page, 1 to 5,000; 1,000 when 0.
-	PageSize      int32 `protobuf:"varint,6,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageSize int32 `protobuf:"varint,6,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// Resume after a page: its next_cursor (task 7.11). Empty starts at
+	// the first page. A cursor that isn't one is INVALID_ARGUMENT.
+	Cursor        string `protobuf:"bytes,7,opt,name=cursor,proto3" json:"cursor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -294,6 +297,13 @@ func (x *ExpandAudienceRequest) GetPageSize() int32 {
 	return 0
 }
 
+func (x *ExpandAudienceRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
+}
+
 type isExpandAudienceRequest_Audience interface {
 	isExpandAudienceRequest_Audience()
 }
@@ -310,6 +320,164 @@ func (*ExpandAudienceRequest_GroupId) isExpandAudienceRequest_Audience() {}
 
 func (*ExpandAudienceRequest_SegmentId) isExpandAudienceRequest_Audience() {}
 
+type CountAudienceRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	TenantId string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	// Types that are valid to be assigned to Audience:
+	//
+	//	*CountAudienceRequest_GroupId
+	//	*CountAudienceRequest_SegmentId
+	Audience      isCountAudienceRequest_Audience `protobuf_oneof:"audience"`
+	Channel       string                          `protobuf:"bytes,4,opt,name=channel,proto3" json:"channel,omitempty"`
+	Purpose       string                          `protobuf:"bytes,5,opt,name=purpose,proto3" json:"purpose,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CountAudienceRequest) Reset() {
+	*x = CountAudienceRequest{}
+	mi := &file_contacts_v1_contacts_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CountAudienceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CountAudienceRequest) ProtoMessage() {}
+
+func (x *CountAudienceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contacts_v1_contacts_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CountAudienceRequest.ProtoReflect.Descriptor instead.
+func (*CountAudienceRequest) Descriptor() ([]byte, []int) {
+	return file_contacts_v1_contacts_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *CountAudienceRequest) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *CountAudienceRequest) GetAudience() isCountAudienceRequest_Audience {
+	if x != nil {
+		return x.Audience
+	}
+	return nil
+}
+
+func (x *CountAudienceRequest) GetGroupId() string {
+	if x != nil {
+		if x, ok := x.Audience.(*CountAudienceRequest_GroupId); ok {
+			return x.GroupId
+		}
+	}
+	return ""
+}
+
+func (x *CountAudienceRequest) GetSegmentId() string {
+	if x != nil {
+		if x, ok := x.Audience.(*CountAudienceRequest_SegmentId); ok {
+			return x.SegmentId
+		}
+	}
+	return ""
+}
+
+func (x *CountAudienceRequest) GetChannel() string {
+	if x != nil {
+		return x.Channel
+	}
+	return ""
+}
+
+func (x *CountAudienceRequest) GetPurpose() string {
+	if x != nil {
+		return x.Purpose
+	}
+	return ""
+}
+
+type isCountAudienceRequest_Audience interface {
+	isCountAudienceRequest_Audience()
+}
+
+type CountAudienceRequest_GroupId struct {
+	GroupId string `protobuf:"bytes,2,opt,name=group_id,json=groupId,proto3,oneof"`
+}
+
+type CountAudienceRequest_SegmentId struct {
+	SegmentId string `protobuf:"bytes,3,opt,name=segment_id,json=segmentId,proto3,oneof"`
+}
+
+func (*CountAudienceRequest_GroupId) isCountAudienceRequest_Audience() {}
+
+func (*CountAudienceRequest_SegmentId) isCountAudienceRequest_Audience() {}
+
+type CountAudienceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Allowed       int64                  `protobuf:"varint,1,opt,name=allowed,proto3" json:"allowed,omitempty"`
+	Blocked       map[string]int64       `protobuf:"bytes,2,rep,name=blocked,proto3" json:"blocked,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CountAudienceResponse) Reset() {
+	*x = CountAudienceResponse{}
+	mi := &file_contacts_v1_contacts_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CountAudienceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CountAudienceResponse) ProtoMessage() {}
+
+func (x *CountAudienceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_contacts_v1_contacts_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CountAudienceResponse.ProtoReflect.Descriptor instead.
+func (*CountAudienceResponse) Descriptor() ([]byte, []int) {
+	return file_contacts_v1_contacts_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *CountAudienceResponse) GetAllowed() int64 {
+	if x != nil {
+		return x.Allowed
+	}
+	return 0
+}
+
+func (x *CountAudienceResponse) GetBlocked() map[string]int64 {
+	if x != nil {
+		return x.Blocked
+	}
+	return nil
+}
+
 type Recipient struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ContactId     string                 `protobuf:"bytes,1,opt,name=contact_id,json=contactId,proto3" json:"contact_id,omitempty"`
@@ -320,7 +488,7 @@ type Recipient struct {
 
 func (x *Recipient) Reset() {
 	*x = Recipient{}
-	mi := &file_contacts_v1_contacts_proto_msgTypes[4]
+	mi := &file_contacts_v1_contacts_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -332,7 +500,7 @@ func (x *Recipient) String() string {
 func (*Recipient) ProtoMessage() {}
 
 func (x *Recipient) ProtoReflect() protoreflect.Message {
-	mi := &file_contacts_v1_contacts_proto_msgTypes[4]
+	mi := &file_contacts_v1_contacts_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -345,7 +513,7 @@ func (x *Recipient) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Recipient.ProtoReflect.Descriptor instead.
 func (*Recipient) Descriptor() ([]byte, []int) {
-	return file_contacts_v1_contacts_proto_rawDescGZIP(), []int{4}
+	return file_contacts_v1_contacts_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Recipient) GetContactId() string {
@@ -369,14 +537,16 @@ type ExpandAudienceResponse struct {
 	// How many of this page's contacts were blocked, by reason.
 	Blocked map[string]int64 `protobuf:"bytes,2,rep,name=blocked,proto3" json:"blocked,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
 	// True on the stream's last page.
-	Last          bool `protobuf:"varint,3,opt,name=last,proto3" json:"last,omitempty"`
+	Last bool `protobuf:"varint,3,opt,name=last,proto3" json:"last,omitempty"`
+	// Where the next page starts, for a resumed stream; empty on the last.
+	NextCursor    string `protobuf:"bytes,4,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ExpandAudienceResponse) Reset() {
 	*x = ExpandAudienceResponse{}
-	mi := &file_contacts_v1_contacts_proto_msgTypes[5]
+	mi := &file_contacts_v1_contacts_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -388,7 +558,7 @@ func (x *ExpandAudienceResponse) String() string {
 func (*ExpandAudienceResponse) ProtoMessage() {}
 
 func (x *ExpandAudienceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contacts_v1_contacts_proto_msgTypes[5]
+	mi := &file_contacts_v1_contacts_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -401,7 +571,7 @@ func (x *ExpandAudienceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExpandAudienceResponse.ProtoReflect.Descriptor instead.
 func (*ExpandAudienceResponse) Descriptor() ([]byte, []int) {
-	return file_contacts_v1_contacts_proto_rawDescGZIP(), []int{5}
+	return file_contacts_v1_contacts_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ExpandAudienceResponse) GetRecipients() []*Recipient {
@@ -425,6 +595,13 @@ func (x *ExpandAudienceResponse) GetLast() bool {
 	return false
 }
 
+func (x *ExpandAudienceResponse) GetNextCursor() string {
+	if x != nil {
+		return x.NextCursor
+	}
+	return ""
+}
+
 type RecordReplyKeywordRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -437,7 +614,7 @@ type RecordReplyKeywordRequest struct {
 
 func (x *RecordReplyKeywordRequest) Reset() {
 	*x = RecordReplyKeywordRequest{}
-	mi := &file_contacts_v1_contacts_proto_msgTypes[6]
+	mi := &file_contacts_v1_contacts_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -449,7 +626,7 @@ func (x *RecordReplyKeywordRequest) String() string {
 func (*RecordReplyKeywordRequest) ProtoMessage() {}
 
 func (x *RecordReplyKeywordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contacts_v1_contacts_proto_msgTypes[6]
+	mi := &file_contacts_v1_contacts_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -462,7 +639,7 @@ func (x *RecordReplyKeywordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordReplyKeywordRequest.ProtoReflect.Descriptor instead.
 func (*RecordReplyKeywordRequest) Descriptor() ([]byte, []int) {
-	return file_contacts_v1_contacts_proto_rawDescGZIP(), []int{6}
+	return file_contacts_v1_contacts_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RecordReplyKeywordRequest) GetTenantId() string {
@@ -503,7 +680,7 @@ type RecordReplyKeywordResponse struct {
 
 func (x *RecordReplyKeywordResponse) Reset() {
 	*x = RecordReplyKeywordResponse{}
-	mi := &file_contacts_v1_contacts_proto_msgTypes[7]
+	mi := &file_contacts_v1_contacts_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -515,7 +692,7 @@ func (x *RecordReplyKeywordResponse) String() string {
 func (*RecordReplyKeywordResponse) ProtoMessage() {}
 
 func (x *RecordReplyKeywordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contacts_v1_contacts_proto_msgTypes[7]
+	mi := &file_contacts_v1_contacts_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -528,7 +705,7 @@ func (x *RecordReplyKeywordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordReplyKeywordResponse.ProtoReflect.Descriptor instead.
 func (*RecordReplyKeywordResponse) Descriptor() ([]byte, []int) {
-	return file_contacts_v1_contacts_proto_rawDescGZIP(), []int{7}
+	return file_contacts_v1_contacts_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RecordReplyKeywordResponse) GetMatched() string {
@@ -548,7 +725,7 @@ type IssuePreferenceLinkRequest struct {
 
 func (x *IssuePreferenceLinkRequest) Reset() {
 	*x = IssuePreferenceLinkRequest{}
-	mi := &file_contacts_v1_contacts_proto_msgTypes[8]
+	mi := &file_contacts_v1_contacts_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -560,7 +737,7 @@ func (x *IssuePreferenceLinkRequest) String() string {
 func (*IssuePreferenceLinkRequest) ProtoMessage() {}
 
 func (x *IssuePreferenceLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contacts_v1_contacts_proto_msgTypes[8]
+	mi := &file_contacts_v1_contacts_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -573,7 +750,7 @@ func (x *IssuePreferenceLinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssuePreferenceLinkRequest.ProtoReflect.Descriptor instead.
 func (*IssuePreferenceLinkRequest) Descriptor() ([]byte, []int) {
-	return file_contacts_v1_contacts_proto_rawDescGZIP(), []int{8}
+	return file_contacts_v1_contacts_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *IssuePreferenceLinkRequest) GetTenantId() string {
@@ -600,7 +777,7 @@ type IssuePreferenceLinkResponse struct {
 
 func (x *IssuePreferenceLinkResponse) Reset() {
 	*x = IssuePreferenceLinkResponse{}
-	mi := &file_contacts_v1_contacts_proto_msgTypes[9]
+	mi := &file_contacts_v1_contacts_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -612,7 +789,7 @@ func (x *IssuePreferenceLinkResponse) String() string {
 func (*IssuePreferenceLinkResponse) ProtoMessage() {}
 
 func (x *IssuePreferenceLinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contacts_v1_contacts_proto_msgTypes[9]
+	mi := &file_contacts_v1_contacts_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -625,7 +802,7 @@ func (x *IssuePreferenceLinkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssuePreferenceLinkResponse.ProtoReflect.Descriptor instead.
 func (*IssuePreferenceLinkResponse) Descriptor() ([]byte, []int) {
-	return file_contacts_v1_contacts_proto_rawDescGZIP(), []int{9}
+	return file_contacts_v1_contacts_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *IssuePreferenceLinkResponse) GetUrl() string {
@@ -657,7 +834,7 @@ const file_contacts_v1_contacts_proto_rawDesc = "" +
 	"\aallowed\x18\x02 \x01(\bR\aallowed\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\"L\n" +
 	"\x14CheckConsentResponse\x124\n" +
-	"\aanswers\x18\x01 \x03(\v2\x1a.contacts.v1.ConsentAnswerR\aanswers\"\xcf\x01\n" +
+	"\aanswers\x18\x01 \x03(\v2\x1a.contacts.v1.ConsentAnswerR\aanswers\"\xe7\x01\n" +
 	"\x15ExpandAudienceRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1b\n" +
 	"\bgroup_id\x18\x02 \x01(\tH\x00R\agroupId\x12\x1f\n" +
@@ -665,19 +842,37 @@ const file_contacts_v1_contacts_proto_rawDesc = "" +
 	"segment_id\x18\x03 \x01(\tH\x00R\tsegmentId\x12\x18\n" +
 	"\achannel\x18\x04 \x01(\tR\achannel\x12\x18\n" +
 	"\apurpose\x18\x05 \x01(\tR\apurpose\x12\x1b\n" +
-	"\tpage_size\x18\x06 \x01(\x05R\bpageSizeB\n" +
+	"\tpage_size\x18\x06 \x01(\x05R\bpageSize\x12\x16\n" +
+	"\x06cursor\x18\a \x01(\tR\x06cursorB\n" +
 	"\n" +
-	"\baudience\"B\n" +
+	"\baudience\"\xb1\x01\n" +
+	"\x14CountAudienceRequest\x12\x1b\n" +
+	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1b\n" +
+	"\bgroup_id\x18\x02 \x01(\tH\x00R\agroupId\x12\x1f\n" +
+	"\n" +
+	"segment_id\x18\x03 \x01(\tH\x00R\tsegmentId\x12\x18\n" +
+	"\achannel\x18\x04 \x01(\tR\achannel\x12\x18\n" +
+	"\apurpose\x18\x05 \x01(\tR\apurposeB\n" +
+	"\n" +
+	"\baudience\"\xb8\x01\n" +
+	"\x15CountAudienceResponse\x12\x18\n" +
+	"\aallowed\x18\x01 \x01(\x03R\aallowed\x12I\n" +
+	"\ablocked\x18\x02 \x03(\v2/.contacts.v1.CountAudienceResponse.BlockedEntryR\ablocked\x1a:\n" +
+	"\fBlockedEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"B\n" +
 	"\tRecipient\x12\x1d\n" +
 	"\n" +
 	"contact_id\x18\x01 \x01(\tR\tcontactId\x12\x16\n" +
-	"\x06number\x18\x02 \x01(\tR\x06number\"\xec\x01\n" +
+	"\x06number\x18\x02 \x01(\tR\x06number\"\x8d\x02\n" +
 	"\x16ExpandAudienceResponse\x126\n" +
 	"\n" +
 	"recipients\x18\x01 \x03(\v2\x16.contacts.v1.RecipientR\n" +
 	"recipients\x12J\n" +
 	"\ablocked\x18\x02 \x03(\v20.contacts.v1.ExpandAudienceResponse.BlockedEntryR\ablocked\x12\x12\n" +
-	"\x04last\x18\x03 \x01(\bR\x04last\x1a:\n" +
+	"\x04last\x18\x03 \x01(\bR\x04last\x12\x1f\n" +
+	"\vnext_cursor\x18\x04 \x01(\tR\n" +
+	"nextCursor\x1a:\n" +
 	"\fBlockedEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"~\n" +
@@ -693,10 +888,11 @@ const file_contacts_v1_contacts_proto_rawDesc = "" +
 	"\x06number\x18\x02 \x01(\tR\x06number\"W\n" +
 	"\x1bIssuePreferenceLinkResponse\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12&\n" +
-	"\x0fexpires_at_unix\x18\x02 \x01(\x03R\rexpiresAtUnix2\x94\x03\n" +
+	"\x0fexpires_at_unix\x18\x02 \x01(\x03R\rexpiresAtUnix2\xec\x03\n" +
 	"\x0fContactsService\x12S\n" +
 	"\fCheckConsent\x12 .contacts.v1.CheckConsentRequest\x1a!.contacts.v1.CheckConsentResponse\x12[\n" +
-	"\x0eExpandAudience\x12\".contacts.v1.ExpandAudienceRequest\x1a#.contacts.v1.ExpandAudienceResponse0\x01\x12e\n" +
+	"\x0eExpandAudience\x12\".contacts.v1.ExpandAudienceRequest\x1a#.contacts.v1.ExpandAudienceResponse0\x01\x12V\n" +
+	"\rCountAudience\x12!.contacts.v1.CountAudienceRequest\x1a\".contacts.v1.CountAudienceResponse\x12e\n" +
 	"\x12RecordReplyKeyword\x12&.contacts.v1.RecordReplyKeywordRequest\x1a'.contacts.v1.RecordReplyKeywordResponse\x12h\n" +
 	"\x13IssuePreferenceLink\x12'.contacts.v1.IssuePreferenceLinkRequest\x1a(.contacts.v1.IssuePreferenceLinkResponseBBZ@github.com/Fredrick-Kairu/vaspro-v4/proto/contacts/v1;contactsv1b\x06proto3"
 
@@ -712,37 +908,43 @@ func file_contacts_v1_contacts_proto_rawDescGZIP() []byte {
 	return file_contacts_v1_contacts_proto_rawDescData
 }
 
-var file_contacts_v1_contacts_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_contacts_v1_contacts_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_contacts_v1_contacts_proto_goTypes = []any{
 	(*CheckConsentRequest)(nil),         // 0: contacts.v1.CheckConsentRequest
 	(*ConsentAnswer)(nil),               // 1: contacts.v1.ConsentAnswer
 	(*CheckConsentResponse)(nil),        // 2: contacts.v1.CheckConsentResponse
 	(*ExpandAudienceRequest)(nil),       // 3: contacts.v1.ExpandAudienceRequest
-	(*Recipient)(nil),                   // 4: contacts.v1.Recipient
-	(*ExpandAudienceResponse)(nil),      // 5: contacts.v1.ExpandAudienceResponse
-	(*RecordReplyKeywordRequest)(nil),   // 6: contacts.v1.RecordReplyKeywordRequest
-	(*RecordReplyKeywordResponse)(nil),  // 7: contacts.v1.RecordReplyKeywordResponse
-	(*IssuePreferenceLinkRequest)(nil),  // 8: contacts.v1.IssuePreferenceLinkRequest
-	(*IssuePreferenceLinkResponse)(nil), // 9: contacts.v1.IssuePreferenceLinkResponse
-	nil,                                 // 10: contacts.v1.ExpandAudienceResponse.BlockedEntry
+	(*CountAudienceRequest)(nil),        // 4: contacts.v1.CountAudienceRequest
+	(*CountAudienceResponse)(nil),       // 5: contacts.v1.CountAudienceResponse
+	(*Recipient)(nil),                   // 6: contacts.v1.Recipient
+	(*ExpandAudienceResponse)(nil),      // 7: contacts.v1.ExpandAudienceResponse
+	(*RecordReplyKeywordRequest)(nil),   // 8: contacts.v1.RecordReplyKeywordRequest
+	(*RecordReplyKeywordResponse)(nil),  // 9: contacts.v1.RecordReplyKeywordResponse
+	(*IssuePreferenceLinkRequest)(nil),  // 10: contacts.v1.IssuePreferenceLinkRequest
+	(*IssuePreferenceLinkResponse)(nil), // 11: contacts.v1.IssuePreferenceLinkResponse
+	nil,                                 // 12: contacts.v1.CountAudienceResponse.BlockedEntry
+	nil,                                 // 13: contacts.v1.ExpandAudienceResponse.BlockedEntry
 }
 var file_contacts_v1_contacts_proto_depIdxs = []int32{
 	1,  // 0: contacts.v1.CheckConsentResponse.answers:type_name -> contacts.v1.ConsentAnswer
-	4,  // 1: contacts.v1.ExpandAudienceResponse.recipients:type_name -> contacts.v1.Recipient
-	10, // 2: contacts.v1.ExpandAudienceResponse.blocked:type_name -> contacts.v1.ExpandAudienceResponse.BlockedEntry
-	0,  // 3: contacts.v1.ContactsService.CheckConsent:input_type -> contacts.v1.CheckConsentRequest
-	3,  // 4: contacts.v1.ContactsService.ExpandAudience:input_type -> contacts.v1.ExpandAudienceRequest
-	6,  // 5: contacts.v1.ContactsService.RecordReplyKeyword:input_type -> contacts.v1.RecordReplyKeywordRequest
-	8,  // 6: contacts.v1.ContactsService.IssuePreferenceLink:input_type -> contacts.v1.IssuePreferenceLinkRequest
-	2,  // 7: contacts.v1.ContactsService.CheckConsent:output_type -> contacts.v1.CheckConsentResponse
-	5,  // 8: contacts.v1.ContactsService.ExpandAudience:output_type -> contacts.v1.ExpandAudienceResponse
-	7,  // 9: contacts.v1.ContactsService.RecordReplyKeyword:output_type -> contacts.v1.RecordReplyKeywordResponse
-	9,  // 10: contacts.v1.ContactsService.IssuePreferenceLink:output_type -> contacts.v1.IssuePreferenceLinkResponse
-	7,  // [7:11] is the sub-list for method output_type
-	3,  // [3:7] is the sub-list for method input_type
-	3,  // [3:3] is the sub-list for extension type_name
-	3,  // [3:3] is the sub-list for extension extendee
-	0,  // [0:3] is the sub-list for field type_name
+	12, // 1: contacts.v1.CountAudienceResponse.blocked:type_name -> contacts.v1.CountAudienceResponse.BlockedEntry
+	6,  // 2: contacts.v1.ExpandAudienceResponse.recipients:type_name -> contacts.v1.Recipient
+	13, // 3: contacts.v1.ExpandAudienceResponse.blocked:type_name -> contacts.v1.ExpandAudienceResponse.BlockedEntry
+	0,  // 4: contacts.v1.ContactsService.CheckConsent:input_type -> contacts.v1.CheckConsentRequest
+	3,  // 5: contacts.v1.ContactsService.ExpandAudience:input_type -> contacts.v1.ExpandAudienceRequest
+	4,  // 6: contacts.v1.ContactsService.CountAudience:input_type -> contacts.v1.CountAudienceRequest
+	8,  // 7: contacts.v1.ContactsService.RecordReplyKeyword:input_type -> contacts.v1.RecordReplyKeywordRequest
+	10, // 8: contacts.v1.ContactsService.IssuePreferenceLink:input_type -> contacts.v1.IssuePreferenceLinkRequest
+	2,  // 9: contacts.v1.ContactsService.CheckConsent:output_type -> contacts.v1.CheckConsentResponse
+	7,  // 10: contacts.v1.ContactsService.ExpandAudience:output_type -> contacts.v1.ExpandAudienceResponse
+	5,  // 11: contacts.v1.ContactsService.CountAudience:output_type -> contacts.v1.CountAudienceResponse
+	9,  // 12: contacts.v1.ContactsService.RecordReplyKeyword:output_type -> contacts.v1.RecordReplyKeywordResponse
+	11, // 13: contacts.v1.ContactsService.IssuePreferenceLink:output_type -> contacts.v1.IssuePreferenceLinkResponse
+	9,  // [9:14] is the sub-list for method output_type
+	4,  // [4:9] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_contacts_v1_contacts_proto_init() }
@@ -754,13 +956,17 @@ func file_contacts_v1_contacts_proto_init() {
 		(*ExpandAudienceRequest_GroupId)(nil),
 		(*ExpandAudienceRequest_SegmentId)(nil),
 	}
+	file_contacts_v1_contacts_proto_msgTypes[4].OneofWrappers = []any{
+		(*CountAudienceRequest_GroupId)(nil),
+		(*CountAudienceRequest_SegmentId)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contacts_v1_contacts_proto_rawDesc), len(file_contacts_v1_contacts_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

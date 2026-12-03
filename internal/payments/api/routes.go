@@ -16,10 +16,13 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/environment"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/httpx"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/idempotency"
 	vaslog "github.com/Fredrick-Kairu/vaspro-v4/internal/platform/log"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/problem"
+
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments/app"
 )
 
 // HeaderUserID is set by the gateway once it has checked the caller's
@@ -38,7 +41,24 @@ const HeaderSessionID = "X-Vaspro-Session-Id"
 // stripped). A rail's callback is checked against it (OQ-22).
 const HeaderClientIP = "X-Vaspro-Client-Ip"
 
+// An API client's identity, as the gateway forwards it once it has
+// checked the client's token and its scopes (task 8.2c): the client, its
+// own account, and its environment. Client-sent copies are stripped.
+const (
+	HeaderClientID    = "X-Vaspro-Client-Id"
+	HeaderTenantID    = "X-Vaspro-Tenant-Id"
+	HeaderEnvironment = "X-Vaspro-Environment"
+)
+
 const idempotencyKeyTTL = 24 * time.Hour
+
+type clientKey struct{}
+
+// clientFromContext is the API client the gateway forwarded, if any.
+func clientFromContext(ctx context.Context) (app.Client, bool) {
+	c, ok := ctx.Value(clientKey{}).(app.Client)
+	return c, ok
+}
 
 type callerKey struct{}
 
@@ -62,6 +82,19 @@ func callerFromContext(ctx context.Context) uuid.UUID {
 // ledger.
 func requireCaller(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// An API client (task 8.2c): it also scopes Idempotency-Keys.
+		if client, err := uuid.Parse(r.Header.Get(HeaderClientID)); err == nil && client != uuid.Nil {
+			tenant, terr := uuid.Parse(r.Header.Get(HeaderTenantID))
+			env, eerr := environment.Parse(r.Header.Get(HeaderEnvironment))
+			if terr != nil || eerr != nil {
+				problem.Respond(w, r, problem.New(problem.AUTH4010, "the API client's identity is incomplete"))
+				return
+			}
+			ctx := context.WithValue(r.Context(), clientKey{}, app.Client{ID: client, Tenant: tenant, Environment: env})
+			ctx = vaslog.WithTenantID(ctx, client.String())
+			next.ServeHTTP(w, r.WithContext(ctx))
+			return
+		}
 		userID, err := uuid.Parse(r.Header.Get(HeaderUserID))
 		if err != nil || userID == uuid.Nil {
 			problem.Respond(w, r, problem.New(problem.AUTH4010, "a signed-in session is required"))

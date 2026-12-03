@@ -198,7 +198,7 @@ func (h harness) seed(t *testing.T, tenant uuid.UUID) (endpoint, delivery string
 	if _, err := h.svc.VerifyEndpoint(ctx, admin.user, tenant, ep.ID); err != nil {
 		t.Fatal(err)
 	}
-	env, _ := events.New(uuid.New(), "wallet.credited", 1, tenant, h.clk.Now(), "", map[string]any{"tenant_id": tenant})
+	env, _ := events.New(uuid.New(), "wallet.credited", 1, tenant, h.clk.Now(), "", map[string]any{"tenant_id": tenant, "environment": "live"})
 	raw, _ := json.Marshal(env)
 	if err := h.svc.HandleEvent(ctx, raw); err != nil {
 		t.Fatal(err)
@@ -206,7 +206,8 @@ func (h harness) seed(t *testing.T, tenant uuid.UUID) (endpoint, delivery string
 	if _, err := h.svc.DeliverDue(ctx); err != nil {
 		t.Fatal(err)
 	}
-	ds, _, err := h.svc.ListDeliveries(ctx, admin.user, tenant, app.DeliveryFilter{}, "", 1)
+	page, err := h.svc.ListDeliveries(ctx, admin.user, tenant, app.DeliveryFilter{}, "", 1)
+	ds := page.Deliveries
 	if err != nil || len(ds) != 1 {
 		t.Fatalf("seeded deliveries %v, %v", ds, err)
 	}
@@ -359,6 +360,36 @@ func TestWebhooksAPI_EndpointToDeliveryLog(t *testing.T) {
 		t.Fatalf("page two: %d %v", status, got)
 	}
 
+	// The inspector (task 8.4): each row's environment and latest attempt,
+	// and a change feed polled with changed_since.
+	status, got = h.do(t, http.MethodGet, base+"/deliveries?environment=live&status=succeeded", admin, nil, "")
+	list, _ = got["deliveries"].([]any)
+	if status != http.StatusOK || len(list) != 1 || got["changes_cursor"] == nil {
+		t.Fatalf("the live log: %d %v", status, got)
+	}
+	row := list[0].(map[string]any)
+	last, _ := row["last_attempt"].(map[string]any)
+	if row["environment"] != "live" || last["outcome"] != "succeeded" || last["response_status"] != float64(200) || last["attempt"] != float64(1) {
+		t.Fatalf("a row %v", row)
+	}
+	status, got = h.do(t, http.MethodGet, base+"/deliveries?environment=sandbox", admin, nil, "")
+	if list, _ = got["deliveries"].([]any); status != http.StatusOK || len(list) != 0 {
+		t.Fatalf("no sandbox deliveries: %d %v", status, got)
+	}
+	changes := got["changes_cursor"].(string)
+	status, got = h.do(t, http.MethodGet, base+"/deliveries?changed_since="+changes, admin, nil, "")
+	if list, _ = got["deliveries"].([]any); status != http.StatusOK || len(list) != 0 || got["more"] != false || got["next_cursor"] != nil {
+		t.Fatalf("nothing changed: %d %v", status, got)
+	}
+	status, got = h.do(t, http.MethodPost, base+"/endpoints/"+id+"/test-events", admin, nil, "")
+	wantStatus(t, status, got, http.StatusAccepted)
+	newest := got["id"]
+	status, got = h.do(t, http.MethodGet, base+"/deliveries?changed_since="+changes, admin, nil, "")
+	if list, _ = got["deliveries"].([]any); status != http.StatusOK || len(list) != 1 || list[0].(map[string]any)["id"] != newest ||
+		got["changes_cursor"] == changes {
+		t.Fatalf("a new test event: %d %v", status, got)
+	}
+
 	status, got = h.do(t, http.MethodPost, base+"/endpoints/"+id+"/secret-rotations", admin, nil, "")
 	if status != http.StatusCreated || !strings.HasPrefix(got["secret"].(string), "whsec_") || got["previous_valid_until"] == nil {
 		t.Fatalf("rotate: %d %v", status, got)
@@ -399,7 +430,8 @@ func TestWebhooksAPI_Codes(t *testing.T) {
 	status, got = h.do(t, http.MethodPost, base+"/endpoints/"+created["id"].(string)+"/test-events", admin, nil, "")
 	wantProblem(t, status, got, http.StatusBadRequest, "VAL-4000")
 
-	for _, q := range []string{"cursor=garbage", "limit=101", "status=lost", "endpoint_id=nope", "event_id=nope"} {
+	for _, q := range []string{"cursor=garbage", "limit=101", "status=lost", "endpoint_id=nope", "event_id=nope",
+		"environment=test", "changed_since=garbage", "changed_since=YzF8MQ&cursor=x"} {
 		status, got = h.do(t, http.MethodGet, base+"/deliveries?"+q, admin, nil, "")
 		wantProblem(t, status, got, http.StatusBadRequest, "VAL-4000")
 	}
@@ -455,7 +487,7 @@ func TestGetDailyActivity(t *testing.T) {
 	billing := h.member(tenant, app.PermBillingRead)
 	at := time.Date(2026, 11, 10, 22, 30, 0, 0, time.UTC) // 01:30 on the 11th in Nairobi
 	env, _ := events.New(uuid.New(), "wallet.credited", 1, tenant, at, "", map[string]any{
-		"tenant_id": tenant, "transaction_type": "topup", "currency": "KES", "amount_minor": 150000, "rail": "mpesa_ke",
+		"tenant_id": tenant, "environment": "live", "transaction_type": "topup", "currency": "KES", "amount_minor": 150000, "rail": "mpesa_ke",
 	})
 	raw, _ := json.Marshal(env)
 	if err := h.svc.SinkEvents(ctx, []bus.Message{{Subject: "ledger.wallet.credited", Data: raw}}); err != nil {

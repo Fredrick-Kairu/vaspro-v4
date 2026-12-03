@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"encoding/json"
+	"errors"
 	"math/rand/v2"
 	"slices"
 	"testing"
@@ -148,5 +149,26 @@ func TestRecipient(t *testing.T) {
 				t.Fatalf("Recipient = %v, %v, want %v", got, ok, c.ok)
 			}
 		})
+	}
+}
+
+func TestEventEnvironment(t *testing.T) {
+	for name, c := range map[string]struct {
+		data string
+		want string
+	}{
+		"live":            {`{"tenant_id":"x","environment":"live"}`, domain.EnvLive},
+		"sandbox":         {`{"environment":"sandbox"}`, domain.EnvSandbox},
+		"missing":         {`{"tenant_id":"x"}`, ""},
+		"empty":           {`{"environment":""}`, ""},
+		"another value":   {`{"environment":"test"}`, ""},
+		"another case":    {`{"environment":"Live"}`, ""},
+		"not a string":    {`{"environment":true}`, ""},
+		"data not object": {`[]`, ""},
+	} {
+		got, err := domain.EventEnvironment(events.Envelope{Data: []byte(c.data)})
+		if got != c.want || (c.want == "") != errors.Is(err, domain.ErrNoEnvironment) {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
 	}
 }

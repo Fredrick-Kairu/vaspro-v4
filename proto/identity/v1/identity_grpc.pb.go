@@ -19,13 +19,14 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	IdentityService_ResolveSession_FullMethodName  = "/identity.v1.IdentityService/ResolveSession"
-	IdentityService_EnsureInvitee_FullMethodName   = "/identity.v1.IdentityService/EnsureInvitee"
-	IdentityService_SendInvitation_FullMethodName  = "/identity.v1.IdentityService/SendInvitation"
-	IdentityService_IsStepUpFresh_FullMethodName   = "/identity.v1.IdentityService/IsStepUpFresh"
-	IdentityService_GetUsers_FullMethodName        = "/identity.v1.IdentityService/GetUsers"
-	IdentityService_IsStaff_FullMethodName         = "/identity.v1.IdentityService/IsStaff"
-	IdentityService_GetStaffByEmail_FullMethodName = "/identity.v1.IdentityService/GetStaffByEmail"
+	IdentityService_ResolveSession_FullMethodName       = "/identity.v1.IdentityService/ResolveSession"
+	IdentityService_EnsureInvitee_FullMethodName        = "/identity.v1.IdentityService/EnsureInvitee"
+	IdentityService_SendInvitation_FullMethodName       = "/identity.v1.IdentityService/SendInvitation"
+	IdentityService_IsStepUpFresh_FullMethodName        = "/identity.v1.IdentityService/IsStepUpFresh"
+	IdentityService_CheckExplorerSession_FullMethodName = "/identity.v1.IdentityService/CheckExplorerSession"
+	IdentityService_GetUsers_FullMethodName             = "/identity.v1.IdentityService/GetUsers"
+	IdentityService_IsStaff_FullMethodName              = "/identity.v1.IdentityService/IsStaff"
+	IdentityService_GetStaffByEmail_FullMethodName      = "/identity.v1.IdentityService/GetStaffByEmail"
 )
 
 // IdentityServiceClient is the client API for IdentityService service.
@@ -54,6 +55,11 @@ type IdentityServiceClient interface {
 	// enough for a sensitive action (task 1.6), such as adding users. A
 	// session that isn't the user's own active one is never fresh.
 	IsStepUpFresh(ctx context.Context, in *IsStepUpFreshRequest, opts ...grpc.CallOption) (*IsStepUpFreshResponse, error)
+	// CheckExplorerSession reports whether an API explorer token's session
+	// still holds (task 8.3): the user's own session, still signed in, and
+	// the user still has credentials:read in the account. The gateway asks
+	// on every call made with an explorer token.
+	CheckExplorerSession(ctx context.Context, in *CheckExplorerSessionRequest, opts ...grpc.CallOption) (*CheckExplorerSessionResponse, error)
 	// GetUsers returns the email and name of each known user ID, for
 	// showing an account's members. Unknown IDs are left out.
 	GetUsers(ctx context.Context, in *GetUsersRequest, opts ...grpc.CallOption) (*GetUsersResponse, error)
@@ -117,6 +123,16 @@ func (c *identityServiceClient) IsStepUpFresh(ctx context.Context, in *IsStepUpF
 	return out, nil
 }
 
+func (c *identityServiceClient) CheckExplorerSession(ctx context.Context, in *CheckExplorerSessionRequest, opts ...grpc.CallOption) (*CheckExplorerSessionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckExplorerSessionResponse)
+	err := c.cc.Invoke(ctx, IdentityService_CheckExplorerSession_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *identityServiceClient) GetUsers(ctx context.Context, in *GetUsersRequest, opts ...grpc.CallOption) (*GetUsersResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetUsersResponse)
@@ -173,6 +189,11 @@ type IdentityServiceServer interface {
 	// enough for a sensitive action (task 1.6), such as adding users. A
 	// session that isn't the user's own active one is never fresh.
 	IsStepUpFresh(context.Context, *IsStepUpFreshRequest) (*IsStepUpFreshResponse, error)
+	// CheckExplorerSession reports whether an API explorer token's session
+	// still holds (task 8.3): the user's own session, still signed in, and
+	// the user still has credentials:read in the account. The gateway asks
+	// on every call made with an explorer token.
+	CheckExplorerSession(context.Context, *CheckExplorerSessionRequest) (*CheckExplorerSessionResponse, error)
 	// GetUsers returns the email and name of each known user ID, for
 	// showing an account's members. Unknown IDs are left out.
 	GetUsers(context.Context, *GetUsersRequest) (*GetUsersResponse, error)
@@ -207,6 +228,9 @@ func (UnimplementedIdentityServiceServer) SendInvitation(context.Context, *SendI
 }
 func (UnimplementedIdentityServiceServer) IsStepUpFresh(context.Context, *IsStepUpFreshRequest) (*IsStepUpFreshResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method IsStepUpFresh not implemented")
+}
+func (UnimplementedIdentityServiceServer) CheckExplorerSession(context.Context, *CheckExplorerSessionRequest) (*CheckExplorerSessionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckExplorerSession not implemented")
 }
 func (UnimplementedIdentityServiceServer) GetUsers(context.Context, *GetUsersRequest) (*GetUsersResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetUsers not implemented")
@@ -310,6 +334,24 @@ func _IdentityService_IsStepUpFresh_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_CheckExplorerSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckExplorerSessionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).CheckExplorerSession(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_CheckExplorerSession_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).CheckExplorerSession(ctx, req.(*CheckExplorerSessionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IdentityService_GetUsers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetUsersRequest)
 	if err := dec(in); err != nil {
@@ -386,6 +428,10 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "IsStepUpFresh",
 			Handler:    _IdentityService_IsStepUpFresh_Handler,
+		},
+		{
+			MethodName: "CheckExplorerSession",
+			Handler:    _IdentityService_CheckExplorerSession_Handler,
 		},
 		{
 			MethodName: "GetUsers",

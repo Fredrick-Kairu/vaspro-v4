@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
@@ -68,6 +69,7 @@ func newHarness(t *testing.T) harness {
 		Pool: pool, Accounts: access, Identity: staff, Packs: map[string]*packs.Pack{"KE": ke}, Ledger: ledgerposter.New(),
 		CheckoutSecret: checkoutSecret, CheckoutBaseURL: "https://pay.example.test",
 		CallbackSecret: callbackSecret, CallbackCIDRs: []netip.Prefix{netip.MustParsePrefix("196.201.214.0/24")},
+		Limiter: fullLimiter{},
 	})
 	if err := svc.SyncRails(ctx); err != nil {
 		t.Fatal(err)
@@ -157,10 +159,11 @@ func TestTenantOperations_NeedBillingPermissions(t *testing.T) {
 	h.access.Grant(reader, tenant, "KE", "KES", app.PermBillingRead)
 	topup := h.seedTopup(t, tenant)
 
-	writes := map[string]bool{"createTopup": true, "createCheckoutLink": true}
+	writes := map[string]bool{"createTopup": true, "createCheckoutLink": true, "addPayer": true, "removePayer": true}
 	bodies := map[string]any{
 		"createTopup":        map[string]any{"amount_minor": 150000, "payer_phone": "+254708374149"},
 		"createCheckoutLink": map[string]any{"amount_minor": 150000},
+		"addPayer":           map[string]any{"phone": "+254700000001"},
 	}
 	var ops []string
 	for path, item := range spec.Paths.Map() {
@@ -169,7 +172,7 @@ func TestTenantOperations_NeedBillingPermissions(t *testing.T) {
 		}
 		for method, op := range item.Operations() {
 			ops = append(ops, op.OperationID)
-			concrete := strings.NewReplacer("{tenantId}", tenant.String(), "{topupId}", topup.String()).Replace(path)
+			concrete := strings.NewReplacer("{tenantId}", tenant.String(), "{topupId}", topup.String(), "{payerId}", uuid.NewString()).Replace(path)
 			body := bodies[op.OperationID]
 			t.Run(op.OperationID, func(t *testing.T) {
 				status, got := h.do(t, method, concrete, uuid.Nil, body, nil)
@@ -188,7 +191,7 @@ func TestTenantOperations_NeedBillingPermissions(t *testing.T) {
 		}
 	}
 	sort.Strings(ops)
-	if want := "createCheckoutLink,createTopup,getTopup,getTopupDetails"; strings.Join(ops, ",") != want {
+	if want := "addPayer,createCheckoutLink,createTopup,getTopup,getTopupDetails,listPayers,removePayer"; strings.Join(ops, ",") != want {
 		t.Fatalf("tenant operations in the spec %v, cases written for %s: add the new one's case", ops, want)
 	}
 }
@@ -200,7 +203,7 @@ func (h harness) seedTopup(t *testing.T, tenant uuid.UUID) uuid.UUID {
 	if _, err := h.super.Exec(context.Background(), `
 		INSERT INTO payment_intents (id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164,
 		  account_reference, status, idempotency_key, expires_at)
-		VALUES ($1, $2, 'wallet_topup', (SELECT id FROM rail_accounts LIMIT 1), 'stk_push', 150000, 'KES', '+254708374149',
+		VALUES ($1, $2, 'wallet_topup', (SELECT id FROM rail_accounts WHERE rail_code = 'mpesa_ke' LIMIT 1), 'stk_push', 150000, 'KES', '+254708374149',
 		  'ABC23456', 'pending', $3, now() + interval '3 minutes')`, id, tenant, uuid.NewString()); err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +217,7 @@ func TestReceiveStkCallback(t *testing.T) {
 	h := newHarness(t)
 	h.seedPaybill(t, "active")
 	var paybill uuid.UUID
-	if err := h.super.QueryRow(context.Background(), `SELECT id FROM rail_accounts LIMIT 1`).Scan(&paybill); err != nil {
+	if err := h.super.QueryRow(context.Background(), `SELECT id FROM rail_accounts WHERE rail_code = 'mpesa_ke' LIMIT 1`).Scan(&paybill); err != nil {
 		t.Fatal(err)
 	}
 	path := "/v1/payments/callbacks/daraja/" + paybill.String() + "/" + domain.CallbackToken(callbackSecret, paybill) + "/stk"
@@ -332,7 +335,7 @@ func TestReceiveC2bCallbacks(t *testing.T) {
 	h := newHarness(t)
 	h.seedPaybill(t, "active")
 	var paybill uuid.UUID
-	if err := h.super.QueryRow(context.Background(), `SELECT id FROM rail_accounts LIMIT 1`).Scan(&paybill); err != nil {
+	if err := h.super.QueryRow(context.Background(), `SELECT id FROM rail_accounts WHERE rail_code = 'mpesa_ke' LIMIT 1`).Scan(&paybill); err != nil {
 		t.Fatal(err)
 	}
 	good := "/v1/payments/callbacks/daraja/" + paybill.String() + "/" + domain.CallbackToken(callbackSecret, paybill) + "/c2b/"
@@ -359,7 +362,7 @@ func TestStatementImport_Codes(t *testing.T) {
 	h := newHarness(t)
 	h.seedPaybill(t, "active")
 	var paybill uuid.UUID
-	if err := h.super.QueryRow(context.Background(), `SELECT id FROM rail_accounts LIMIT 1`).Scan(&paybill); err != nil {
+	if err := h.super.QueryRow(context.Background(), `SELECT id FROM rail_accounts WHERE rail_code = 'mpesa_ke' LIMIT 1`).Scan(&paybill); err != nil {
 		t.Fatal(err)
 	}
 	staffID := h.staff.Add("ops@example.com")
@@ -465,4 +468,111 @@ func TestCheckout_PublicAPIAndPage(t *testing.T) {
 			t.Fatalf("css: %d", resp.StatusCode)
 		}
 	})
+}
+
+// fullLimiter has no room: every live API top-up is past the hour's
+// limit, with 90 seconds to wait.
+type fullLimiter struct{}
+
+func (fullLimiter) Take(context.Context, uuid.UUID, int, time.Duration, time.Time) (string, time.Duration, error) {
+	return "", 90 * time.Second, nil
+}
+func (fullLimiter) Give(context.Context, uuid.UUID, string) error { return nil }
+
+// TestClientCallers: an API client's identity as the gateway forwards it
+// (tasks 8.2c and 8.2c-2). A live client's top-up to a number not on the
+// allowlist is VAL-4030, and past the hour's limit RATE-4290 with
+// Retry-After; another account's client finds nothing (VAL-4003);
+// headers missing the client's account or environment are AUTH-4010.
+func TestClientCallers(t *testing.T) {
+	h := newHarness(t)
+	tenant := uuid.New()
+	h.access.SetAccount(tenant, "KE", "KES")
+	path := "/v1/payments/tenants/" + tenant.String() + "/topups"
+	body := map[string]any{"amount_minor": 10000, "payer_phone": "+254700000001"}
+	headers := func(tenant uuid.UUID, env string) map[string]string {
+		return map[string]string{
+			api.HeaderClientID: uuid.NewString(), api.HeaderTenantID: tenant.String(), api.HeaderEnvironment: env,
+			"Idempotency-Key": uuid.NewString(),
+		}
+	}
+	status, got := h.do(t, http.MethodPost, path, uuid.Nil, body, headers(tenant, "live"))
+	wantProblem(t, status, got, http.StatusUnprocessableEntity, "VAL-4030")
+	if _, err := h.super.Exec(context.Background(), `INSERT INTO payer_allowlist (id, tenant_id, phone_e164, created_by, created_at) VALUES ($1, $2, '+254700000001', $3, now())`,
+		uuid.New(), tenant, uuid.New()); err != nil {
+		t.Fatal(err)
+	}
+	status, got, hdr := h.doWithHeaders(t, http.MethodPost, path, body, headers(tenant, "live"))
+	wantProblem(t, status, got, http.StatusTooManyRequests, "RATE-4290")
+	if hdr.Get("Retry-After") != "90" {
+		t.Fatalf("Retry-After %q, want 90", hdr.Get("Retry-After"))
+	}
+	status, got = h.do(t, http.MethodPost, path, uuid.Nil, body, headers(uuid.New(), "sandbox"))
+	wantProblem(t, status, got, http.StatusNotFound, "VAL-4003")
+	incomplete := headers(tenant, "sandbox")
+	delete(incomplete, api.HeaderEnvironment)
+	status, got = h.do(t, http.MethodPost, path, uuid.Nil, body, incomplete)
+	wantProblem(t, status, got, http.StatusUnauthorized, "AUTH-4010")
+	// A client on a dashboard-only operation finds nothing: it has no user.
+	status, got = h.do(t, http.MethodGet, "/v1/payments/tenants/"+tenant.String()+"/topup-details", uuid.Nil, nil, headers(tenant, "sandbox"))
+	wantProblem(t, status, got, http.StatusNotFound, "VAL-4003")
+}
+
+// TestPayerAllowlistAPI (task 8.2c-2): the allowlist over HTTP, with
+// step-up, and its codes.
+func TestPayerAllowlistAPI(t *testing.T) {
+	h := newHarness(t)
+	tenant, admin, session := uuid.New(), uuid.New(), uuid.New()
+	h.access.Grant(admin, tenant, "KE", "KES", app.PermBillingRead, app.PermBillingManage)
+	base := "/v1/payments/tenants/" + tenant.String() + "/payers"
+	withSession := map[string]string{api.HeaderSessionID: session.String()}
+
+	status, got := h.do(t, http.MethodPost, base, admin, map[string]any{"phone": "+254700000001"}, withSession)
+	wantProblem(t, status, got, http.StatusUnauthorized, "AUTH-4012")
+	h.staff.StepUp(admin, session)
+	status, got = h.do(t, http.MethodPost, base, admin, map[string]any{"phone": "+254700000001"}, withSession)
+	if status != http.StatusCreated || got["phone"] != "+254700000001" {
+		t.Fatalf("add: %d %v", status, got)
+	}
+	id := got["id"].(string)
+	if status, again := h.do(t, http.MethodPost, base, admin, map[string]any{"phone": "+254700000001"}, withSession); status != http.StatusOK || again["id"] != id {
+		t.Fatalf("again: %d %v", status, again)
+	}
+	status, got = h.do(t, http.MethodPost, base, admin, map[string]any{"phone": "0700000002"}, withSession)
+	wantProblem(t, status, got, http.StatusBadRequest, "VAL-4000")
+	status, list := h.do(t, http.MethodGet, base, admin, nil, nil)
+	if payers, _ := list["payers"].([]any); status != http.StatusOK || len(payers) != 1 {
+		t.Fatalf("list: %d %v", status, list)
+	}
+	if status, _ := h.do(t, http.MethodDelete, base+"/"+id, admin, nil, withSession); status != http.StatusNoContent {
+		t.Fatalf("remove: %d", status)
+	}
+	status, got = h.do(t, http.MethodDelete, base+"/"+id, admin, nil, withSession)
+	wantProblem(t, status, got, http.StatusNotFound, "VAL-4003")
+}
+
+// doWithHeaders is do for a request with no user, also answering the
+// response's headers.
+func (h harness) doWithHeaders(t *testing.T, method, path string, body any, headers map[string]string) (int, map[string]any, http.Header) {
+	t.Helper()
+	b, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(method, h.srv.URL+path, bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(req) //nolint:gosec // G704: the test's own server
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var got map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&got)
+	return resp.StatusCode, got, resp.Header
 }

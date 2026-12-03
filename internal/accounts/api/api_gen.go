@@ -190,6 +190,30 @@ func (e DocumentUploadType) Valid() bool {
 	}
 }
 
+// Defines values for GoLiveItemKey.
+const (
+	CallbackUrl GoLiveItemKey = "callback_url"
+	FirstTopup  GoLiveItemKey = "first_topup"
+	KycTier     GoLiveItemKey = "kyc_tier"
+	SenderId    GoLiveItemKey = "sender_id"
+)
+
+// Valid indicates whether the value is a known member of the GoLiveItemKey enum.
+func (e GoLiveItemKey) Valid() bool {
+	switch e {
+	case CallbackUrl:
+		return true
+	case FirstTopup:
+		return true
+	case KycTier:
+		return true
+	case SenderId:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for KycCheckKind.
 const (
 	KycCheckKindBusiness   KycCheckKind = "business"
@@ -611,6 +635,25 @@ type DocumentUpload struct {
 // DocumentUploadType defines model for DocumentUpload.Type.
 type DocumentUploadType string
 
+// GoLiveChecklist defines model for GoLiveChecklist.
+type GoLiveChecklist struct {
+	// Complete Every item done; live API credentials may be created.
+	Complete bool         `json:"complete"`
+	Items    []GoLiveItem `json:"items"`
+	Notices  []string     `json:"notices"`
+}
+
+// GoLiveItem defines model for GoLiveItem.
+type GoLiveItem struct {
+	// Detail What it means, or what to do.
+	Detail string        `json:"detail"`
+	Done   bool          `json:"done"`
+	Key    GoLiveItemKey `json:"key"`
+}
+
+// GoLiveItemKey defines model for GoLiveItem.Key.
+type GoLiveItemKey string
+
 // InvitationRequest defines model for InvitationRequest.
 type InvitationRequest struct {
 	Email  string `json:"email"`
@@ -624,7 +667,7 @@ type KycCheck struct {
 	Id        string       `json:"id"`
 	Kind      KycCheckKind `json:"kind"`
 
-	// Reason The reviewer's reason, once staff have decided (task 2.9).
+	// Reason The reviewer's reason, once staff have decided.
 	Reason *string        `json:"reason,omitempty"`
 	Status KycCheckStatus `json:"status"`
 
@@ -880,7 +923,7 @@ type ReceiveKycWebhookJSONBody = map[string]interface{}
 
 // AcceptInvitationParams defines parameters for AcceptInvitation.
 type AcceptInvitationParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -892,97 +935,97 @@ type ListKycReviewsParams struct {
 
 // DecideKycReviewParams defines parameters for DecideKycReview.
 type DecideKycReviewParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateStaffResellerParams defines parameters for CreateStaffReseller.
 type CreateStaffResellerParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateStaffTierChangeParams defines parameters for CreateStaffTierChange.
 type CreateStaffTierChangeParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateTenantParams defines parameters for CreateTenant.
 type CreateTenantParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // SetBusinessProfileParams defines parameters for SetBusinessProfile.
 type SetBusinessProfileParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // AddBusinessOwnerParams defines parameters for AddBusinessOwner.
 type AddBusinessOwnerParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // RemoveBusinessOwnerParams defines parameters for RemoveBusinessOwner.
 type RemoveBusinessOwnerParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // UploadDocumentParams defines parameters for UploadDocument.
 type UploadDocumentParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateInvitationParams defines parameters for CreateInvitation.
 type CreateInvitationParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // SubmitKybParams defines parameters for SubmitKyb.
 type SubmitKybParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateKycCheckParams defines parameters for CreateKycCheck.
 type CreateKycCheckParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // RemoveMemberParams defines parameters for RemoveMember.
 type RemoveMemberParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // UpdateMemberParams defines parameters for UpdateMember.
 type UpdateMemberParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // DeselectServiceParams defines parameters for DeselectService.
 type DeselectServiceParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // SelectServiceParams defines parameters for SelectService.
 type SelectServiceParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateSubAccountParams defines parameters for CreateSubAccount.
 type CreateSubAccountParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -1081,6 +1124,9 @@ type ServerInterface interface {
 	// GetDocumentContent Download a document
 	// (GET /v1/accounts/tenants/{id}/documents/{docId}/content)
 	GetDocumentContent(w http.ResponseWriter, r *http.Request, id TenantID, docId string)
+	// GetGoLiveChecklist The go-live checklist
+	// (GET /v1/accounts/tenants/{id}/go-live)
+	GetGoLiveChecklist(w http.ResponseWriter, r *http.Request, id TenantID)
 	// CreateInvitation Invite someone to an account by email
 	// (POST /v1/accounts/tenants/{id}/invitations)
 	CreateInvitation(w http.ResponseWriter, r *http.Request, id TenantID, params CreateInvitationParams)
@@ -1234,6 +1280,12 @@ func (_ Unimplemented) UploadDocument(w http.ResponseWriter, r *http.Request, id
 // GetDocumentContent Download a document
 // (GET /v1/accounts/tenants/{id}/documents/{docId}/content)
 func (_ Unimplemented) GetDocumentContent(w http.ResponseWriter, r *http.Request, id TenantID, docId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetGoLiveChecklist The go-live checklist
+// (GET /v1/accounts/tenants/{id}/go-live)
+func (_ Unimplemented) GetGoLiveChecklist(w http.ResponseWriter, r *http.Request, id TenantID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2078,6 +2130,32 @@ func (siw *ServerInterfaceWrapper) GetDocumentContent(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetGoLiveChecklist operation middleware
+func (siw *ServerInterfaceWrapper) GetGoLiveChecklist(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id TenantID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetGoLiveChecklist(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateInvitation operation middleware
 func (siw *ServerInterfaceWrapper) CreateInvitation(w http.ResponseWriter, r *http.Request) {
 
@@ -2798,6 +2876,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/v1/accounts/tenants/{id}/services", wrapper.ListServices)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/accounts/tenants/{id}/go-live", wrapper.GetGoLiveChecklist)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/v1/accounts/tenants/{id}/services/{code}", wrapper.DeselectService)
@@ -4596,6 +4677,89 @@ func (response GetDocumentContentdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type GetGoLiveChecklistRequestObject struct {
+	Id TenantID `json:"id"`
+}
+
+type GetGoLiveChecklistResponseObject interface {
+	VisitGetGoLiveChecklistResponse(w http.ResponseWriter) error
+}
+
+type GetGoLiveChecklist200JSONResponse GoLiveChecklist
+
+func (response GetGoLiveChecklist200JSONResponse) VisitGetGoLiveChecklistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGoLiveChecklist401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetGoLiveChecklist401ApplicationProblemPlusJSONResponse) VisitGetGoLiveChecklistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGoLiveChecklist403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetGoLiveChecklist403ApplicationProblemPlusJSONResponse) VisitGetGoLiveChecklistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGoLiveChecklist404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetGoLiveChecklist404ApplicationProblemPlusJSONResponse) VisitGetGoLiveChecklistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGoLiveChecklistdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetGoLiveChecklistdefaultApplicationProblemPlusJSONResponse) VisitGetGoLiveChecklistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateInvitationRequestObject struct {
 	Id     TenantID `json:"id"`
 	Params CreateInvitationParams
@@ -5767,6 +5931,9 @@ type StrictServerInterface interface {
 	// GetDocumentContent Download a document
 	// (GET /v1/accounts/tenants/{id}/documents/{docId}/content)
 	GetDocumentContent(ctx context.Context, request GetDocumentContentRequestObject) (GetDocumentContentResponseObject, error)
+	// GetGoLiveChecklist The go-live checklist
+	// (GET /v1/accounts/tenants/{id}/go-live)
+	GetGoLiveChecklist(ctx context.Context, request GetGoLiveChecklistRequestObject) (GetGoLiveChecklistResponseObject, error)
 	// CreateInvitation Invite someone to an account by email
 	// (POST /v1/accounts/tenants/{id}/invitations)
 	CreateInvitation(ctx context.Context, request CreateInvitationRequestObject) (CreateInvitationResponseObject, error)
@@ -6394,6 +6561,32 @@ func (sh *strictHandler) GetDocumentContent(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetDocumentContentResponseObject); ok {
 		if err := validResponse.VisitGetDocumentContentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetGoLiveChecklist operation middleware
+func (sh *strictHandler) GetGoLiveChecklist(w http.ResponseWriter, r *http.Request, id TenantID) {
+	var request GetGoLiveChecklistRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetGoLiveChecklist(ctx, request.(GetGoLiveChecklistRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetGoLiveChecklist")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetGoLiveChecklistResponseObject); ok {
+		if err := validResponse.VisitGetGoLiveChecklistResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

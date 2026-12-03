@@ -1,0 +1,5 @@
+{
+  "_status": "MISSING - capture needed",
+  "_why": "6D DLRs go to mno_sys/dlr.php (actionResponseURL), outside the v3 repo. Shape unknown from code.",
+  "_capture_from": "mno_sys access log / request log, or ask the engine owners for 3 examples (delivered, failed, expired)"
+}

@@ -16,6 +16,8 @@ import (
 	"sync"
 	"time"
 
+	gogrpc "google.golang.org/grpc"
+
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/bus"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/clock"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/config"
@@ -31,6 +33,7 @@ import (
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/webhooks/api"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/webhooks/app"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/webhooks/domain"
+	webhooksgrpc "github.com/Fredrick-Kairu/vaspro-v4/internal/webhooks/grpc"
 )
 
 // Config is webhooks' process configuration (platform/config.Load).
@@ -47,6 +50,10 @@ type Config struct {
 	DatabaseURL string `env:"WEBHOOKS_DATABASE_URL,required"`
 	NATSURL     string `env:"WEBHOOKS_NATS_URL,required"`
 	HTTPAddr    string `env:"WEBHOOKS_HTTP_ADDR" envDefault:":8085"`
+	// GRPCAddr serves the internal API (proto/webhooks/v1, task 8.5):
+	// plaintext and reachable only from VASPRO services until Phase 17's
+	// mTLS, since it trusts the tenant a request names.
+	GRPCAddr string `env:"WEBHOOKS_GRPC_ADDR" envDefault:":9094"`
 	// AccountsGRPCAddr is asked on every call whether the user may work
 	// with the account's endpoints (credentials:read or :manage).
 	// Dialled lazily; calls fail closed while accounts is down.
@@ -90,6 +97,14 @@ type Config struct {
 	// (its service hasn't started) tries again.
 	StreamRetry time.Duration `env:"WEBHOOKS_STREAM_RETRY" envDefault:"5s"`
 
+	// The delivery log's retention (task 8.4, OQ-41): an attempt's answer
+	// is cleared AttemptBodyRetention after it, a finished delivery deleted
+	// DeliveryRetention after it finished; each replica sweeps every
+	// RetentionInterval.
+	AttemptBodyRetention time.Duration `env:"WEBHOOKS_ATTEMPT_BODY_RETENTION" envDefault:"720h"`
+	DeliveryRetention    time.Duration `env:"WEBHOOKS_DELIVERY_RETENTION" envDefault:"2160h"`
+	RetentionInterval    time.Duration `env:"WEBHOOKS_RETENTION_INTERVAL" envDefault:"1h"`
+
 	// Reports (task 5.6). ClickHouseURL is the events table's ClickHouse
 	// (clickhouse://user:pass@host:9000/db), migrated from
 	// migrations/clickhouse. PacksDir holds schema.json and one
@@ -111,7 +126,9 @@ var sinkStreams = []struct{ stream, filter string }{
 	{"LEDGER_EVENTS", ""},
 	{"PAYMENTS_EVENTS", ""},
 	{"CONTACTS_EVENTS", ""},
+	{"MESSAGING_EVENTS", ""},
 	{"WEBHOOKS_EVENTS", "webhooks.webhook_endpoint.>"},
+	{"GATEWAY_EVENTS", ""}, // calls to deprecated operations (ADR 0015)
 }
 
 // fanoutStreams are the streams carrying events sent to clients: the
@@ -122,6 +139,7 @@ var fanoutStreams = []struct{ stream, filter string }{
 	{"LEDGER_EVENTS", ""},
 	{"PAYMENTS_EVENTS", ""},
 	{"CONTACTS_EVENTS", ""},
+	{"MESSAGING_EVENTS", ""},
 	{"WEBHOOKS_EVENTS", "webhooks.webhook_endpoint.>"},
 }
 
@@ -188,6 +206,7 @@ func New(cfg Config, pool *db.Pool, b *bus.Bus, c Clients) (*Service, error) {
 		Schedule: schedule, Jitter: cfg.RetryJitter, DisableAfter: cfg.DisableAfter,
 		Workers: cfg.Workers, PerEndpoint: cfg.PerEndpoint, BatchSize: cfg.BatchSize, Lease: cfg.Lease,
 		Events: c.Events, Packs: loaded,
+		AttemptBodyRetention: cfg.AttemptBodyRetention, DeliveryRetention: cfg.DeliveryRetention,
 	})
 	rtr := api.Routes(api.NewHandlers(a), slog.Default(), []httpx.Check{
 		func(ctx context.Context) error { return pool.Ping(ctx) },
@@ -208,6 +227,10 @@ func checkDelivery(cfg Config) error {
 		return errors.New("webhooks: WEBHOOKS_PER_ENDPOINT can't exceed WEBHOOKS_WORKERS")
 	case cfg.RequestTimeout <= 0 || cfg.PollInterval <= 0 || cfg.StreamRetry <= 0:
 		return errors.New("webhooks: WEBHOOKS_REQUEST_TIMEOUT, _POLL_INTERVAL and _STREAM_RETRY must be positive")
+	case cfg.AttemptBodyRetention <= 0 || cfg.RetentionInterval <= 0:
+		return errors.New("webhooks: WEBHOOKS_ATTEMPT_BODY_RETENTION and _RETENTION_INTERVAL must be positive")
+	case cfg.DeliveryRetention < cfg.AttemptBodyRetention:
+		return errors.New("webhooks: WEBHOOKS_DELIVERY_RETENTION can't be shorter than WEBHOOKS_ATTEMPT_BODY_RETENTION")
 	case cfg.Lease <= cfg.RequestTimeout*time.Duration((cfg.BatchSize+cfg.PerEndpoint-1)/cfg.PerEndpoint):
 		// A batch all for one endpoint runs PerEndpoint at a time; the
 		// lease must outlast it, or another replica sends what's left.
@@ -265,6 +288,16 @@ func (s *Service) App() *app.Service { return s.app }
 
 func relaySubject(eventType string) string { return "webhooks." + eventType }
 
+// handleEvent is the fan-out's handler: a client event that doesn't say
+// its environment is dead-lettered at once, never retried (task 8.2d).
+func (s *Service) handleEvent(ctx context.Context, raw []byte) error {
+	err := s.app.HandleEvent(ctx, raw)
+	if errors.Is(err, domain.ErrNoEnvironment) {
+		return fmt.Errorf("%w: %w", bus.ErrDeadLetter, err)
+	}
+	return err
+}
+
 // consume runs the fan-out on one stream until ctx ends. A stream that
 // doesn't exist yet belongs to a service that hasn't started; webhooks
 // waits for it rather than creating it.
@@ -273,7 +306,7 @@ func (s *Service) consume(ctx context.Context, stream, filter string) {
 		cc, err := s.bus.Consume(ctx, bus.ConsumeConfig{
 			Stream: stream, Durable: "webhooks-fanout", FilterSubject: filter, AckWait: 30 * time.Second,
 			MaxDeliver: 10, DeadLetterSubject: fanoutDeadLetter,
-		}, s.app.HandleEvent)
+		}, s.handleEvent)
 		if err == nil {
 			<-ctx.Done()
 			cc.Stop()
@@ -304,6 +337,21 @@ func (s *Service) sink(ctx context.Context, stream, filter string) {
 		select {
 		case <-ctx.Done():
 		case <-time.After(s.cfg.StreamRetry):
+		}
+	}
+}
+
+// sweepEvery applies the delivery log's retention at startup and every
+// RetentionInterval after (task 8.4).
+func (s *Service) sweepEvery(ctx context.Context) {
+	for {
+		if _, err := s.app.SweepDeliveryLog(ctx); err != nil && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "webhooks: sweeping the delivery log failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(s.cfg.RetentionInterval):
 		}
 	}
 }
@@ -368,6 +416,11 @@ func (s *Service) Run(ctx context.Context) error {
 		defer background.Done()
 		s.deliverEvery(ctx)
 	}()
+	background.Add(1)
+	go func() {
+		defer background.Done()
+		s.sweepEvery(ctx)
+	}()
 
 	relay := outbox.NewRelay(s.pool, s.bus, relaySubject)
 	relayDone := make(chan struct{})
@@ -384,6 +437,20 @@ func (s *Service) Run(ctx context.Context) error {
 			}
 		}
 	}()
+
+	grpcLn, err := net.Listen("tcp", s.cfg.GRPCAddr)
+	if err != nil {
+		<-relayDone
+		return fmt.Errorf("webhooks: listening for gRPC on %s: %w", s.cfg.GRPCAddr, err)
+	}
+	grpcSrv := gogrpc.NewServer()
+	webhooksgrpc.Register(grpcSrv, s.app, slog.Default())
+	background.Add(1)
+	go func() {
+		defer background.Done()
+		_ = grpcSrv.Serve(grpcLn)
+	}()
+	defer grpcSrv.GracefulStop()
 
 	ln, err := net.Listen("tcp", s.cfg.HTTPAddr)
 	if err != nil {

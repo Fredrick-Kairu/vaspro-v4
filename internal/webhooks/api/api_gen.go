@@ -17,6 +17,36 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AttemptSummaryOutcome.
+const (
+	AttemptSummaryOutcomeConnect    AttemptSummaryOutcome = "connect"
+	AttemptSummaryOutcomeHttpStatus AttemptSummaryOutcome = "http_status"
+	AttemptSummaryOutcomeRefusedUrl AttemptSummaryOutcome = "refused_url"
+	AttemptSummaryOutcomeSucceeded  AttemptSummaryOutcome = "succeeded"
+	AttemptSummaryOutcomeTimeout    AttemptSummaryOutcome = "timeout"
+	AttemptSummaryOutcomeTls        AttemptSummaryOutcome = "tls"
+)
+
+// Valid indicates whether the value is a known member of the AttemptSummaryOutcome enum.
+func (e AttemptSummaryOutcome) Valid() bool {
+	switch e {
+	case AttemptSummaryOutcomeConnect:
+		return true
+	case AttemptSummaryOutcomeHttpStatus:
+		return true
+	case AttemptSummaryOutcomeRefusedUrl:
+		return true
+	case AttemptSummaryOutcomeSucceeded:
+		return true
+	case AttemptSummaryOutcomeTimeout:
+		return true
+	case AttemptSummaryOutcomeTls:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeliveryDeadReason.
 const (
 	DeliveryDeadReasonAttemptsExhausted DeliveryDeadReason = "attempts_exhausted"
@@ -32,6 +62,24 @@ func (e DeliveryDeadReason) Valid() bool {
 	case DeliveryDeadReasonEndpointDeleted:
 		return true
 	case DeliveryDeadReasonEndpointDisabled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeliveryEnvironment.
+const (
+	DeliveryEnvironmentLive    DeliveryEnvironment = "live"
+	DeliveryEnvironmentSandbox DeliveryEnvironment = "sandbox"
+)
+
+// Valid indicates whether the value is a known member of the DeliveryEnvironment enum.
+func (e DeliveryEnvironment) Valid() bool {
+	switch e {
+	case DeliveryEnvironmentLive:
+		return true
+	case DeliveryEnvironmentSandbox:
 		return true
 	default:
 		return false
@@ -128,6 +176,24 @@ func (e DeliveryDetailDeadReason) Valid() bool {
 	}
 }
 
+// Defines values for DeliveryDetailEnvironment.
+const (
+	DeliveryDetailEnvironmentLive    DeliveryDetailEnvironment = "live"
+	DeliveryDetailEnvironmentSandbox DeliveryDetailEnvironment = "sandbox"
+)
+
+// Valid indicates whether the value is a known member of the DeliveryDetailEnvironment enum.
+func (e DeliveryDetailEnvironment) Valid() bool {
+	switch e {
+	case DeliveryDetailEnvironmentLive:
+		return true
+	case DeliveryDetailEnvironmentSandbox:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeliveryDetailStatus.
 const (
 	DeliveryDetailStatusDead      DeliveryDetailStatus = "dead"
@@ -167,6 +233,24 @@ func (e EndpointDisabledReason) Valid() bool {
 	}
 }
 
+// Defines values for EndpointEnvironment.
+const (
+	EndpointEnvironmentLive    EndpointEnvironment = "live"
+	EndpointEnvironmentSandbox EndpointEnvironment = "sandbox"
+)
+
+// Valid indicates whether the value is a known member of the EndpointEnvironment enum.
+func (e EndpointEnvironment) Valid() bool {
+	switch e {
+	case EndpointEnvironmentLive:
+		return true
+	case EndpointEnvironmentSandbox:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EndpointStatus.
 const (
 	EndpointStatusActive              EndpointStatus = "active"
@@ -188,6 +272,24 @@ func (e EndpointStatus) Valid() bool {
 	}
 }
 
+// Defines values for EndpointCreateRequestEnvironment.
+const (
+	EndpointCreateRequestEnvironmentLive    EndpointCreateRequestEnvironment = "live"
+	EndpointCreateRequestEnvironmentSandbox EndpointCreateRequestEnvironment = "sandbox"
+)
+
+// Valid indicates whether the value is a known member of the EndpointCreateRequestEnvironment enum.
+func (e EndpointCreateRequestEnvironment) Valid() bool {
+	switch e {
+	case EndpointCreateRequestEnvironmentLive:
+		return true
+	case EndpointCreateRequestEnvironmentSandbox:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EndpointWithSecretDisabledReason.
 const (
 	EndpointWithSecretDisabledReasonClient  EndpointWithSecretDisabledReason = "client"
@@ -200,6 +302,24 @@ func (e EndpointWithSecretDisabledReason) Valid() bool {
 	case EndpointWithSecretDisabledReasonClient:
 		return true
 	case EndpointWithSecretDisabledReasonFailing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EndpointWithSecretEnvironment.
+const (
+	EndpointWithSecretEnvironmentLive    EndpointWithSecretEnvironment = "live"
+	EndpointWithSecretEnvironmentSandbox EndpointWithSecretEnvironment = "sandbox"
+)
+
+// Valid indicates whether the value is a known member of the EndpointWithSecretEnvironment enum.
+func (e EndpointWithSecretEnvironment) Valid() bool {
+	switch e {
+	case EndpointWithSecretEnvironmentLive:
+		return true
+	case EndpointWithSecretEnvironmentSandbox:
 		return true
 	default:
 		return false
@@ -227,6 +347,24 @@ func (e EndpointWithSecretStatus) Valid() bool {
 	}
 }
 
+// Defines values for ListWebhookDeliveriesParamsEnvironment.
+const (
+	ListWebhookDeliveriesParamsEnvironmentLive    ListWebhookDeliveriesParamsEnvironment = "live"
+	ListWebhookDeliveriesParamsEnvironmentSandbox ListWebhookDeliveriesParamsEnvironment = "sandbox"
+)
+
+// Valid indicates whether the value is a known member of the ListWebhookDeliveriesParamsEnvironment enum.
+func (e ListWebhookDeliveriesParamsEnvironment) Valid() bool {
+	switch e {
+	case ListWebhookDeliveriesParamsEnvironmentLive:
+		return true
+	case ListWebhookDeliveriesParamsEnvironmentSandbox:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListWebhookDeliveriesParamsStatus.
 const (
 	ListWebhookDeliveriesParamsStatusDead      ListWebhookDeliveriesParamsStatus = "dead"
@@ -247,6 +385,18 @@ func (e ListWebhookDeliveriesParamsStatus) Valid() bool {
 		return false
 	}
 }
+
+// AttemptSummary A delivery's latest attempt; absent before the first.
+type AttemptSummary struct {
+	Attempt        int                   `json:"attempt"`
+	DurationMs     int                   `json:"duration_ms"`
+	Outcome        AttemptSummaryOutcome `json:"outcome"`
+	ResponseStatus *int                  `json:"response_status,omitempty"`
+	StartedAt      time.Time             `json:"started_at"`
+}
+
+// AttemptSummaryOutcome defines model for AttemptSummary.Outcome.
+type AttemptSummaryOutcome string
 
 // DailyActivity defines model for DailyActivity.
 type DailyActivity struct {
@@ -282,18 +432,27 @@ type Delivery struct {
 	DeadReason  *DeliveryDeadReason `json:"dead_reason,omitempty"`
 	EndpointId  string              `json:"endpoint_id"`
 
+	// Environment Its endpoint's.
+	Environment DeliveryEnvironment `json:"environment"`
+
 	// EventId Sent as Vaspro-Webhook-Id; the same on every attempt and every replay.
-	EventId       string         `json:"event_id"`
-	EventType     string         `json:"event_type"`
-	Id            string         `json:"id"`
-	NextAttemptAt *time.Time     `json:"next_attempt_at,omitempty"`
-	OccurredAt    time.Time      `json:"occurred_at"`
-	ReplayOf      *string        `json:"replay_of,omitempty"`
-	Status        DeliveryStatus `json:"status"`
+	EventId   string `json:"event_id"`
+	EventType string `json:"event_type"`
+	Id        string `json:"id"`
+
+	// LastAttempt A delivery's latest attempt; absent before the first.
+	LastAttempt   *AttemptSummary `json:"last_attempt,omitempty"`
+	NextAttemptAt *time.Time      `json:"next_attempt_at,omitempty"`
+	OccurredAt    time.Time       `json:"occurred_at"`
+	ReplayOf      *string         `json:"replay_of,omitempty"`
+	Status        DeliveryStatus  `json:"status"`
 }
 
 // DeliveryDeadReason defines model for Delivery.DeadReason.
 type DeliveryDeadReason string
+
+// DeliveryEnvironment Its endpoint's.
+type DeliveryEnvironment string
 
 // DeliveryStatus defines model for Delivery.Status.
 type DeliveryStatus string
@@ -315,6 +474,9 @@ type DeliveryAttempt struct {
 	ResponseStatus       *int                                 `json:"response_status,omitempty"`
 	ResponseTruncated    bool                                 `json:"response_truncated"`
 	StartedAt            time.Time                            `json:"started_at"`
+
+	// TrimmedAt When the answer's body and headers were cleared, 30 days after the attempt.
+	TrimmedAt *time.Time `json:"trimmed_at,omitempty"`
 }
 
 // DeliveryAttemptOutcome defines model for DeliveryAttempt.Outcome.
@@ -335,10 +497,16 @@ type DeliveryDetail struct {
 	DeadReason  *DeliveryDetailDeadReason `json:"dead_reason,omitempty"`
 	EndpointId  string                    `json:"endpoint_id"`
 
+	// Environment Its endpoint's.
+	Environment DeliveryDetailEnvironment `json:"environment"`
+
 	// EventId Sent as Vaspro-Webhook-Id; the same on every attempt and every replay.
-	EventId       string               `json:"event_id"`
-	EventType     string               `json:"event_type"`
-	Id            string               `json:"id"`
+	EventId   string `json:"event_id"`
+	EventType string `json:"event_type"`
+	Id        string `json:"id"`
+
+	// LastAttempt A delivery's latest attempt; absent before the first.
+	LastAttempt   *AttemptSummary      `json:"last_attempt,omitempty"`
 	NextAttemptAt *time.Time           `json:"next_attempt_at,omitempty"`
 	OccurredAt    time.Time            `json:"occurred_at"`
 	ReplayOf      *string              `json:"replay_of,omitempty"`
@@ -348,13 +516,23 @@ type DeliveryDetail struct {
 // DeliveryDetailDeadReason defines model for DeliveryDetail.DeadReason.
 type DeliveryDetailDeadReason string
 
+// DeliveryDetailEnvironment Its endpoint's.
+type DeliveryDetailEnvironment string
+
 // DeliveryDetailStatus defines model for DeliveryDetail.Status.
 type DeliveryDetailStatus string
 
 // DeliveryList defines model for DeliveryList.
 type DeliveryList struct {
-	Deliveries []Delivery `json:"deliveries"`
-	NextCursor *string    `json:"next_cursor,omitempty"`
+	// ChangesCursor Pass as changed_since to get what changes from here on.
+	ChangesCursor string     `json:"changes_cursor"`
+	Deliveries    []Delivery `json:"deliveries"`
+
+	// More With changed_since, more changes are ready; poll again now.
+	More *bool `json:"more,omitempty"`
+
+	// NextCursor The next page; absent at the end, and when polling with changed_since.
+	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
 // Endpoint defines model for Endpoint.
@@ -363,7 +541,10 @@ type Endpoint struct {
 	Description    *string                 `json:"description,omitempty"`
 	DisabledAt     *time.Time              `json:"disabled_at,omitempty"`
 	DisabledReason *EndpointDisabledReason `json:"disabled_reason,omitempty"`
-	Events         []string                `json:"events"`
+
+	// Environment The endpoint receives only events of this environment.
+	Environment EndpointEnvironment `json:"environment"`
+	Events      []string            `json:"events"`
 
 	// FailingSince The first failed attempt since the last success; absent while healthy. 72 hours of failure disables the endpoint.
 	FailingSince *time.Time     `json:"failing_since,omitempty"`
@@ -379,6 +560,9 @@ type Endpoint struct {
 // EndpointDisabledReason defines model for Endpoint.DisabledReason.
 type EndpointDisabledReason string
 
+// EndpointEnvironment The endpoint receives only events of this environment.
+type EndpointEnvironment string
+
 // EndpointStatus defines model for Endpoint.Status.
 type EndpointStatus string
 
@@ -386,12 +570,18 @@ type EndpointStatus string
 type EndpointCreateRequest struct {
 	Description *string `json:"description,omitempty"`
 
+	// Environment Which events the endpoint receives; fixed once created.
+	Environment *EndpointCreateRequestEnvironment `json:"environment,omitempty"`
+
 	// Events Event types sent to clients (those marked x-vaspro-webhook in docs/events/), or ["*"] for all of them.
 	Events []string `json:"events"`
 
 	// Url https, a public address, no user name or password.
 	Url string `json:"url"`
 }
+
+// EndpointCreateRequestEnvironment Which events the endpoint receives; fixed once created.
+type EndpointCreateRequestEnvironment string
 
 // EndpointList defines model for EndpointList.
 type EndpointList struct {
@@ -412,7 +602,10 @@ type EndpointWithSecret struct {
 	Description    *string                           `json:"description,omitempty"`
 	DisabledAt     *time.Time                        `json:"disabled_at,omitempty"`
 	DisabledReason *EndpointWithSecretDisabledReason `json:"disabled_reason,omitempty"`
-	Events         []string                          `json:"events"`
+
+	// Environment The endpoint receives only events of this environment.
+	Environment EndpointWithSecretEnvironment `json:"environment"`
+	Events      []string                      `json:"events"`
 
 	// FailingSince The first failed attempt since the last success; absent while healthy. 72 hours of failure disables the endpoint.
 	FailingSince *time.Time `json:"failing_since,omitempty"`
@@ -430,6 +623,9 @@ type EndpointWithSecret struct {
 
 // EndpointWithSecretDisabledReason defines model for EndpointWithSecret.DisabledReason.
 type EndpointWithSecretDisabledReason string
+
+// EndpointWithSecretEnvironment The endpoint receives only events of this environment.
+type EndpointWithSecretEnvironment string
 
 // EndpointWithSecretStatus defines model for EndpointWithSecret.Status.
 type EndpointWithSecretStatus string
@@ -470,62 +666,70 @@ type TenantID = string
 
 // ListWebhookDeliveriesParams defines parameters for ListWebhookDeliveries.
 type ListWebhookDeliveriesParams struct {
-	EndpointId *string                            `form:"endpoint_id,omitempty" json:"endpoint_id,omitempty"`
-	Status     *ListWebhookDeliveriesParamsStatus `form:"status,omitempty" json:"status,omitempty"`
-	EventType  *string                            `form:"event_type,omitempty" json:"event_type,omitempty"`
-	EventId    *string                            `form:"event_id,omitempty" json:"event_id,omitempty"`
-	Cursor     *string                            `form:"cursor,omitempty" json:"cursor,omitempty"`
-	Limit      *int                               `form:"limit,omitempty" json:"limit,omitempty"`
+	// Environment live or sandbox; both when left out.
+	Environment *ListWebhookDeliveriesParamsEnvironment `form:"environment,omitempty" json:"environment,omitempty"`
+	EndpointId  *string                                 `form:"endpoint_id,omitempty" json:"endpoint_id,omitempty"`
+	Status      *ListWebhookDeliveriesParamsStatus      `form:"status,omitempty" json:"status,omitempty"`
+	EventType   *string                                 `form:"event_type,omitempty" json:"event_type,omitempty"`
+	EventId     *string                                 `form:"event_id,omitempty" json:"event_id,omitempty"`
+	Cursor      *string                                 `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// ChangedSince A changes_cursor from an earlier answer; only what changed since.
+	ChangedSince *string `form:"changed_since,omitempty" json:"changed_since,omitempty"`
+	Limit        *int    `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// ListWebhookDeliveriesParamsEnvironment defines parameters for ListWebhookDeliveries.
+type ListWebhookDeliveriesParamsEnvironment string
 
 // ListWebhookDeliveriesParamsStatus defines parameters for ListWebhookDeliveries.
 type ListWebhookDeliveriesParamsStatus string
 
 // ReplayWebhookDeliveryParams defines parameters for ReplayWebhookDelivery.
 type ReplayWebhookDeliveryParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateWebhookEndpointParams defines parameters for CreateWebhookEndpoint.
 type CreateWebhookEndpointParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // DeleteWebhookEndpointParams defines parameters for DeleteWebhookEndpoint.
 type DeleteWebhookEndpointParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // UpdateWebhookEndpointParams defines parameters for UpdateWebhookEndpoint.
 type UpdateWebhookEndpointParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // DisableWebhookEndpointParams defines parameters for DisableWebhookEndpoint.
 type DisableWebhookEndpointParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // RotateWebhookEndpointSecretParams defines parameters for RotateWebhookEndpointSecret.
 type RotateWebhookEndpointSecretParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // SendWebhookTestEventParams defines parameters for SendWebhookTestEvent.
 type SendWebhookTestEventParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // VerifyWebhookEndpointParams defines parameters for VerifyWebhookEndpoint.
 type VerifyWebhookEndpointParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -693,6 +897,19 @@ func (siw *ServerInterfaceWrapper) ListWebhookDeliveries(w http.ResponseWriter, 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListWebhookDeliveriesParams
 
+	// ------------- Optional query parameter "environment" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environment", r.URL.Query(), &params.Environment, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environment"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environment", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "endpoint_id" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "endpoint_id", r.URL.Query(), &params.EndpointId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -754,6 +971,19 @@ func (siw *ServerInterfaceWrapper) ListWebhookDeliveries(w http.ResponseWriter, 
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "changed_since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "changed_since", r.URL.Query(), &params.ChangedSince, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "changed_since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "changed_since", Err: err})
 		}
 		return
 	}

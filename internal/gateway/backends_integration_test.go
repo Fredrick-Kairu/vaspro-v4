@@ -5,7 +5,10 @@ package gateway
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
@@ -73,7 +76,7 @@ func (b *recordingBackend) count() int {
 }
 
 // newBackendsGateway routes to fake backends. others are the ledger's,
-// payments', webhooks' and contacts', in that order, all optional: a
+// payments', webhooks', contacts' and messaging's, in that order, all optional: a
 // fresh recording backend stands in for each one not given.
 func newBackendsGateway(t *testing.T, identity, accounts *recordingBackend, sessions SessionResolver, others ...*recordingBackend) http.Handler {
 	t.Helper()
@@ -84,23 +87,28 @@ func newBackendsGateway(t *testing.T, identity, accounts *recordingBackend, sess
 func newBackendsGatewayWithLog(t *testing.T, logger *slog.Logger, identity, accounts *recordingBackend, sessions SessionResolver, others ...*recordingBackend) http.Handler {
 	t.Helper()
 	root := repoRoot(t)
-	for len(others) < 4 {
+	for len(others) < 5 {
 		others = append(others, newRecordingBackend(t))
 	}
-	ledger, payments, webhooks, contacts := others[:1], others[1], others[2], others[3]
+	ledger, payments, webhooks, contacts, messaging := others[:1], others[1], others[2], others[3], others[4]
 	cfg := Config{
-		IdentityBaseURL:     identity.URL,
-		IdentityOpenAPIPath: filepath.Join(root, "docs/api/identity.yaml"),
-		AccountsBaseURL:     accounts.URL,
-		AccountsOpenAPIPath: filepath.Join(root, "docs/api/accounts.yaml"),
-		LedgerBaseURL:       ledger[0].URL,
-		LedgerOpenAPIPath:   filepath.Join(root, "docs/api/ledger.yaml"),
-		PaymentsBaseURL:     payments.URL,
-		PaymentsOpenAPIPath: filepath.Join(root, "docs/api/payments.yaml"),
-		WebhooksBaseURL:     webhooks.URL,
-		WebhooksOpenAPIPath: filepath.Join(root, "docs/api/webhooks.yaml"),
-		ContactsBaseURL:     contacts.URL,
-		ContactsOpenAPIPath: filepath.Join(root, "docs/api/contacts.yaml"),
+		IdentityBaseURL:      identity.URL,
+		IdentityOpenAPIPath:  filepath.Join(root, "docs/api/identity.yaml"),
+		AccountsBaseURL:      accounts.URL,
+		AccountsOpenAPIPath:  filepath.Join(root, "docs/api/accounts.yaml"),
+		LedgerBaseURL:        ledger[0].URL,
+		LedgerOpenAPIPath:    filepath.Join(root, "docs/api/ledger.yaml"),
+		PaymentsBaseURL:      payments.URL,
+		PaymentsOpenAPIPath:  filepath.Join(root, "docs/api/payments.yaml"),
+		WebhooksBaseURL:      webhooks.URL,
+		WebhooksOpenAPIPath:  filepath.Join(root, "docs/api/webhooks.yaml"),
+		ContactsBaseURL:      contacts.URL,
+		ContactsOpenAPIPath:  filepath.Join(root, "docs/api/contacts.yaml"),
+		MessagingBaseURL:     messaging.URL,
+		MessagingOpenAPIPath: filepath.Join(root, "docs/api/messaging.yaml"),
+	}
+	if backendsConfig != nil {
+		backendsConfig(&cfg)
 	}
 	svc, err := New(cfg, testkit.StartRedis(t), clock.Real{}, logger, nil, sessions)
 	if err != nil {
@@ -108,6 +116,9 @@ func newBackendsGatewayWithLog(t *testing.T, logger *slog.Logger, identity, acco
 	}
 	return svc.Router()
 }
+
+// backendsConfig, when set, changes the next harness gateway's Config.
+var backendsConfig func(*Config)
 
 func send(t *testing.T, h http.Handler, method, path string, headers map[string]string, body any) (int, map[string]any) {
 	t.Helper()
@@ -653,5 +664,303 @@ func TestGatewayBackends_PreferencePage(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), token) {
 		t.Fatal("the token reached the gateway's log")
+	}
+}
+
+// TestGatewayBackends_Messaging: /v1/messaging (task 7.2) reaches
+// messaging with the session's user, validated against messaging's spec;
+// a 1,000-message batch passes the body limit. The API-client path is
+// TestSessionOrClient's.
+func TestGatewayBackends_Messaging(t *testing.T) {
+	identity, accounts, messaging := newRecordingBackend(t), newRecordingBackend(t), newRecordingBackend(t)
+	sessions := fakeSessions{"sess_good": {"11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"}}
+	gw := newBackendsGateway(t, identity, accounts, sessions, newRecordingBackend(t), newRecordingBackend(t), newRecordingBackend(t), newRecordingBackend(t), messaging)
+	base := "/v1/messaging/tenants/" + uuid.NewString()
+	auth := func(key string) map[string]string {
+		return map[string]string{"Authorization": "Bearer sess_good", "Idempotency-Key": key, headerClientID: "spoofed"}
+	}
+
+	t.Run("a send reaches messaging with the session's user and no spoofed client", func(t *testing.T) {
+		status, _ := send(t, gw, http.MethodPost, base+"/messages", auth("km1"),
+			map[string]any{"to": "0700000001", "sender_id": "VASPRO", "text": "Karibu", "purpose": "transactional"})
+		if status != http.StatusOK {
+			t.Fatalf("got status %d", status)
+		}
+		req := messaging.last(t)
+		if req.URL.Path != base+"/messages" || req.Header.Get(headerUserID) != "22222222-2222-2222-2222-222222222222" ||
+			req.Header.Get(headerClientID) != "" || req.Header.Get("Authorization") != "" {
+			t.Fatalf("forwarded %s, user %q, client %q", req.URL.Path, req.Header.Get(headerUserID), req.Header.Get(headerClientID))
+		}
+	})
+	t.Run("validated against messaging's spec before messaging sees it", func(t *testing.T) {
+		before := messaging.count()
+		for name, c := range map[string]struct {
+			path string
+			body any
+		}{
+			"no text":            {base + "/messages", map[string]any{"to": "0700000001", "sender_id": "VASPRO", "purpose": "transactional"}},
+			"an unknown purpose": {base + "/messages", map[string]any{"to": "0700000001", "sender_id": "VASPRO", "text": "x", "purpose": "marketing"}},
+			"an unknown field":   {base + "/messages", map[string]any{"to": "0700000001", "sender_id": "VASPRO", "text": "x", "purpose": "transactional", "dlr_url": "https://client.example.test/dlr"}},
+			"an empty batch":     {base + "/message-batches", map[string]any{"sender_id": "VASPRO", "purpose": "promotional", "messages": []any{}}},
+			"a campaign with an unknown field": {base + "/campaigns", map[string]any{"name": "N", "sender_id": "VASPRO", "text": "x", "purpose": "transactional",
+				"audience": map[string]any{"type": "group", "id": uuid.NewString()}, "dlr_url": "https://client.example.test/dlr"}},
+			"a campaign with an unknown audience": {base + "/campaigns", map[string]any{"name": "N", "sender_id": "VASPRO", "text": "x", "purpose": "transactional",
+				"audience": map[string]any{"type": "list", "id": uuid.NewString()}}},
+			"a campaign paced at 6,001": {base + "/campaigns", map[string]any{"name": "N", "sender_id": "VASPRO", "text": "x", "purpose": "transactional",
+				"audience": map[string]any{"type": "group", "id": uuid.NewString()}, "pace": 6001}},
+			"an upload of another type": {base + "/recipient-uploads", map[string]any{"file_name": "r.png", "content_type": "image/png"}},
+		} {
+			if status, body := send(t, gw, http.MethodPost, c.path, auth("km-"+name), c.body); status != http.StatusBadRequest {
+				t.Errorf("%s: got %d %v", name, status, body)
+			}
+		}
+		if messaging.count() != before {
+			t.Fatal("an invalid request reached messaging")
+		}
+	})
+	t.Run("a campaign and its upload reach messaging", func(t *testing.T) {
+		for _, c := range []struct {
+			path string
+			body any
+		}{
+			{base + "/campaigns", map[string]any{"name": "November", "sender_id": "VASPRO", "text": "Karibu", "purpose": "promotional",
+				"audience": map[string]any{"type": "segment", "id": uuid.NewString()}, "on_shortfall": "send_partial", "pace": 120}},
+			{base + "/campaigns/" + uuid.NewString() + "/cancellation", nil},
+			{base + "/recipient-uploads", map[string]any{"file_name": "november.csv", "content_type": "text/csv"}},
+			{base + "/recipient-uploads/" + uuid.NewString() + "/confirmation", nil},
+		} {
+			if status, body := send(t, gw, http.MethodPost, c.path, auth("kc-"+c.path), c.body); status != http.StatusOK {
+				t.Errorf("%s: %d %v", c.path, status, body)
+			} else if messaging.last(t).URL.Path != c.path {
+				t.Errorf("forwarded %s", messaging.last(t).URL.Path)
+			}
+		}
+	})
+	t.Run("a batch of 1,000 long messages passes the body limit", func(t *testing.T) {
+		msgs := make([]any, 1000)
+		long := strings.Repeat("ê", 1000) // 2 bytes each in UTF-8: about 2 MB in all
+		for i := range msgs {
+			msgs[i] = map[string]any{"to": "0700000001", "text": long}
+		}
+		status, body := send(t, gw, http.MethodPost, base+"/message-batches", auth("kb1"),
+			map[string]any{"sender_id": "VASPRO", "purpose": "transactional", "messages": msgs})
+		if status != http.StatusOK {
+			t.Fatalf("got %d %v", status, body)
+		}
+	})
+	t.Run("no credential is 401 and never reaches messaging", func(t *testing.T) {
+		before := messaging.count()
+		if status, body := send(t, gw, http.MethodGet, base+"/messages", nil, nil); status != http.StatusUnauthorized || body["code"] != "AUTH-4010" || messaging.count() != before {
+			t.Fatalf("got %d %v", status, body)
+		}
+	})
+	t.Run("never falls through to identity", func(t *testing.T) {
+		before := identity.count()
+		send(t, gw, http.MethodGet, base+"/limits", auth(""), nil)
+		if identity.count() != before {
+			t.Fatal("a messaging route reached identity")
+		}
+	})
+}
+
+// TestGatewayBackends_MessagingReports (task 7.9): the SMS engine's
+// delivery reports reach messaging with no session, no token and no
+// Idempotency-Key, carrying the connection's address; a spoofed user or
+// address is replaced; the path token isn't logged; and the other
+// messaging routes still need a credential.
+func TestGatewayBackends_MessagingReports(t *testing.T) {
+	identity, accounts, messaging := newRecordingBackend(t), newRecordingBackend(t), newRecordingBackend(t)
+	var logs bytes.Buffer
+	gw := newBackendsGatewayWithLog(t, slog.New(slog.NewJSONHandler(&logs, nil)), identity, accounts, fakeSessions{},
+		newRecordingBackend(t), newRecordingBackend(t), newRecordingBackend(t), newRecordingBackend(t), messaging)
+	const clientIPHeader = "X-Vaspro-Client-Ip"
+	token := strings.Repeat("c4", 32) // gitleaks:allow -- a made-up path token; the recording backend never checks it
+	path := "/v1/messaging/dlr/kannel_v3/" + token
+	spoof := map[string]string{clientIPHeader: "196.201.214.200", headerUserID: "33333333-3333-3333-3333-333333333333"}
+
+	query := "?type=1&message_id=100000000000042&MSISDN=254700000003&dlrvalue=id%3AA+stat%3ADELIVRD+err%3A000&from=TESTSENDER&usr=AIRTEL_TRX"
+	if status, body := send(t, gw, http.MethodGet, path+query, spoof, nil); status != http.StatusOK {
+		t.Fatalf("GET: %d %v", status, body)
+	}
+	req := messaging.last(t)
+	if req.URL.Path != path || req.URL.RawQuery != query[1:] || req.Header.Get(clientIPHeader) != "192.0.2.1" || req.Header.Get(headerUserID) != "" {
+		t.Fatalf("forwarded %s?%s, client IP %q, user %q", req.URL.Path, req.URL.RawQuery, req.Header.Get(clientIPHeader), req.Header.Get(headerUserID))
+	}
+
+	form := httptest.NewRequest(http.MethodPost, path, strings.NewReader("type=2&message_id=100000000000042&dlrvalue=stat%3AUNDELIV"))
+	form.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	gw.ServeHTTP(rec, form)
+	if rec.Code != http.StatusOK || messaging.last(t).Method != http.MethodPost {
+		t.Fatalf("POST with no Idempotency-Key: %d %s", rec.Code, rec.Body.String())
+	}
+
+	if status, _ := send(t, gw, http.MethodGet, "/v1/messaging/dlr/kannel_v3/not-a-token?type=1", nil, nil); status != http.StatusBadRequest {
+		t.Fatalf("a malformed token reached messaging: %d", status)
+	}
+	if status, _ := send(t, gw, http.MethodGet, "/v1/messaging/tenants/"+uuid.NewString()+"/messages", nil, nil); status != http.StatusUnauthorized {
+		t.Fatalf("listing messages with no credential: %d", status)
+	}
+	if strings.Contains(logs.String(), token) {
+		t.Fatal("the path token is in the gateway's log")
+	}
+}
+
+// TestGatewayBackends_PaymentsClients (task 8.2c): payments' top-ups and
+// checkout links take an API client's token with the scope the spec
+// names, and the client, its account and its environment are forwarded;
+// the dashboard's other payments operations still take sessions only.
+func TestGatewayBackends_PaymentsClients(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jwks := newTestJWKSServer(t, "kid-1", pub)
+	identity := &recordingBackend{}
+	identity.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/.well-known/jwks.json" {
+			resp, err := http.Get(jwks.URL) //nolint:gosec,noctx // the test's own JWKS server
+			if err != nil {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
+			defer func() { _ = resp.Body.Close() }()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.Copy(w, resp.Body)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(identity.Close)
+	accounts, ledger, payments := newRecordingBackend(t), newRecordingBackend(t), newRecordingBackend(t)
+	gw := newBackendsGateway(t, identity, accounts, fakeSessions{}, ledger, payments)
+
+	tenant := "0193a5f2-0000-7000-8000-000000000001"
+	token := func(scope string) string {
+		o := defaultTokenOpts("kid-1")
+		o.clientID, o.tenantID, o.scope, o.environment, o.ipAllowlist = "client-9", tenant, scope, "sandbox", "192.0.2.0/24"
+		return signTestToken(t, priv, o)
+	}
+	topups := "/v1/payments/tenants/" + tenant + "/topups"
+	body := map[string]any{"amount_minor": 10000, "payer_phone": "+254700000001"}
+	auth := func(tok string) map[string]string {
+		return map[string]string{"Authorization": "Bearer " + tok, "Idempotency-Key": uuid.NewString(), headerClientID: "spoofed"}
+	}
+
+	t.Run("payments:topup reaches payments as the client, in sandbox", func(t *testing.T) {
+		status, got := send(t, gw, http.MethodPost, topups, auth(token("payments:topup")), body)
+		if status != http.StatusOK {
+			t.Fatalf("%d %v", status, got)
+		}
+		req := payments.last(t)
+		if req.Header.Get(headerClientID) != "client-9" || req.Header.Get("X-Vaspro-Tenant-Id") != tenant ||
+			req.Header.Get("X-Vaspro-Environment") != "sandbox" || req.Header.Get("Authorization") != "" {
+			t.Fatalf("forwarded client %q tenant %q env %q auth %q", req.Header.Get(headerClientID),
+				req.Header.Get("X-Vaspro-Tenant-Id"), req.Header.Get("X-Vaspro-Environment"), req.Header.Get("Authorization"))
+		}
+	})
+	for name, c := range map[string]struct {
+		method, path, scope string
+		body                any
+	}{
+		"a top-up without payments:topup":           {http.MethodPost, topups, "payments:checkout", body},
+		"a link without payments:checkout":          {http.MethodPost, "/v1/payments/tenants/" + tenant + "/checkout-links", "payments:topup", map[string]any{"amount_minor": 10000}},
+		"a session-only operation (top-up details)": {http.MethodGet, "/v1/payments/tenants/" + tenant + "/topup-details", "payments:topup payments:checkout", nil},
+	} {
+		t.Run(name+" is AUTH-4014, never reaching payments", func(t *testing.T) {
+			before := payments.count()
+			status, got := send(t, gw, c.method, c.path, auth(token(c.scope)), c.body)
+			if status != http.StatusForbidden || got["code"] != "AUTH-4014" || payments.count() != before {
+				t.Fatalf("%d %v", status, got)
+			}
+		})
+	}
+}
+
+// TestGatewayBackends_Notices: the gateway answers GET /v1/notices
+// itself, for a signed-in user (task 8.1, ADR 0015). Nothing is
+// deprecated in the specs today, so the list is empty.
+func TestGatewayBackends_Notices(t *testing.T) {
+	identity, accounts := newRecordingBackend(t), newRecordingBackend(t)
+	sessions := fakeSessions{"sess_good": {"11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"}}
+	gw := newBackendsGateway(t, identity, accounts, sessions)
+
+	status, body := send(t, gw, http.MethodGet, "/v1/notices", map[string]string{"Authorization": "Bearer sess_good"}, nil)
+	if list, ok := body["notices"].([]any); status != http.StatusOK || !ok || len(list) != 0 {
+		t.Fatalf("got %d %v", status, body)
+	}
+	if status, _ := send(t, gw, http.MethodGet, "/v1/notices", nil, nil); status != http.StatusUnauthorized {
+		t.Fatalf("no session: %d", status)
+	}
+	if identity.count() != 0 {
+		t.Fatal("the gateway forwarded /v1/notices to identity")
+	}
+}
+
+// TestGatewayBackends_CORS: the portal calls the gateway from its own
+// origin (task 8.3, OQ-40). Only the configured origins get CORS
+// headers, on every /v1 route; a preflight is answered before any
+// credential is asked for; the headers a page needs to read are exposed.
+func TestGatewayBackends_CORS(t *testing.T) {
+	backendsConfig = func(c *Config) { c.CORSOrigins = []string{"https://portal.example.test", "http://localhost:5173"} }
+	defer func() { backendsConfig = nil }()
+	identity, accounts, messaging := newRecordingBackend(t), newRecordingBackend(t), newRecordingBackend(t)
+	sessions := fakeSessions{"sess_good": {"11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"}}
+	gw := newBackendsGateway(t, identity, accounts, sessions, newRecordingBackend(t), newRecordingBackend(t), newRecordingBackend(t), newRecordingBackend(t), messaging)
+	path := "/v1/messaging/tenants/" + uuid.NewString() + "/messages"
+
+	preflight := func(origin string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodOptions, path, nil)
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Access-Control-Request-Method", http.MethodPost)
+		req.Header.Set("Access-Control-Request-Headers", "authorization, content-type, idempotency-key")
+		rec := httptest.NewRecorder()
+		gw.ServeHTTP(rec, req)
+		return rec
+	}
+	rec := preflight("https://portal.example.test")
+	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != "https://portal.example.test" ||
+		!strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), "Idempotency-Key") ||
+		!strings.Contains(rec.Header().Get("Access-Control-Allow-Methods"), "PATCH") || rec.Header().Get("Access-Control-Max-Age") != "600" {
+		t.Fatalf("preflight %d %v", rec.Code, rec.Header())
+	}
+	if messaging.count() != 0 {
+		t.Fatal("the preflight reached messaging")
+	}
+	if rec := preflight("https://evil.example.test"); rec.Header().Get("Access-Control-Allow-Origin") != "" || rec.Header().Get("Access-Control-Allow-Methods") != "" {
+		t.Fatalf("an unlisted origin got %v", rec.Header())
+	}
+
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.Header.Set("Origin", "http://localhost:5173")
+	req.Header.Set("Authorization", "Bearer sess_good")
+	rec = httptest.NewRecorder()
+	gw.ServeHTTP(rec, req)
+	if rec.Header().Get("Access-Control-Allow-Origin") != "http://localhost:5173" || rec.Header().Get("Access-Control-Allow-Credentials") != "" ||
+		!strings.Contains(rec.Header().Get("Access-Control-Expose-Headers"), "Retry-After") ||
+		!strings.Contains(rec.Header().Get("Access-Control-Expose-Headers"), "Sunset") {
+		t.Fatalf("a call from the portal: %v", rec.Header())
+	}
+	if rec := httptest.NewRecorder(); true {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.Header.Set("Origin", "http://localhost:5173")
+		gw.ServeHTTP(rec, r)
+		if rec.Code != http.StatusUnauthorized || rec.Header().Get("Access-Control-Allow-Origin") == "" {
+			t.Fatalf("a refusal must still carry CORS headers, so the page can read it: %d %v", rec.Code, rec.Header())
+		}
+	}
+}
+
+// TestGatewayBackends_NoCORSByDefault: with no origins configured the
+// gateway sends no CORS headers.
+func TestGatewayBackends_NoCORSByDefault(t *testing.T) {
+	identity, accounts := newRecordingBackend(t), newRecordingBackend(t)
+	gw := newBackendsGateway(t, identity, accounts, fakeSessions{})
+	req := httptest.NewRequest(http.MethodGet, "/v1/notices", nil)
+	req.Header.Set("Origin", "https://portal.example.test")
+	rec := httptest.NewRecorder()
+	gw.ServeHTTP(rec, req)
+	if rec.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("CORS with no origins configured: %v", rec.Header())
 	}
 }

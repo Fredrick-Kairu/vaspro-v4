@@ -25,6 +25,7 @@ type UseCases interface {
 	EnsureInvitee(ctx context.Context, email string) (uuid.UUID, error)
 	SendInvitation(ctx context.Context, inviteeID, inviterID uuid.UUID, accountName string) error
 	IsStepUpFresh(ctx context.Context, userID, sessionID uuid.UUID) (bool, error)
+	ExplorerSessionValid(ctx context.Context, userID, sessionID, tenantID uuid.UUID) (bool, error)
 	GetUsers(ctx context.Context, userIDs []uuid.UUID) ([]app.UserSummary, error)
 	StaffRole(ctx context.Context, userID uuid.UUID) (app.StaffRole, error)
 	StaffUserByEmail(ctx context.Context, email string) (uuid.UUID, error)
@@ -106,6 +107,23 @@ func (s *Server) IsStepUpFresh(ctx context.Context, req *identityv1.IsStepUpFres
 		return nil, status.Error(codes.Internal, "checking step-up failed")
 	}
 	return &identityv1.IsStepUpFreshResponse{Fresh: fresh}, nil
+}
+
+// CheckExplorerSession implements identityv1.IdentityServiceServer (task
+// 8.3). An error checking is INTERNAL, which the gateway treats as not
+// valid.
+func (s *Server) CheckExplorerSession(ctx context.Context, req *identityv1.CheckExplorerSessionRequest) (*identityv1.CheckExplorerSessionResponse, error) {
+	sessionID, err1 := uuid.Parse(req.GetSessionId())
+	userID, err2 := uuid.Parse(req.GetUserId())
+	tenantID, err3 := uuid.Parse(req.GetTenantId())
+	if err1 != nil || err2 != nil || err3 != nil {
+		return nil, status.Error(codes.InvalidArgument, "session_id, user_id and tenant_id must be UUIDs")
+	}
+	valid, err := s.sessions.ExplorerSessionValid(ctx, userID, sessionID, tenantID)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "checking the explorer session failed")
+	}
+	return &identityv1.CheckExplorerSessionResponse{Valid: valid}, nil
 }
 
 // IsStaff implements identityv1.IdentityServiceServer (task 2.9; the

@@ -60,11 +60,12 @@ func (s *Service) MakeReseller(ctx context.Context, req MakeResellerRequest) err
 			return fmt.Errorf("app: generating event id: %w", err)
 		}
 		env, err := platformevents.New(eventID, "tenant.type_changed", 1, req.TenantID, s.clk.Now(), "", map[string]any{
-			"tenant_id":  req.TenantID,
-			"from_type":  tenant.Type,
-			"to_type":    domain.TenantReseller,
-			"reason":     req.Reason,
-			"changed_by": req.ChangedBy,
+			"tenant_id":   req.TenantID,
+			"environment": "live",
+			"from_type":   tenant.Type,
+			"to_type":     domain.TenantReseller,
+			"reason":      req.Reason,
+			"changed_by":  req.ChangedBy,
 		})
 		if err != nil {
 			return fmt.Errorf("app: building tenant.type_changed event: %w", err)
@@ -135,6 +136,7 @@ func (s *Service) CreateSubAccount(ctx context.Context, userID, parentID uuid.UU
 		}
 		env, err := platformevents.New(eventID, "tenant.created", 1, subID, s.clk.Now(), "", map[string]any{
 			"tenant_id":        subID,
+			"environment":      "live",
 			"type":             domain.TenantSubAccount,
 			"parent_tenant_id": parentID,
 			"display_name":     row.DisplayName,

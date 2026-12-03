@@ -38,6 +38,14 @@ func (s *Service) HandleEvent(ctx context.Context, raw []byte) error {
 		}
 		return nil
 	}
+	environment, err := domain.EventEnvironment(env)
+	if err != nil {
+		// Never delivered: it could reach the wrong environment's
+		// endpoints (task 8.2d). The caller dead-letters it.
+		s.log.ErrorContext(ctx, "webhooks: a client event without its environment isn't sent",
+			"alert", "webhooks_event_without_environment", "event_id", env.ID, "event_type", env.Type, "tenant_id", tenant)
+		return fmt.Errorf("app: %w", err)
+	}
 	body, err := domain.DeliveryBody(env)
 	if err != nil {
 		return fmt.Errorf("app: %w", err)
@@ -50,7 +58,7 @@ func (s *Service) HandleEvent(ctx context.Context, raw []byte) error {
 			return err
 		}
 		q := store.New(tx)
-		endpoints, err := q.ListEndpointsForEvent(ctx, env.Type)
+		endpoints, err := q.ListEndpointsForEvent(ctx, store.ListEndpointsForEventParams{EventType: env.Type, Environment: environment})
 		if err != nil {
 			return fmt.Errorf("app: finding endpoints for %s: %w", env.Type, err)
 		}

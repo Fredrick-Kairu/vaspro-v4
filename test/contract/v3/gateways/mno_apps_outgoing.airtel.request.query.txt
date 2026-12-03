@@ -1,0 +1,1 @@
+GET /mno_apps/outgoing.php?msisdn=254700000003&short_code=TESTSENDER&message=Test+message+0001+for+contract+samples.&smsc=AIRTEL_TRX&correlator=5000000012&priority=3&dlr_url=https%3A%2F%2Fdlr.example.test%2Fvaspro

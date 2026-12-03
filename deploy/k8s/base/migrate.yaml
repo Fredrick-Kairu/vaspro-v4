@@ -1,0 +1,45 @@
+# The migrations (task 8.7): vaspro-migrate migrates every schema and sets
+# up each service's login role. Run it before a release's services; it's
+# safe to run again. Its Secret vaspro-migrate holds:
+#   MIGRATE_DATABASE_URL       the database owner's
+#   MIGRATE_CLICKHOUSE_URL
+#   MIGRATE_<SCHEMA>_PASSWORD  each service's login role's, for IDENTITY,
+#                              ACCOUNTS, LEDGER, PAYMENTS, WEBHOOKS,
+#                              CONTACTS and MESSAGING
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  labels:
+    app.kubernetes.io/name: migrate
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: migrate
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: vaspro-migrate
+          envFrom:
+            - secretRef:
+                name: vaspro-migrate
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]

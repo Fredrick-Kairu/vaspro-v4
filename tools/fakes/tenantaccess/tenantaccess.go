@@ -22,6 +22,38 @@ type Fake struct {
 	mu      sync.Mutex
 	granted map[[2]uuid.UUID][]string // nil slice: every permission
 	err     error
+	// goLive is each account's go-live checklist's missing items (task
+	// 8.5); an account not set is complete.
+	goLive    map[uuid.UUID][]string
+	goLiveErr error
+}
+
+// GoLiveMissing sets what tenant's go-live checklist is missing; none
+// makes it complete.
+func (f *Fake) GoLiveMissing(tenant uuid.UUID, items ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.goLive == nil {
+		f.goLive = map[uuid.UUID][]string{}
+	}
+	f.goLive[tenant] = items
+}
+
+// GoLiveFailWith makes every CheckGoLive err (nil to stop).
+func (f *Fake) GoLiveFailWith(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.goLiveErr = err
+}
+
+// CheckGoLive implements adapters.TenantAccess.
+func (f *Fake) CheckGoLive(_ context.Context, tenant uuid.UUID) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.goLiveErr != nil {
+		return nil, f.goLiveErr
+	}
+	return f.goLive[tenant], nil
 }
 
 // Grant lets user work in tenant with every permission; uuid.Nil as

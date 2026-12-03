@@ -36,11 +36,11 @@ func TestListDeliveries(t *testing.T) {
 
 	list := func(t *testing.T, f app.DeliveryFilter) []app.Delivery {
 		t.Helper()
-		got, _, err := h.svc.ListDeliveries(ctx, m.user, m.tenant, f, "", 100)
+		page, err := h.svc.ListDeliveries(ctx, m.user, m.tenant, f, "", 100)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return got
+		return page.Deliveries
 	}
 
 	t.Run("all of the account's, newest first", func(t *testing.T) {
@@ -84,10 +84,11 @@ func TestListDeliveries(t *testing.T) {
 		seen := map[uuid.UUID]bool{}
 		cursor := ""
 		for page := 0; ; page++ {
-			got, next, err := h.svc.ListDeliveries(ctx, m.user, m.tenant, app.DeliveryFilter{}, cursor, 1)
+			p, err := h.svc.ListDeliveries(ctx, m.user, m.tenant, app.DeliveryFilter{}, cursor, 1)
 			if err != nil {
 				t.Fatal(err)
 			}
+			got, next := p.Deliveries, p.Next
 			for _, d := range got {
 				if seen[d.ID] {
 					t.Fatalf("%s twice", d.ID)
@@ -109,15 +110,15 @@ func TestListDeliveries(t *testing.T) {
 	t.Run("refusals", func(t *testing.T) {
 		for name, call := range map[string]func() error{
 			"a bad cursor": func() error {
-				_, _, err := h.svc.ListDeliveries(ctx, m.user, m.tenant, app.DeliveryFilter{}, "not-a-cursor", 10)
+				_, err := h.svc.ListDeliveries(ctx, m.user, m.tenant, app.DeliveryFilter{}, "not-a-cursor", 10)
 				return err
 			},
 			"a limit over 100": func() error {
-				_, _, err := h.svc.ListDeliveries(ctx, m.user, m.tenant, app.DeliveryFilter{}, "", 101)
+				_, err := h.svc.ListDeliveries(ctx, m.user, m.tenant, app.DeliveryFilter{}, "", 101)
 				return err
 			},
 			"an unknown status": func() error {
-				_, _, err := h.svc.ListDeliveries(ctx, m.user, m.tenant, app.DeliveryFilter{Status: "lost"}, "", 10)
+				_, err := h.svc.ListDeliveries(ctx, m.user, m.tenant, app.DeliveryFilter{Status: "lost"}, "", 10)
 				return err
 			},
 		} {
@@ -125,10 +126,10 @@ func TestListDeliveries(t *testing.T) {
 				t.Errorf("%s: %v, want ErrValidation", name, err)
 			}
 		}
-		_, _, err := h.svc.ListDeliveries(ctx, uuid.New(), m.tenant, app.DeliveryFilter{}, "", 10)
+		_, err := h.svc.ListDeliveries(ctx, uuid.New(), m.tenant, app.DeliveryFilter{}, "", 10)
 		wantErr(t, err, app.ErrNotFound)
 		v := viewer(h, m.tenant)
-		if _, _, err := h.svc.ListDeliveries(ctx, v.user, v.tenant, app.DeliveryFilter{}, "", 10); err != nil {
+		if _, err := h.svc.ListDeliveries(ctx, v.user, v.tenant, app.DeliveryFilter{}, "", 10); err != nil {
 			t.Fatalf("a Viewer reads the log: %v", err)
 		}
 	})

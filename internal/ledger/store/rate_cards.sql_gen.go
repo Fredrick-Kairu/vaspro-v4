@@ -62,12 +62,132 @@ func (q *Queries) CreateRateCard(ctx context.Context, arg CreateRateCardParams) 
 	return i, err
 }
 
+const createStandardRateCardIfNew = `-- name: CreateStandardRateCardIfNew :exec
+INSERT INTO ledger.rate_cards
+  (id, tenant_id, service_code, country_code, operator_code, variant, tokens_per_event, prices_include_tax, effective_from)
+VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (tenant_id, service_code, country_code, operator_code, variant, effective_from) DO NOTHING
+`
+
+type CreateStandardRateCardIfNewParams struct {
+	ID               uuid.UUID      `json:"id"`
+	ServiceCode      string         `json:"service_code"`
+	CountryCode      string         `json:"country_code"`
+	OperatorCode     pgtype.Text    `json:"operator_code"`
+	Variant          pgtype.Text    `json:"variant"`
+	TokensPerEvent   pgtype.Numeric `json:"tokens_per_event"`
+	PricesIncludeTax bool           `json:"prices_include_tax"`
+	EffectiveFrom    time.Time      `json:"effective_from"`
+}
+
+// As ledger_system, from the packs (task 7.6). A card already there is
+// left alone; the caller compares it.
+func (q *Queries) CreateStandardRateCardIfNew(ctx context.Context, arg CreateStandardRateCardIfNewParams) error {
+	_, err := q.db.Exec(ctx, createStandardRateCardIfNew,
+		arg.ID,
+		arg.ServiceCode,
+		arg.CountryCode,
+		arg.OperatorCode,
+		arg.Variant,
+		arg.TokensPerEvent,
+		arg.PricesIncludeTax,
+		arg.EffectiveFrom,
+	)
+	return err
+}
+
+const findRateCard = `-- name: FindRateCard :one
+SELECT id, tenant_id, service_code, country_code, operator_code, variant, tokens_per_event, prices_include_tax, effective_from, effective_to FROM ledger.rate_cards
+WHERE service_code = $1 AND country_code = $2
+  AND (operator_code IS NULL OR operator_code = $4)
+  AND (variant IS NULL OR variant = $5)
+  AND effective_from <= $3 AND (effective_to IS NULL OR effective_to > $3)
+ORDER BY (tenant_id IS NOT NULL) DESC, (operator_code IS NOT NULL) DESC, (variant IS NOT NULL) DESC, effective_from DESC
+LIMIT 1
+`
+
+type FindRateCardParams struct {
+	ServiceCode   string      `json:"service_code"`
+	CountryCode   string      `json:"country_code"`
+	EffectiveFrom time.Time   `json:"effective_from"`
+	OperatorCode  pgtype.Text `json:"operator_code"`
+	Variant       pgtype.Text `json:"variant"`
+}
+
+// The card in force at $3 for a tenant (task 7.6): the client's own
+// exception before the standard, a named operator before any, a named
+// variant before any, then the latest start. RLS shows only the
+// tenant's own cards and the standard ones.
+func (q *Queries) FindRateCard(ctx context.Context, arg FindRateCardParams) (LedgerRateCard, error) {
+	row := q.db.QueryRow(ctx, findRateCard,
+		arg.ServiceCode,
+		arg.CountryCode,
+		arg.EffectiveFrom,
+		arg.OperatorCode,
+		arg.Variant,
+	)
+	var i LedgerRateCard
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ServiceCode,
+		&i.CountryCode,
+		&i.OperatorCode,
+		&i.Variant,
+		&i.TokensPerEvent,
+		&i.PricesIncludeTax,
+		&i.EffectiveFrom,
+		&i.EffectiveTo,
+	)
+	return i, err
+}
+
 const getRateCard = `-- name: GetRateCard :one
 SELECT id, tenant_id, service_code, country_code, operator_code, variant, tokens_per_event, prices_include_tax, effective_from, effective_to FROM ledger.rate_cards WHERE id = $1
 `
 
 func (q *Queries) GetRateCard(ctx context.Context, id uuid.UUID) (LedgerRateCard, error) {
 	row := q.db.QueryRow(ctx, getRateCard, id)
+	var i LedgerRateCard
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ServiceCode,
+		&i.CountryCode,
+		&i.OperatorCode,
+		&i.Variant,
+		&i.TokensPerEvent,
+		&i.PricesIncludeTax,
+		&i.EffectiveFrom,
+		&i.EffectiveTo,
+	)
+	return i, err
+}
+
+const getStandardRateCard = `-- name: GetStandardRateCard :one
+SELECT id, tenant_id, service_code, country_code, operator_code, variant, tokens_per_event, prices_include_tax, effective_from, effective_to FROM ledger.rate_cards
+WHERE tenant_id IS NULL AND service_code = $1 AND country_code = $2
+  AND operator_code IS NOT DISTINCT FROM $4
+  AND variant IS NOT DISTINCT FROM $5
+  AND effective_from = $3
+`
+
+type GetStandardRateCardParams struct {
+	ServiceCode   string      `json:"service_code"`
+	CountryCode   string      `json:"country_code"`
+	EffectiveFrom time.Time   `json:"effective_from"`
+	OperatorCode  pgtype.Text `json:"operator_code"`
+	Variant       pgtype.Text `json:"variant"`
+}
+
+func (q *Queries) GetStandardRateCard(ctx context.Context, arg GetStandardRateCardParams) (LedgerRateCard, error) {
+	row := q.db.QueryRow(ctx, getStandardRateCard,
+		arg.ServiceCode,
+		arg.CountryCode,
+		arg.EffectiveFrom,
+		arg.OperatorCode,
+		arg.Variant,
+	)
 	var i LedgerRateCard
 	err := row.Scan(
 		&i.ID,
