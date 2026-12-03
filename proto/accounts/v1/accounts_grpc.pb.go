@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	AccountsService_CheckTenantAccess_FullMethodName = "/accounts.v1.AccountsService/CheckTenantAccess"
 	AccountsService_DescribeTenant_FullMethodName    = "/accounts.v1.AccountsService/DescribeTenant"
+	AccountsService_CheckGoLive_FullMethodName       = "/accounts.v1.AccountsService/CheckGoLive"
 )
 
 // AccountsServiceClient is the client API for AccountsService service.
@@ -46,6 +47,11 @@ type AccountsServiceClient interface {
 	// must be reachable only from VASPRO services. An unknown account is
 	// NOT_FOUND; a malformed ID INVALID_ARGUMENT.
 	DescribeTenant(ctx context.Context, in *DescribeTenantRequest, opts ...grpc.CallOption) (*DescribeTenantResponse, error)
+	// CheckGoLive answers the account's go-live checklist (task 8.5) with no
+	// user, for identity before it creates a live API client: complete, or
+	// the items still missing. An unknown account is NOT_FOUND; the ledger
+	// or webhooks unreachable is UNAVAILABLE.
+	CheckGoLive(ctx context.Context, in *CheckGoLiveRequest, opts ...grpc.CallOption) (*CheckGoLiveResponse, error)
 }
 
 type accountsServiceClient struct {
@@ -76,6 +82,16 @@ func (c *accountsServiceClient) DescribeTenant(ctx context.Context, in *Describe
 	return out, nil
 }
 
+func (c *accountsServiceClient) CheckGoLive(ctx context.Context, in *CheckGoLiveRequest, opts ...grpc.CallOption) (*CheckGoLiveResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckGoLiveResponse)
+	err := c.cc.Invoke(ctx, AccountsService_CheckGoLive_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AccountsServiceServer is the server API for AccountsService service.
 // All implementations must embed UnimplementedAccountsServiceServer
 // for forward compatibility.
@@ -99,6 +115,11 @@ type AccountsServiceServer interface {
 	// must be reachable only from VASPRO services. An unknown account is
 	// NOT_FOUND; a malformed ID INVALID_ARGUMENT.
 	DescribeTenant(context.Context, *DescribeTenantRequest) (*DescribeTenantResponse, error)
+	// CheckGoLive answers the account's go-live checklist (task 8.5) with no
+	// user, for identity before it creates a live API client: complete, or
+	// the items still missing. An unknown account is NOT_FOUND; the ledger
+	// or webhooks unreachable is UNAVAILABLE.
+	CheckGoLive(context.Context, *CheckGoLiveRequest) (*CheckGoLiveResponse, error)
 	mustEmbedUnimplementedAccountsServiceServer()
 }
 
@@ -114,6 +135,9 @@ func (UnimplementedAccountsServiceServer) CheckTenantAccess(context.Context, *Ch
 }
 func (UnimplementedAccountsServiceServer) DescribeTenant(context.Context, *DescribeTenantRequest) (*DescribeTenantResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DescribeTenant not implemented")
+}
+func (UnimplementedAccountsServiceServer) CheckGoLive(context.Context, *CheckGoLiveRequest) (*CheckGoLiveResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckGoLive not implemented")
 }
 func (UnimplementedAccountsServiceServer) mustEmbedUnimplementedAccountsServiceServer() {}
 func (UnimplementedAccountsServiceServer) testEmbeddedByValue()                         {}
@@ -172,6 +196,24 @@ func _AccountsService_DescribeTenant_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccountsService_CheckGoLive_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckGoLiveRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountsServiceServer).CheckGoLive(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountsService_CheckGoLive_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountsServiceServer).CheckGoLive(ctx, req.(*CheckGoLiveRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AccountsService_ServiceDesc is the grpc.ServiceDesc for AccountsService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -186,6 +228,10 @@ var AccountsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DescribeTenant",
 			Handler:    _AccountsService_DescribeTenant_Handler,
+		},
+		{
+			MethodName: "CheckGoLive",
+			Handler:    _AccountsService_CheckGoLive_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -361,6 +361,7 @@ func (e TimelineEntryEffect) Valid() bool {
 
 // Defines values for TimelineEntryKind.
 const (
+	AutoBuy TimelineEntryKind = "auto_buy"
 	Handoff TimelineEntryKind = "handoff"
 	Report  TimelineEntryKind = "report"
 	Status  TimelineEntryKind = "status"
@@ -369,6 +370,8 @@ const (
 // Valid indicates whether the value is a known member of the TimelineEntryKind enum.
 func (e TimelineEntryKind) Valid() bool {
 	switch e {
+	case AutoBuy:
+		return true
 	case Handoff:
 		return true
 	case Report:
@@ -476,7 +479,7 @@ type Campaign struct {
 	Delivered int              `json:"delivered"`
 	Encoding  CampaignEncoding `json:"encoding"`
 
-	// Environment sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent or charged (task 7.13).
+	// Environment sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent or charged.
 	Environment *CampaignEnvironment `json:"environment,omitempty"`
 	ExpandedAt  *time.Time           `json:"expanded_at,omitempty"`
 	Expired     int                  `json:"expired"`
@@ -522,7 +525,7 @@ type Campaign struct {
 // CampaignEncoding defines model for Campaign.Encoding.
 type CampaignEncoding string
 
-// CampaignEnvironment sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent or charged (task 7.13).
+// CampaignEnvironment sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent or charged.
 type CampaignEnvironment string
 
 // CampaignOnShortfall defines model for Campaign.OnShortfall.
@@ -585,25 +588,52 @@ type Limit struct {
 type LimitList struct {
 	Limits []Limit `json:"limits"`
 
-	// TierCaps VASPRO's caps on the account's tier (OD-04); the account can't change them.
+	// TierCaps VASPRO's caps on the account's tier; the account can't change them.
 	TierCaps []TierCap `json:"tier_caps"`
 }
 
 // Message defines model for Message.
 type Message struct {
+	// AutoBuy Present when this message's token hold, or its campaign batch's, bought tokens first through the SMS wallet's auto-buy rule. Every sandbox account's wallet starts with a rule (1,000 tokens when under 100); a live account has one only if the client sets one.
+	AutoBuy *struct {
+		// CostMinor What they cost, in minor units of currency.
+		CostMinor int64 `json:"cost_minor"`
+
+		// Currency The wallet's currency; XTS is sandbox money.
+		Currency string `json:"currency"`
+
+		// Tokens Tokens bought (a decimal).
+		Tokens string `json:"tokens"`
+
+		// TransactionId The ledger's purchase, as the wallet's statement shows it.
+		TransactionId string `json:"transaction_id"`
+	} `json:"auto_buy,omitempty"`
 	CampaignId *string         `json:"campaign_id,omitempty"`
 	ClientRef  *string         `json:"client_ref,omitempty"`
 	CreatedAt  time.Time       `json:"created_at"`
 	Encoding   MessageEncoding `json:"encoding"`
 
-	// Environment sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent or charged (task 7.13).
+	// Environment sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent. It holds and is charged sandbox money (XTS, shown as "KES (test)"), never live money.
 	Environment *MessageEnvironment `json:"environment,omitempty"`
-	FinalAt     *time.Time          `json:"final_at,omitempty"`
+
+	// ExplorerUserId The dashboard user who sent it from the portal's API explorer, which runs as the account's sandbox client. Absent otherwise.
+	ExplorerUserId *string    `json:"explorer_user_id,omitempty"`
+	FinalAt        *time.Time `json:"final_at,omitempty"`
 
 	// Id msg_ and the message's ID (a UUIDv7).
-	Id string `json:"id"`
+	Id    string `json:"id"`
+	Links *struct {
+		// Balances The account's wallets, present with auto_buy, where the purchase shows.
+		Balances *string `json:"balances,omitempty"`
 
-	// Network The operator, as v3 names it (SAFARICOM, AIRTEL_KE, TELKOM_KE, EQUITEL).
+		// Self This message.
+		Self string `json:"self"`
+
+		// Timeline Its statuses, hand-offs, reports and any auto-buy, oldest first.
+		Timeline string `json:"timeline"`
+	} `json:"links,omitempty"`
+
+	// Network The operator (SAFARICOM, AIRTEL_KE, TELKOM_KE, EQUITEL).
 	Network *string `json:"network,omitempty"`
 
 	// Purpose Transactional (OTPs, alerts, receipts) ignores send windows; promotional doesn't.
@@ -632,7 +662,7 @@ type Message struct {
 // MessageEncoding defines model for Message.Encoding.
 type MessageEncoding string
 
-// MessageEnvironment sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent or charged (task 7.13).
+// MessageEnvironment sandbox is a sandbox credential's, answered by the simulator from the country's reserved numbers and never sent. It holds and is charged sandbox money (XTS, shown as "KES (test)"), never live money.
 type MessageEnvironment string
 
 // MessageList defines model for MessageList.
@@ -738,6 +768,12 @@ type TimelineEntry struct {
 	At      time.Time `json:"at"`
 	Attempt *int      `json:"attempt,omitempty"`
 
+	// CostMinor An auto_buy's cost, in minor units of currency.
+	CostMinor *int64 `json:"cost_minor,omitempty"`
+
+	// Currency An auto_buy's wallet currency (XTS for sandbox money).
+	Currency *string `json:"currency,omitempty"`
+
 	// Effect What the report did to the message; none for a repeat or one after a final status.
 	Effect *TimelineEntryEffect `json:"effect,omitempty"`
 	Err    *string              `json:"err,omitempty"`
@@ -756,6 +792,12 @@ type TimelineEntry struct {
 	ReportType *int           `json:"report_type,omitempty"`
 	Stat       *string        `json:"stat,omitempty"`
 	Status     *MessageStatus `json:"status,omitempty"`
+
+	// Tokens An auto_buy's tokens bought (a decimal).
+	Tokens *string `json:"tokens,omitempty"`
+
+	// TransactionId An auto_buy's ledger purchase.
+	TransactionId *string `json:"transaction_id,omitempty"`
 }
 
 // TimelineEntryEffect What the report did to the message; none for a repeat or one after a final status.
@@ -823,7 +865,7 @@ type UploadID = string
 type ListCampaignsParams struct {
 	Status *CampaignStatus `form:"status,omitempty" json:"status,omitempty"`
 
-	// Environment A dashboard user's filter; an API client sees only its own environment's (task 7.13).
+	// Environment A dashboard user's filter; an API client sees only its own environment's.
 	Environment *ListCampaignsParamsEnvironment `form:"environment,omitempty" json:"environment,omitempty"`
 
 	// Cursor The next_cursor of the page before.
@@ -836,31 +878,31 @@ type ListCampaignsParamsEnvironment string
 
 // CreateCampaignParams defines parameters for CreateCampaign.
 type CreateCampaignParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CancelCampaignParams defines parameters for CancelCampaign.
 type CancelCampaignParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // SetLimitParams defines parameters for SetLimit.
 type SetLimitParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // DeleteLimitParams defines parameters for DeleteLimit.
 type DeleteLimitParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // SendMessageBatchParams defines parameters for SendMessageBatch.
 type SendMessageBatchParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -870,7 +912,7 @@ type ListMessagesParams struct {
 	CampaignId *string        `form:"campaign_id,omitempty" json:"campaign_id,omitempty"`
 	ClientRef  *string        `form:"client_ref,omitempty" json:"client_ref,omitempty"`
 
-	// Environment A dashboard user's filter; an API client sees only its own environment's (task 7.13).
+	// Environment A dashboard user's filter; an API client sees only its own environment's.
 	Environment *ListMessagesParamsEnvironment `form:"environment,omitempty" json:"environment,omitempty"`
 
 	// Cursor The next_cursor of the page before.
@@ -883,19 +925,19 @@ type ListMessagesParamsEnvironment string
 
 // SendMessageParams defines parameters for SendMessage.
 type SendMessageParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateRecipientUploadParams defines parameters for CreateRecipientUpload.
 type CreateRecipientUploadParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // ConfirmRecipientUploadParams defines parameters for ConfirmRecipientUpload.
 type ConfirmRecipientUploadParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 

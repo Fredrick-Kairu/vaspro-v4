@@ -5,9 +5,10 @@
   "x-vaspro-webhook": true,
   "description": "Published by accounts when someone is invited to an account, or re-invited (data model §4's Events table, task 2.3b), in the same transaction. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
   "type": "object",
-  "required": ["tenant_id", "user_id", "role_id", "invited_by"],
+  "required": ["environment", "tenant_id", "user_id", "role_id", "invited_by"],
   "properties": {
     "tenant_id": {"type": "string", "format": "uuid"},
+    "environment": {"type": "string", "enum": ["live"], "description": "Always live: this event has no sandbox side (task 8.2d). Webhooks sends it only to live endpoints."},
     "user_id": {"type": "string", "format": "uuid"},
     "role_id": {"type": "string", "format": "uuid"},
     "invited_by": {"type": "string", "format": "uuid"}

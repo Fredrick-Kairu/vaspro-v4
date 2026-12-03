@@ -127,6 +127,13 @@ type Deps struct {
 	// report days are in.
 	Events EventStore
 	Packs  map[string]*packs.Pack
+
+	// The delivery log's retention (task 8.4, OQ-41): an attempt's answer
+	// is cleared AttemptBodyRetention after it started, and a finished
+	// delivery deleted DeliveryRetention after it finished
+	// (DefaultAttemptBodyRetention and DefaultDeliveryRetention when zero).
+	AttemptBodyRetention time.Duration
+	DeliveryRetention    time.Duration
 }
 
 // EventStore is the events table and its reports (adapters.ClickHouse).
@@ -135,6 +142,7 @@ type EventStore interface {
 	DailyActivity(ctx context.Context, tenant uuid.UUID, from, to time.Time, zone string) ([]adapters.DailyActivity, error)
 	TopupsByRail(ctx context.Context, from, to time.Time, zone string) ([]adapters.TopupsByRail, error)
 	EventsPerType(ctx context.Context, from, to time.Time) ([]adapters.EventsPerType, error)
+	DeprecatedCalls(ctx context.Context, from, to time.Time) ([]adapters.DeprecatedCalls, error)
 }
 
 // Delivery defaults.
@@ -172,6 +180,13 @@ type Service struct {
 
 	events EventStore
 	packs  map[string]*packs.Pack
+
+	bodyRetention     time.Duration
+	deliveryRetention time.Duration
+
+	// feedHook, for tests only, runs between the change feed's horizon and
+	// its rows (export_test.go).
+	feedHook func()
 }
 
 // New builds a Service.
@@ -203,12 +218,19 @@ func New(d Deps) *Service {
 	if d.HoldFor <= 0 {
 		d.HoldFor = DefaultHoldFor
 	}
+	if d.AttemptBodyRetention <= 0 {
+		d.AttemptBodyRetention = DefaultAttemptBodyRetention
+	}
+	if d.DeliveryRetention <= 0 {
+		d.DeliveryRetention = DefaultDeliveryRetention
+	}
 	s := &Service{
 		pool: d.Pool, clk: d.Clock, log: d.Logger, accounts: d.Accounts, identity: d.Identity,
 		fpKey: d.FingerprintKey, sender: d.Sender, insecure: d.AllowInsecureURLs, maxEnd: d.MaxEndpoints, rand: d.Rand,
 		schedule: d.Schedule, jitter: d.Jitter, randFloat: d.RandFloat, disableAt: d.DisableAfter,
 		workers: d.Workers, perEndpoint: d.PerEndpoint, batch: d.BatchSize, lease: d.Lease, holdFor: d.HoldFor,
 		events: d.Events, packs: d.Packs,
+		bodyRetention: d.AttemptBodyRetention, deliveryRetention: d.DeliveryRetention,
 	}
 	if d.KMS != nil {
 		s.envelope = vascrypto.NewEnvelope(d.KMS)

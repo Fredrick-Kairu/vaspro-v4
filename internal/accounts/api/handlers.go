@@ -218,6 +218,23 @@ func (h *Handlers) ListServices(ctx context.Context, request ListServicesRequest
 	return ListServices200JSONResponse(resp), nil
 }
 
+// GetGoLiveChecklist answers the go-live checklist (task 8.5).
+func (h *Handlers) GetGoLiveChecklist(ctx context.Context, request GetGoLiveChecklistRequestObject) (GetGoLiveChecklistResponseObject, error) {
+	tenantID, err := uuid.Parse(request.Id)
+	if err != nil {
+		return nil, toProblem(app.ErrNotFound)
+	}
+	c, err := h.app.GoLiveChecklist(ctx, callerFromContext(ctx), tenantID)
+	if err != nil {
+		return nil, toProblem(err)
+	}
+	out := GoLiveChecklist{Complete: c.Complete(), Items: make([]GoLiveItem, len(c.Items)), Notices: domain.GoLiveNotices}
+	for i, it := range c.Items {
+		out.Items[i] = GoLiveItem{Key: GoLiveItemKey(it.Key), Done: it.Done, Detail: it.Detail}
+	}
+	return GetGoLiveChecklist200JSONResponse(out), nil
+}
+
 func (h *Handlers) SelectService(ctx context.Context, request SelectServiceRequestObject) (SelectServiceResponseObject, error) {
 	tenantID, err := uuid.Parse(request.Id)
 	if err != nil {

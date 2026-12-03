@@ -304,3 +304,23 @@ func TestGetStaffByEmail(t *testing.T) {
 		t.Fatalf("revoked staff: got %v, want NotFound", err)
 	}
 }
+
+// TestCheckExplorerSession: the gateway's check for explorer tokens
+// (task 8.3). The account check itself is the app's (its test grants and
+// removes access); here, with no accounts adapter, a real session fails
+// closed.
+func TestCheckExplorerSession(t *testing.T) {
+	client, svc, sender := newClient(t)
+	ctx := context.Background()
+	session, user := signInAs(t, svc, sender, "ada@example.com")
+	resp, err := client.CheckExplorerSession(ctx, &identityv1.CheckExplorerSessionRequest{SessionId: uuid.NewString(), UserId: user, TenantId: uuid.NewString()})
+	if err != nil || resp.GetValid() {
+		t.Fatalf("an unknown session: %v %v", resp, err)
+	}
+	if _, err := client.CheckExplorerSession(ctx, &identityv1.CheckExplorerSessionRequest{SessionId: session.ID.String(), UserId: user, TenantId: uuid.NewString()}); status.Code(err) != codes.Internal {
+		t.Fatalf("no accounts to ask: %v, want INTERNAL", err)
+	}
+	if _, err := client.CheckExplorerSession(ctx, &identityv1.CheckExplorerSessionRequest{SessionId: "x", UserId: user, TenantId: uuid.NewString()}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("a malformed session: %v", err)
+	}
+}

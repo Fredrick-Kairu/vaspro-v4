@@ -1,0 +1,73 @@
+# VASPRO's services (task 8.7, ADR 0016): what every environment runs.
+# An overlay adds its namespace, images, environment-specific settings and,
+# for staging, the infrastructure.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: vaspro
+resources:
+  - identity.yaml
+  - accounts.yaml
+  - ledger.yaml
+  - payments.yaml
+  - webhooks.yaml
+  - contacts.yaml
+  - messaging.yaml
+  - gateway.yaml
+  - migrate.yaml
+configMapGenerator:
+  - name: vaspro-identity
+    literals:
+      - IDENTITY_NATS_URL=nats://nats:4222
+      - IDENTITY_REDIS_URL=redis://redis:6379/0
+      - IDENTITY_ACCOUNTS_GRPC_ADDR=accounts:9091
+  - name: vaspro-accounts
+    literals:
+      - ACCOUNTS_NATS_URL=nats://nats:4222
+      - ACCOUNTS_IDENTITY_GRPC_ADDR=identity:9090
+      - ACCOUNTS_LEDGER_GRPC_ADDR=ledger:9092
+      - ACCOUNTS_WEBHOOKS_GRPC_ADDR=webhooks:9094
+  - name: vaspro-ledger
+    literals:
+      - LEDGER_NATS_URL=nats://nats:4222
+      - LEDGER_IDENTITY_GRPC_ADDR=identity:9090
+      - LEDGER_ACCOUNTS_GRPC_ADDR=accounts:9091
+  - name: vaspro-payments
+    literals:
+      - PAYMENTS_NATS_URL=nats://nats:4222
+      - PAYMENTS_REDIS_URL=redis://redis:6379/1
+      - PAYMENTS_ACCOUNTS_GRPC_ADDR=accounts:9091
+      - PAYMENTS_IDENTITY_GRPC_ADDR=identity:9090
+      - PAYMENTS_LEDGER_GRPC_ADDR=ledger:9092
+  - name: vaspro-webhooks
+    literals:
+      - WEBHOOKS_NATS_URL=nats://nats:4222
+      - WEBHOOKS_ACCOUNTS_GRPC_ADDR=accounts:9091
+      - WEBHOOKS_IDENTITY_GRPC_ADDR=identity:9090
+  - name: vaspro-contacts
+    literals:
+      - CONTACTS_NATS_URL=nats://nats:4222
+      - CONTACTS_ACCOUNTS_GRPC_ADDR=accounts:9091
+      - CONTACTS_OBJECT_STORAGE_ENDPOINT=object-storage:8333
+      - CONTACTS_CLAMAV_ADDR=clamav:3310
+  - name: vaspro-messaging
+    literals:
+      - MESSAGING_NATS_URL=nats://nats:4222
+      - MESSAGING_REDIS_URL=redis://redis:6379/2
+      - MESSAGING_ACCOUNTS_GRPC_ADDR=accounts:9091
+      - MESSAGING_CONTACTS_GRPC_ADDR=contacts:9093
+      - MESSAGING_LEDGER_GRPC_ADDR=ledger:9092
+      - MESSAGING_IDENTITY_GRPC_ADDR=identity:9090
+  - name: vaspro-gateway
+    literals:
+      - GATEWAY_IDENTITY_BASE_URL=http://identity:8080
+      - GATEWAY_IDENTITY_GRPC_ADDR=identity:9090
+      - GATEWAY_ACCOUNTS_BASE_URL=http://accounts:8082
+      - GATEWAY_LEDGER_BASE_URL=http://ledger:8083
+      - GATEWAY_PAYMENTS_BASE_URL=http://payments:8084
+      - GATEWAY_WEBHOOKS_BASE_URL=http://webhooks:8085
+      - GATEWAY_CONTACTS_BASE_URL=http://contacts:8086
+      - GATEWAY_MESSAGING_BASE_URL=http://messaging:8087
+      - GATEWAY_REDIS_URL=redis://redis:6379/3
+      - GATEWAY_NATS_URL=nats://nats:4222

@@ -141,7 +141,7 @@ type ApiClientCreateRequest struct {
 	// SpendCapCurrency Required if spend_cap_minor is set.
 	SpendCapCurrency *string `json:"spend_cap_currency,omitempty"`
 
-	// SpendCapMinor Minor units of spend_cap_currency; stored as configuration only — not enforced in Phase 1.
+	// SpendCapMinor Minor units of spend_cap_currency. Recorded with the client; not yet enforced.
 	SpendCapMinor *int64 `json:"spend_cap_minor,omitempty"`
 }
 
@@ -174,7 +174,7 @@ type ApiClientSecretResult struct {
 	Id        *string    `json:"id,omitempty"`
 	Last4     *string    `json:"last4,omitempty"`
 
-	// Secret Shown exactly once — store it somewhere safe. Null on a retry with the same Idempotency-Key (task 5.5); rotate to get a new one.
+	// Secret Shown exactly once — store it somewhere safe. Null on a retry with the same Idempotency-Key; rotate to get a new one.
 	Secret *string `json:"secret,omitempty"`
 }
 
@@ -225,6 +225,26 @@ type EmailVerificationRequest struct {
 // EmailVerificationResult defines model for EmailVerificationResult.
 type EmailVerificationResult struct {
 	Status *string `json:"status,omitempty"`
+}
+
+// ExplorerToken defines model for ExplorerToken.
+type ExplorerToken struct {
+	// AccessToken Send as Authorization Bearer. Null on a retry with the same Idempotency-Key.
+	AccessToken *string `json:"access_token"`
+
+	// ExpiresIn Seconds.
+	ExpiresIn int    `json:"expires_in"`
+	Scope     string `json:"scope"`
+	TokenType string `json:"token_type"`
+}
+
+// ExplorerTokenRequest defines model for ExplorerTokenRequest.
+type ExplorerTokenRequest struct {
+	// ClientId A sandbox API client of the selected account.
+	ClientId string `json:"client_id"`
+
+	// Scope Space-separated; fewer than the client has. Leave it out for all of them.
+	Scope *string `json:"scope,omitempty"`
 }
 
 // GoogleAuthorization defines model for GoogleAuthorization.
@@ -513,7 +533,7 @@ type SignupRequest struct {
 	Email    string `json:"email"`
 	FullName string `json:"full_name"`
 
-	// PhoneE164 E.164 format, optional (data model §3).
+	// PhoneE164 E.164 format, optional.
 	PhoneE164 *string `json:"phone_e164,omitempty"`
 }
 
@@ -521,7 +541,7 @@ type SignupRequest struct {
 type SmppAccountCreateRequest struct {
 	Environment SmppAccountCreateRequestEnvironment `json:"environment"`
 
-	// IpAllowlist Each entry is a CIDR (e.g. "203.0.113.0/24") or a bare IP address. Required and non-empty: SMPP accounts always need one (data model §3), since the protocol's own password is capped at 8 characters.
+	// IpAllowlist Each entry is a CIDR (e.g. "203.0.113.0/24") or a bare IP address. Required and non-empty: SMPP accounts always need one, since the protocol's own password is capped at 8 characters.
 	IpAllowlist []string `json:"ip_allowlist"`
 
 	// MaxBinds Maximum simultaneous binds for this account.
@@ -569,7 +589,7 @@ type SmppAccountWithPassword struct {
 	MaxBinds    *int      `json:"max_binds,omitempty"`
 	MaxTps      *int      `json:"max_tps,omitempty"`
 
-	// Password Shown exactly once — store it somewhere safe. Null on a retry with the same Idempotency-Key (task 5.5); reset it to get a new one.
+	// Password Shown exactly once — store it somewhere safe. Null on a retry with the same Idempotency-Key; reset it to get a new one.
 	Password *string `json:"password,omitempty"`
 	Status   *string `json:"status,omitempty"`
 	SystemId *string `json:"system_id,omitempty"`
@@ -597,7 +617,7 @@ type TotpEnrollmentResult struct {
 	// RecoveryCodes Shown exactly once — store them somewhere safe. Null on a retry with the same Idempotency-Key.
 	RecoveryCodes *[]string `json:"recovery_codes,omitempty"`
 
-	// Url otpauth:// URL for an authenticator app to scan. Shown once; null on a retry with the same Idempotency-Key (task 5.5).
+	// Url otpauth:// URL for an authenticator app to scan. Shown once; null on a retry with the same Idempotency-Key.
 	Url *string `json:"url,omitempty"`
 }
 
@@ -606,223 +626,229 @@ type IdempotencyKey = string
 
 // CreateApiClientParams defines parameters for CreateApiClient.
 type CreateApiClientParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // RevokeApiClientParams defines parameters for RevokeApiClient.
 type RevokeApiClientParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateApiClientSecretParams defines parameters for CreateApiClientSecret.
 type CreateApiClientSecretParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // RevokeApiClientSecretParams defines parameters for RevokeApiClientSecret.
 type RevokeApiClientSecretParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateEmailVerificationParams defines parameters for CreateEmailVerification.
 type CreateEmailVerificationParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// CreateExplorerTokenParams defines parameters for CreateExplorerToken.
+type CreateExplorerTokenParams struct {
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateGoogleAuthorizationParams defines parameters for CreateGoogleAuthorization.
 type CreateGoogleAuthorizationParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateGooglePasskeyEnrollmentParams defines parameters for CreateGooglePasskeyEnrollment.
 type CreateGooglePasskeyEnrollmentParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateGooglePasskeyEnrollmentConfirmationParams defines parameters for CreateGooglePasskeyEnrollmentConfirmation.
 type CreateGooglePasskeyEnrollmentConfirmationParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateGoogleTotpEnrollmentParams defines parameters for CreateGoogleTotpEnrollment.
 type CreateGoogleTotpEnrollmentParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateGoogleTotpEnrollmentConfirmationParams defines parameters for CreateGoogleTotpEnrollmentConfirmation.
 type CreateGoogleTotpEnrollmentConfirmationParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // DeleteGoogleLinkParams defines parameters for DeleteGoogleLink.
 type DeleteGoogleLinkParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateGoogleLinkParams defines parameters for CreateGoogleLink.
 type CreateGoogleLinkParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateGoogleLinkAuthorizationParams defines parameters for CreateGoogleLinkAuthorization.
 type CreateGoogleLinkAuthorizationParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateGooglePasskeyChallengeParams defines parameters for CreateGooglePasskeyChallenge.
 type CreateGooglePasskeyChallengeParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateGooglePasskeyChallengeVerificationParams defines parameters for CreateGooglePasskeyChallengeVerification.
 type CreateGooglePasskeyChallengeVerificationParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateGoogleSessionParams defines parameters for CreateGoogleSession.
 type CreateGoogleSessionParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreatePasskeyChallengeParams defines parameters for CreatePasskeyChallenge.
 type CreatePasskeyChallengeParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreatePasskeyRegistrationParams defines parameters for CreatePasskeyRegistration.
 type CreatePasskeyRegistrationParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreatePasskeyRegistrationConfirmationParams defines parameters for CreatePasskeyRegistrationConfirmation.
 type CreatePasskeyRegistrationConfirmationParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // DeletePasskeyParams defines parameters for DeletePasskey.
 type DeletePasskeyParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // UpdatePasskeyParams defines parameters for UpdatePasskey.
 type UpdatePasskeyParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreatePasswordResetConfirmationParams defines parameters for CreatePasswordResetConfirmation.
 type CreatePasswordResetConfirmationParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreatePasswordResetParams defines parameters for CreatePasswordReset.
 type CreatePasswordResetParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // DeleteSessionsParams defines parameters for DeleteSessions.
 type DeleteSessionsParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateSessionParams defines parameters for CreateSession.
 type CreateSessionParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // SelectSessionTenantParams defines parameters for SelectSessionTenant.
 type SelectSessionTenantParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // DeleteSessionParams defines parameters for DeleteSession.
 type DeleteSessionParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateSignupParams defines parameters for CreateSignup.
 type CreateSignupParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateSmppAccountParams defines parameters for CreateSmppAccount.
 type CreateSmppAccountParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // UpdateSmppAccountStatusParams defines parameters for UpdateSmppAccountStatus.
 type UpdateSmppAccountStatusParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateSmppAccountPasswordParams defines parameters for CreateSmppAccountPassword.
 type CreateSmppAccountPasswordParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateStaffUnlockParams defines parameters for CreateStaffUnlock.
 type CreateStaffUnlockParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateStepUpEmailParams defines parameters for CreateStepUpEmail.
 type CreateStepUpEmailParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateStepUpEmailConfirmationParams defines parameters for CreateStepUpEmailConfirmation.
 type CreateStepUpEmailConfirmationParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateStepUpTotpVerificationParams defines parameters for CreateStepUpTotpVerification.
 type CreateStepUpTotpVerificationParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateTotpEnrollmentParams defines parameters for CreateTotpEnrollment.
 type CreateTotpEnrollmentParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateTotpEnrollmentConfirmationParams defines parameters for CreateTotpEnrollmentConfirmation.
 type CreateTotpEnrollmentConfirmationParams struct {
-	// IdempotencyKey Required on every write (.claude/rules/api.md).
+	// IdempotencyKey Required on every write.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -831,6 +857,9 @@ type CreateApiClientJSONRequestBody = ApiClientCreateRequest
 
 // CreateEmailVerificationJSONRequestBody defines body for CreateEmailVerification for application/json ContentType.
 type CreateEmailVerificationJSONRequestBody = EmailVerificationRequest
+
+// CreateExplorerTokenJSONRequestBody defines body for CreateExplorerToken for application/json ContentType.
+type CreateExplorerTokenJSONRequestBody = ExplorerTokenRequest
 
 // CreateGooglePasskeyEnrollmentJSONRequestBody defines body for CreateGooglePasskeyEnrollment for application/json ContentType.
 type CreateGooglePasskeyEnrollmentJSONRequestBody = GoogleEnrollmentRequest
@@ -933,6 +962,9 @@ type ServerInterface interface {
 	// CreateEmailVerification Verify an email address with its code
 	// (POST /v1/auth/email-verifications)
 	CreateEmailVerification(w http.ResponseWriter, r *http.Request, params CreateEmailVerificationParams)
+	// CreateExplorerToken A short-lived token for one of the account's sandbox clients, for the API explorer
+	// (POST /v1/auth/explorer-tokens)
+	CreateExplorerToken(w http.ResponseWriter, r *http.Request, params CreateExplorerTokenParams)
 	// CreateGoogleAuthorization Begin signing in (or signing up) with Google
 	// (POST /v1/auth/google/authorizations)
 	CreateGoogleAuthorization(w http.ResponseWriter, r *http.Request, params CreateGoogleAuthorizationParams)
@@ -1107,6 +1139,12 @@ func (_ Unimplemented) RevokeApiClientSecret(w http.ResponseWriter, r *http.Requ
 // CreateEmailVerification Verify an email address with its code
 // (POST /v1/auth/email-verifications)
 func (_ Unimplemented) CreateEmailVerification(w http.ResponseWriter, r *http.Request, params CreateEmailVerificationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateExplorerToken A short-lived token for one of the account's sandbox clients, for the API explorer
+// (POST /v1/auth/explorer-tokens)
+func (_ Unimplemented) CreateExplorerToken(w http.ResponseWriter, r *http.Request, params CreateExplorerTokenParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1671,6 +1709,51 @@ func (siw *ServerInterfaceWrapper) CreateEmailVerification(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateEmailVerification(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateExplorerToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateExplorerToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateExplorerTokenParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateExplorerToken(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3555,6 +3638,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/v1/auth/api-clients/{id}", wrapper.GetApiClient)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/auth/explorer-tokens", wrapper.CreateExplorerToken)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/v1/auth/api-clients/{id}/secrets", wrapper.CreateApiClientSecret)
 	})
 	r.Group(func(r chi.Router) {
@@ -4149,6 +4235,104 @@ type CreateEmailVerificationdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CreateEmailVerificationdefaultApplicationProblemPlusJSONResponse) VisitCreateEmailVerificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExplorerTokenRequestObject struct {
+	Params CreateExplorerTokenParams
+	Body   *CreateExplorerTokenJSONRequestBody
+}
+
+type CreateExplorerTokenResponseObject interface {
+	VisitCreateExplorerTokenResponse(w http.ResponseWriter) error
+}
+
+type CreateExplorerToken201JSONResponse ExplorerToken
+
+func (response CreateExplorerToken201JSONResponse) VisitCreateExplorerTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExplorerToken400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateExplorerToken400ApplicationProblemPlusJSONResponse) VisitCreateExplorerTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExplorerToken401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExplorerToken401ApplicationProblemPlusJSONResponse) VisitCreateExplorerTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExplorerToken403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExplorerToken403ApplicationProblemPlusJSONResponse) VisitCreateExplorerTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExplorerToken404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExplorerToken404ApplicationProblemPlusJSONResponse) VisitCreateExplorerTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExplorerTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateExplorerTokendefaultApplicationProblemPlusJSONResponse) VisitCreateExplorerTokenResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -6906,6 +7090,9 @@ type StrictServerInterface interface {
 	// CreateEmailVerification Verify an email address with its code
 	// (POST /v1/auth/email-verifications)
 	CreateEmailVerification(ctx context.Context, request CreateEmailVerificationRequestObject) (CreateEmailVerificationResponseObject, error)
+	// CreateExplorerToken A short-lived token for one of the account's sandbox clients, for the API explorer
+	// (POST /v1/auth/explorer-tokens)
+	CreateExplorerToken(ctx context.Context, request CreateExplorerTokenRequestObject) (CreateExplorerTokenResponseObject, error)
 	// CreateGoogleAuthorization Begin signing in (or signing up) with Google
 	// (POST /v1/auth/google/authorizations)
 	CreateGoogleAuthorization(ctx context.Context, request CreateGoogleAuthorizationRequestObject) (CreateGoogleAuthorizationResponseObject, error)
@@ -7285,6 +7472,39 @@ func (sh *strictHandler) CreateEmailVerification(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateEmailVerificationResponseObject); ok {
 		if err := validResponse.VisitCreateEmailVerificationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateExplorerToken operation middleware
+func (sh *strictHandler) CreateExplorerToken(w http.ResponseWriter, r *http.Request, params CreateExplorerTokenParams) {
+	var request CreateExplorerTokenRequestObject
+
+	request.Params = params
+
+	var body CreateExplorerTokenJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateExplorerToken(ctx, request.(CreateExplorerTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateExplorerToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateExplorerTokenResponseObject); ok {
+		if err := validResponse.VisitCreateExplorerTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

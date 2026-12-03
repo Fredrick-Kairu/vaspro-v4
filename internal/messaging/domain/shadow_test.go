@@ -48,7 +48,7 @@ func diffs(r domain.ShadowResult) string {
 func TestCompareShadow(t *testing.T) {
 	in := shadowInputs(t)
 	long := strings.Repeat("a", 160) + "€" // 161 characters: GSM-7, 162 septets, 2 segments either way
-	ucs := strings.Repeat("ê", 71)        // UCS-2: 2 segments; v3 counted 1 page
+	ucs := strings.Repeat("ê", 71)         // UCS-2: 2 segments; v3 counted 1 page
 	cases := []struct {
 		name   string
 		change func(*domain.V3Record)
@@ -60,7 +60,9 @@ func TestCompareShadow(t *testing.T) {
 		{"pages that don't follow either rule", func(r *domain.V3Record) { r.MessagePages, r.Units = 3, "3" }, "pages:pages:false tokens:tokens:false"},
 		{"units that don't follow v3's pages", func(r *domain.V3Record) { r.Units = "2" }, "tokens:tokens:false"},
 		{"no units recorded", func(r *domain.V3Record) { r.Units = "" }, ""},
-		{"a placeholder network v4 doesn't route yet", func(r *domain.V3Record) { r.Recipients, r.Network, r.NetworkRegex, r.AlertType = "254733000001", "AIRTEL_KE", 2, "TRANSACTIONAL" }, "route:placeholder_route:true"},
+		{"a placeholder network v4 doesn't route yet", func(r *domain.V3Record) {
+			r.Recipients, r.Network, r.NetworkRegex, r.AlertType = "254733000001", "AIRTEL_KE", 2, "TRANSACTIONAL"
+		}, "route:placeholder_route:true"},
 		{"another network", func(r *domain.V3Record) { r.Network = "TELKOM_KE" }, "network:network:false"},
 		{"another network_regex", func(r *domain.V3Record) { r.NetworkRegex = 3 }, "network_regex:network_regex:false"},
 		{"another alert type", func(r *domain.V3Record) { r.AlertType = "INTERNATIONAL" }, "alert_type:alert_type:false"},

@@ -26,6 +26,9 @@ type NewEndpoint struct {
 	URL         string
 	Description string
 	Events      []string // client event types, or "*"
+	// Environment is live (the default) or sandbox: which events the
+	// endpoint receives. Fixed once created (task 8.2d).
+	Environment string
 }
 
 // EndpointChanges are the fields an update changes; nil leaves one as
@@ -48,6 +51,7 @@ type Endpoint struct {
 	DisabledAt     *time.Time
 	DisabledReason string
 	Events         []string
+	Environment    string
 	CreatedBy      uuid.UUID
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
@@ -84,6 +88,13 @@ func (s *Service) CreateEndpoint(ctx context.Context, user, session, tenant uuid
 	if err != nil {
 		return CreatedEndpoint{}, err
 	}
+	environment := in.Environment
+	if environment == "" {
+		environment = domain.EnvLive
+	}
+	if !domain.ValidEnvironment(environment) {
+		return CreatedEndpoint{}, fmt.Errorf("%w: environment is live or sandbox", ErrValidation)
+	}
 	id, err := ids.New()
 	if err != nil {
 		return CreatedEndpoint{}, fmt.Errorf("app: %w", err)
@@ -99,15 +110,15 @@ func (s *Service) CreateEndpoint(ctx context.Context, user, session, tenant uuid
 		if err := q.LockTenantEndpoints(ctx, tenant); err != nil {
 			return fmt.Errorf("app: locking the account's endpoints: %w", err)
 		}
-		n, err := q.CountEndpoints(ctx)
+		n, err := q.CountEndpoints(ctx, environment)
 		if err != nil {
 			return fmt.Errorf("app: counting endpoints: %w", err)
 		}
 		if n >= int64(s.maxEnd) {
-			return fmt.Errorf("%w: an account has at most %d webhook endpoints; delete one first", ErrValidation, s.maxEnd)
+			return fmt.Errorf("%w: an account has at most %d %s webhook endpoints; delete one first", ErrValidation, s.maxEnd, environment)
 		}
 		row, err := q.CreateEndpoint(ctx, store.CreateEndpointParams{
-			ID: id, TenantID: tenant, Url: in.URL, Description: desc, CreatedBy: user,
+			ID: id, TenantID: tenant, Url: in.URL, Description: desc, CreatedBy: user, Environment: environment,
 		})
 		if err != nil {
 			return fmt.Errorf("app: creating the endpoint: %w", err)
@@ -510,7 +521,7 @@ func toEndpoint(r store.WebhooksEndpoint, events []string) Endpoint {
 	return Endpoint{
 		ID: r.ID, TenantID: r.TenantID, URL: r.Url, Description: r.Description.String, Status: r.Status,
 		VerifiedAt: timePtr(r.VerifiedAt), FailingSince: timePtr(r.FailingSince), DisabledAt: timePtr(r.DisabledAt),
-		DisabledReason: r.DisabledReason.String, Events: events, CreatedBy: r.CreatedBy,
+		DisabledReason: r.DisabledReason.String, Events: events, Environment: r.Environment, CreatedBy: r.CreatedBy,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }

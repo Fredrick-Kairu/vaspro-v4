@@ -54,6 +54,7 @@ func startService(t *testing.T, name, httpAddr string, env ...string) {
 // gateBackends are the services the gate's gateway routes to.
 type gateBackends struct {
 	identity, accounts, ledger, payments, webhooks string
+	contacts, messaging                            string // unreachable when empty
 }
 
 // newGateGateway is the gateway in front of every real backend.
@@ -69,14 +70,20 @@ func newGateGateway(t *testing.T, b gateBackends, logger *slog.Logger) http.Hand
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sessions.Close() })
+	orNone := func(u string) string {
+		if u == "" {
+			return "http://127.0.0.1:1"
+		}
+		return u
+	}
 	svc, err := New(Config{
 		IdentityBaseURL: b.identity, IdentityOpenAPIPath: filepath.Join(root, "docs/api/identity.yaml"),
 		AccountsBaseURL: b.accounts, AccountsOpenAPIPath: filepath.Join(root, "docs/api/accounts.yaml"),
 		LedgerBaseURL: b.ledger, LedgerOpenAPIPath: filepath.Join(root, "docs/api/ledger.yaml"),
 		PaymentsBaseURL: b.payments, PaymentsOpenAPIPath: filepath.Join(root, "docs/api/payments.yaml"),
 		WebhooksBaseURL: b.webhooks, WebhooksOpenAPIPath: filepath.Join(root, "docs/api/webhooks.yaml"),
-		ContactsBaseURL: "http://127.0.0.1:1", ContactsOpenAPIPath: filepath.Join(root, "docs/api/contacts.yaml"),
-		MessagingBaseURL: "http://127.0.0.1:1", MessagingOpenAPIPath: filepath.Join(root, "docs/api/messaging.yaml"),
+		ContactsBaseURL: orNone(b.contacts), ContactsOpenAPIPath: filepath.Join(root, "docs/api/contacts.yaml"),
+		MessagingBaseURL: orNone(b.messaging), MessagingOpenAPIPath: filepath.Join(root, "docs/api/messaging.yaml"),
 	}, testkit.StartRedis(t), clock.Real{}, logger, nil, sessions)
 	if err != nil {
 		t.Fatalf("gateway.New: %v", err)
@@ -145,6 +152,7 @@ func TestGateway_Phase5ExitGate_EndToEnd(t *testing.T) {
 	natsURL := testkit.StartNATSURL(t) // one bus for every service but identity
 
 	identityGRPC, accountsGRPC, ledgerGRPC := freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t)
+	webhooksGRPC := freeTCPAddr(t)
 	accountsHTTP, ledgerHTTP, paymentsHTTP, webhooksHTTP := freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t)
 	packsDir := filepath.Join(root, "packs")
 	dsn := func(schema string) string {
@@ -154,7 +162,7 @@ func TestGateway_Phase5ExitGate_EndToEnd(t *testing.T) {
 
 	startService(t, "accounts", accountsHTTP,
 		"ACCOUNTS_DATABASE_URL="+dsn("accounts"), "ACCOUNTS_NATS_URL="+natsURL, "ACCOUNTS_HTTP_ADDR="+accountsHTTP,
-		"ACCOUNTS_GRPC_ADDR="+accountsGRPC, "ACCOUNTS_PACKS_DIR="+packsDir, "ACCOUNTS_IDENTITY_GRPC_ADDR="+identityGRPC,
+		"ACCOUNTS_GRPC_ADDR="+accountsGRPC, "ACCOUNTS_PACKS_DIR="+packsDir, "ACCOUNTS_IDENTITY_GRPC_ADDR="+identityGRPC, "ACCOUNTS_LEDGER_GRPC_ADDR="+ledgerGRPC, "ACCOUNTS_WEBHOOKS_GRPC_ADDR="+webhooksGRPC,
 		"ACCOUNTS_KYC_PROVIDER=fake", "ACCOUNTS_KYC_FAKE_URL="+vendor.URL(), "ACCOUNTS_KYC_WEBHOOK_SECRET="+kycSecret)
 	identityURL := startRealIdentityWithLogs(t, smtp.Addr(), nil,
 		"IDENTITY_ACCOUNTS_GRPC_ADDR="+accountsGRPC, "IDENTITY_GRPC_ADDR="+identityGRPC)
@@ -182,7 +190,7 @@ func TestGateway_Phase5ExitGate_EndToEnd(t *testing.T) {
 		"PAYMENTS_DARAJA_CALLBACK_CIDRS=127.0.0.1/32", "PAYMENTS_CHECKOUT_SECRET="+randomBase64Key(t),
 		"PAYMENTS_SWEEP_INTERVAL=500ms")
 	startService(t, "webhooks", webhooksHTTP,
-		"WEBHOOKS_DATABASE_URL="+dsn("webhooks"), "WEBHOOKS_NATS_URL="+natsURL, "WEBHOOKS_HTTP_ADDR="+webhooksHTTP,
+		"WEBHOOKS_DATABASE_URL="+dsn("webhooks"), "WEBHOOKS_NATS_URL="+natsURL, "WEBHOOKS_HTTP_ADDR="+webhooksHTTP, "WEBHOOKS_GRPC_ADDR="+webhooksGRPC,
 		"WEBHOOKS_ACCOUNTS_GRPC_ADDR="+accountsGRPC, "WEBHOOKS_IDENTITY_GRPC_ADDR="+identityGRPC,
 		"WEBHOOKS_SECRETS_KMS_KEY="+randomBase64Key(t), "WEBHOOKS_SECRET_FINGERPRINT_KEY="+randomBase64Key(t),
 		"WEBHOOKS_ALLOW_INSECURE_URLS=true", "WEBHOOKS_PACKS_DIR="+packsDir,

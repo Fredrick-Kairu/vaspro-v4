@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/messaging/adapters"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/messaging/app"
@@ -100,8 +101,19 @@ func TestSandbox_Outcomes(t *testing.T) {
 	for _, n := range []string{"01", "50", "60", "70", "80", "90"} {
 		ids[n] = send("+2547000000" + n)
 	}
-	if len(h.ledger.Holds()) != 0 {
-		t.Fatal("a sandbox message held tokens")
+	// Each holds 1 token of sandbox money (XTS, task 8.2b); the first
+	// one's hold bought the wallet's starting 1,000 tokens.
+	holds := h.ledger.Holds()
+	if len(holds) != 6 {
+		t.Fatalf("%d holds, want one per message", len(holds))
+	}
+	for _, hd := range holds {
+		if hd.Currency != "XTS" || !hd.Tokens.Equal(decimal.NewFromInt(1)) {
+			t.Fatalf("a sandbox hold %+v", hd)
+		}
+	}
+	if h.ledger.AutoBuys() != 1 {
+		t.Fatalf("%d auto-buys", h.ledger.AutoBuys())
 	}
 
 	engine := messagingdeps.NewEngine()
@@ -161,7 +173,7 @@ func TestSandbox_Outcomes(t *testing.T) {
 		t.Fatal("the engine was handed a sandbox message")
 	}
 
-	t.Run("settled without the ledger", func(t *testing.T) {
+	t.Run("settled through the ledger, as live messages are", func(t *testing.T) {
 		// Each was settled as it became final; the sweep finds none left.
 		if n, err := h.svc.SettleHolds(ctx, 100); err != nil || n != 0 {
 			t.Fatalf("the sweep settled %d, %v", n, err)
@@ -169,9 +181,12 @@ func TestSandbox_Outcomes(t *testing.T) {
 		if n := h.count(t, `SELECT count(*) FROM messages WHERE environment = 'sandbox' AND hold_settled_at IS NULL`); n != 0 {
 			t.Fatalf("%d not marked settled", n)
 		}
-		for _, id := range ids {
-			if h.ledger.SettleCalls(holdOf(id)) != 0 {
-				t.Fatal("the ledger was asked to settle a sandbox message")
+		// Delivered messages charged their token; failures and the expiry
+		// released (KE: expired not billable).
+		for n, want := range map[string]string{"01": "1", "80": "1", "50": "0", "60": "0", "70": "0", "90": "0"} {
+			got, ok := h.ledger.SettledAs(holdOf(ids[n]))
+			if !ok || got.Tokens.String() != want {
+				t.Errorf("%s settled %+v (%v), want %s tokens", n, got, ok, want)
 			}
 		}
 	})
@@ -293,8 +308,9 @@ func TestSandbox_Rules(t *testing.T) {
 }
 
 // TestSandbox_Campaign: a sandbox credential's campaign is checked
-// against the sandbox cap, holds nothing, refuses numbers outside the
-// block, goes to the simulator and settles without the ledger.
+// against the sandbox cap, holds sandbox money (XTS) per batch, refuses
+// numbers outside the block, goes to the simulator and settles through
+// the ledger (task 8.2b).
 func TestSandbox_Campaign(t *testing.T) {
 	ctx := context.Background()
 	h := campaignHarness(t)
@@ -307,9 +323,32 @@ func TestSandbox_Campaign(t *testing.T) {
 	}
 	h.drive(t)
 	msgs := h.campaignMessages(t, c.ID)
-	if msgs["+254712000001"] != "rejected VAL-4029" || msgs[reserved(1)] != "accepted" || len(h.ledger.Holds()) != 0 {
-		t.Fatalf("%v, %d holds", msgs, len(h.ledger.Holds()))
+	if msgs["+254712000001"] != "rejected VAL-4029" || msgs[reserved(1)] != "accepted" {
+		t.Fatalf("%v", msgs)
 	}
+	holds := h.ledger.Holds()
+	if len(holds) != 1 {
+		t.Fatalf("%d holds, want the one batch's", len(holds))
+	}
+	for _, hd := range holds {
+		if hd.Currency != "XTS" || hd.Ref.Type != "message_batch" || !hd.Tokens.Equal(decimal.NewFromInt(2)) {
+			t.Fatalf("the batch's hold %+v", hd)
+		}
+	}
+	t.Run("each message of the batch shows the batch's auto-buy", func(t *testing.T) {
+		var id uuid.UUID
+		if err := h.super.QueryRow(ctx, `SELECT id FROM messages WHERE campaign_id = $1 AND recipient = $2`, c.ID, reserved(1)).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		m, err := h.svc.GetMessage(ctx, h.sandboxClient(), h.tenant, id)
+		if err != nil || m.AutoBuy == nil || !m.AutoBuy.Tokens.Equal(decimal.NewFromInt(1000)) || m.AutoBuy.Currency != "XTS" {
+			t.Fatalf("%+v, %v", m.AutoBuy, err)
+		}
+		tl, err := h.svc.MessageTimeline(ctx, h.sandboxClient(), h.tenant, id)
+		if err != nil || len(tl) == 0 || tl[0].Kind != app.TimelineAutoBuy {
+			t.Fatalf("the timeline %+v, %v", tl, err)
+		}
+	})
 	if res := h.handOffBatches(t, messagingdeps.NewEngine()); res.Claimed != 0 {
 		t.Fatal("the live hand-off took a sandbox batch")
 	}
@@ -324,8 +363,9 @@ func TestSandbox_Campaign(t *testing.T) {
 		t.Fatalf("settled %d, %v", n, err)
 	}
 	for _, b := range h.batches(t, c.ID) {
-		if h.ledger.SettleCalls(batchHold(b.ID)) != 0 || b.Status != "settled" {
-			t.Fatalf("batch %+v settled through the ledger", b)
+		got, ok := h.ledger.SettledAs(batchHold(b.ID))
+		if !ok || got.Tokens.String() != "1" || got.Events != 1 || b.Status != "settled" {
+			t.Fatalf("batch %+v settled %+v (%v): one delivered, one failed", b, got, ok)
 		}
 	}
 	if _, err := h.svc.GetCampaign(ctx, h.client(), h.tenant, c.ID); !errors.Is(err, app.ErrNotFound) {
@@ -339,4 +379,50 @@ func domainCorrelator(s string) (domain.Correlator, error) {
 		return domain.Correlator{}, err
 	}
 	return domain.NewCorrelator(n)
+}
+
+// TestSandbox_AutoBuyIsShown: the sandbox wallet's starting auto-buy
+// pays for the first send, and the message says so, on the send's
+// answer and in its timeline, never silently (task 8.2b, OQ-36).
+func TestSandbox_AutoBuyIsShown(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.accounts.Set(h.tenant, sandboxAccount())
+	client := h.sandboxClient()
+
+	first, err := h.svc.SendMessage(ctx, client, h.tenant, sms(reserved(1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := first.AutoBuy
+	if b == nil || !b.Tokens.Equal(decimal.NewFromInt(1000)) || b.CostMinor != 80000 || b.Currency != "XTS" || b.TransactionID == uuid.Nil {
+		t.Fatalf("the first send's auto-buy %+v", b)
+	}
+	read, err := h.svc.GetMessage(ctx, client, h.tenant, first.ID)
+	if err != nil || read.AutoBuy == nil || read.AutoBuy.TransactionID != b.TransactionID {
+		t.Fatalf("read back %+v, %v", read.AutoBuy, err)
+	}
+	tl, err := h.svc.MessageTimeline(ctx, client, h.tenant, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tl) < 2 || tl[0].Kind != app.TimelineAutoBuy || !tl[0].Tokens.Equal(decimal.NewFromInt(1000)) || tl[0].CostMinor != 80000 || tl[1].Status != "accepted" {
+		t.Fatalf("the timeline starts %+v", tl)
+	}
+
+	second, err := h.svc.SendMessage(ctx, client, h.tenant, sms(reserved(2)))
+	if err != nil || second.AutoBuy != nil {
+		t.Fatalf("a send the wallet already covers shows a purchase: %+v, %v", second.AutoBuy, err)
+	}
+	if tl, _ := h.svc.MessageTimeline(ctx, client, h.tenant, second.ID); len(tl) == 0 || tl[0].Kind == app.TimelineAutoBuy {
+		t.Fatalf("the second's timeline %+v", tl)
+	}
+
+	t.Run("with the rule turned off, the first send is BAL-4002", func(t *testing.T) {
+		h2 := newHarness(t)
+		h2.accounts.Set(h2.tenant, sandboxAccount())
+		h2.ledger.NoSandboxAutoBuy()
+		_, err := h2.svc.SendMessage(ctx, h2.sandboxClient(), h2.tenant, sms(reserved(1)))
+		wantRefused(t, err, problem.BAL4002)
+	})
 }

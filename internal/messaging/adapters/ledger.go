@@ -20,7 +20,9 @@ import (
 // the rate, and token holds on the client's SMS wallet.
 type Ledger interface {
 	RateFor(ctx context.Context, q RateQuery) (decimal.Decimal, error)
-	HoldTokens(ctx context.Context, h TokenHold) error
+	// HoldTokens also returns the purchase the wallet's auto-buy rule
+	// made first, if it made one (task 8.2b).
+	HoldTokens(ctx context.Context, h TokenHold) (*AutoBuy, error)
 	// SettleHold captures tokens for events billable messages, or
 	// releases the whole hold when tokens is zero.
 	SettleHold(ctx context.Context, tenant uuid.UUID, ref HoldRef, tokens decimal.Decimal, events int64) error
@@ -65,6 +67,13 @@ type TokenHold struct {
 	Currency  string
 	Tokens    decimal.Decimal
 	ExpiresAt time.Time
+}
+
+// AutoBuy is what a hold's auto-buy bought, in the wallet's currency.
+type AutoBuy struct {
+	Tokens        decimal.Decimal
+	CostMinor     int64
+	TransactionID uuid.UUID
 }
 
 // smsService is the ledger's service code for SMS tokens.
@@ -113,14 +122,29 @@ func (l *GRPCLedger) RateFor(ctx context.Context, q RateQuery) (decimal.Decimal,
 
 // HoldTokens implements Ledger. A repeat of the same hold is the
 // ledger's replay.
-func (l *GRPCLedger) HoldTokens(ctx context.Context, h TokenHold) error {
-	_, err := l.client.PlaceHold(ctx, &ledgerv1.PlaceHoldRequest{
+func (l *GRPCLedger) HoldTokens(ctx context.Context, h TokenHold) (*AutoBuy, error) {
+	resp, err := l.client.PlaceHold(ctx, &ledgerv1.PlaceHoldRequest{
 		TenantId:      h.Tenant.String(),
 		Account:       &ledgerv1.AccountRef{Type: "service_wallet", ServiceCode: smsService, Currency: h.Currency},
 		ReferenceType: h.Ref.Type, ReferenceId: h.Ref.ID.String(),
 		Tokens: h.Tokens.String(), ExpiresAtUnix: h.ExpiresAt.Unix(),
 	})
-	return ledgerError("hold", err)
+	if err != nil {
+		return nil, ledgerError("hold", err)
+	}
+	b := resp.GetAutoBuy()
+	if b == nil {
+		return nil, nil
+	}
+	tokens, err := decimal.NewFromString(b.GetTokens())
+	if err != nil {
+		return nil, fmt.Errorf("adapters: the ledger's auto-buy tokens %q: %w", b.GetTokens(), err)
+	}
+	txn, err := uuid.Parse(b.GetTransactionId())
+	if err != nil {
+		return nil, fmt.Errorf("adapters: the ledger's auto-buy transaction: %w", err)
+	}
+	return &AutoBuy{Tokens: tokens, CostMinor: b.GetCostMinor(), TransactionID: txn}, nil
 }
 
 // SettleHold implements Ledger.

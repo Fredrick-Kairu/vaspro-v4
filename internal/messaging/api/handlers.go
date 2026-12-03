@@ -76,6 +76,24 @@ func toAPIMessage(m app.Message) Message {
 	if m.CampaignID != uuid.Nil {
 		out.CampaignId = str(m.CampaignID.String())
 	}
+	if m.ExplorerUser != uuid.Nil {
+		out.ExplorerUserId = str(m.ExplorerUser.String())
+	}
+	self := "/v1/messaging/tenants/" + m.TenantID.String() + "/messages/" + out.Id
+	out.Links = &struct {
+		Balances *string `json:"balances,omitempty"`
+		Self     string  `json:"self"`
+		Timeline string  `json:"timeline"`
+	}{Self: self, Timeline: self + "/timeline"}
+	if b := m.AutoBuy; b != nil {
+		out.AutoBuy = &struct {
+			CostMinor     int64  `json:"cost_minor"`
+			Currency      string `json:"currency"`
+			Tokens        string `json:"tokens"`
+			TransactionId string `json:"transaction_id"`
+		}{CostMinor: b.CostMinor, Currency: b.Currency, Tokens: b.Tokens.String(), TransactionId: b.TransactionID.String()}
+		out.Links.Balances = str("/v1/ledger/tenants/" + m.TenantID.String() + "/balances")
+	}
 	for _, t := range []struct {
 		v   *time.Time
 		dst **time.Time
@@ -288,6 +306,9 @@ func (h *Handlers) GetMessageTimeline(ctx context.Context, req GetMessageTimelin
 		case app.TimelineReport:
 			effect := TimelineEntryEffect(e.Effect)
 			x.ReportType, x.Outcome, x.Stat, x.Err, x.Effect = &e.ReportType, str(e.Outcome), str(e.Stat), str(e.Err), &effect
+		case app.TimelineAutoBuy:
+			cost := e.CostMinor
+			x.Tokens, x.CostMinor, x.Currency, x.TransactionId = str(e.Tokens.String()), &cost, str(e.Currency), str(e.TransactionID.String())
 		}
 		out.Entries = append(out.Entries, x)
 	}

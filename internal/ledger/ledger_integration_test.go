@@ -73,7 +73,7 @@ func TestService_RunsAndRelaysWalletCredited(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := ledger.Config{HTTPAddr: freeAddr(t), GRPCAddr: freeAddr(t), SettlementWindow: time.Second}
-	svc := ledger.New(cfg, pool, b, staffcheck.New(), tenantcheck.New(), map[string]*packs.Pack{"KE": ke})
+	svc := ledger.New(cfg, pool, b, staffcheck.New(), tenantcheck.New(), map[string]*packs.Pack{"KE": ke}, nil)
 	done := make(chan error, 1)
 	go func() { done <- svc.Run(ctx) }()
 

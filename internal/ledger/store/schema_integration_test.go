@@ -77,7 +77,7 @@ func TestCurrencies_Seeded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"KES:2", "TZS:2", "UGX:0"}
+	want := []string{"KES:2", "TZS:2", "UGX:0", "XTS:2"} // XTS: sandbox money (task 8.2b)
 	if len(got) != len(want) {
 		t.Fatalf("currencies = %v, want %v", got, want)
 	}

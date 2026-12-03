@@ -28,6 +28,11 @@ type Delivery struct {
 	ReplayOf      *uuid.UUID
 	CreatedAt     time.Time
 	CompletedAt   *time.Time
+	// Environment is its endpoint's, live or sandbox (task 8.4).
+	Environment string
+	// LastAttempt is the latest attempt, on the log's rows; nil before the
+	// first.
+	LastAttempt *AttemptSummary
 }
 
 // ReplayDelivery sends a delivery again (credentials:manage; data model
@@ -63,6 +68,7 @@ func (s *Service) ReplayDelivery(ctx context.Context, user, tenant, id uuid.UUID
 			return fmt.Errorf("app: queueing the replay: %w", err)
 		}
 		out = toDelivery(r)
+		out.Environment = ep.Environment
 		return nil
 	})
 	if err != nil {

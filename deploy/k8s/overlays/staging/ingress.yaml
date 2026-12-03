@@ -1,0 +1,22 @@
+# The gateway, the only service reachable from outside (task 8.7). The
+# host is a stand-in: set staging's real one with
+#   kustomize edit set ... / a patch, as docs/runbooks/staging.md says,
+# with its certificate in the Secret vaspro-tls.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gateway
+spec:
+  tls:
+    - hosts: [api.staging.example.invalid]
+      secretName: vaspro-tls
+  rules:
+    - host: api.staging.example.invalid
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway
+                port: {name: http}

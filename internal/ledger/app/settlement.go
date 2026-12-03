@@ -127,9 +127,9 @@ func (s *Service) settleWallet(ctx context.Context, tenant, walletID uuid.UUID, 
 		return uuid.Nil, fmt.Errorf("app: reading the wallet: %w", err)
 	}
 	key := accountKey(wallet)
-	vaspro := []domain.AccountKey{
-		{Type: domain.Revenue, ServiceCode: key.ServiceCode, Currency: key.Currency},
-		{Type: domain.TaxPayable, Currency: key.Currency},
+	vaspro := []domain.AccountKey{{Type: domain.Revenue, ServiceCode: key.ServiceCode, Currency: key.Currency}}
+	if !domain.IsSandboxCurrency(key.Currency) { // sandbox money carries no VAT (task 8.2b)
+		vaspro = append(vaspro, domain.AccountKey{Type: domain.TaxPayable, Currency: key.Currency})
 	}
 	var batch uuid.UUID
 	err := s.withSystemAccounts(ctx, vaspro, func() error {
@@ -164,16 +164,24 @@ func (s *Service) settleWalletInTx(ctx context.Context, tx pgx.Tx, tenant uuid.U
 		refs[i] = map[string]any{"reference_type": h.ReferenceType, "reference_id": h.ReferenceID}
 	}
 
-	pack, err := s.packForCurrency(key.Currency)
-	if err != nil {
-		return uuid.Nil, err
+	// Sandbox money (XTS) has no country pack and no VAT: its usage is all
+	// revenue (task 8.2b, data model §12).
+	sandbox := domain.IsSandboxCurrency(key.Currency)
+	var rate money.VATRateBasisPoints
+	inclusive := true
+	var currency money.Currency
+	if !sandbox {
+		pack, err := s.packForCurrency(key.Currency)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		taxRate, err := q.GetTaxRateAt(ctx, store.GetTaxRateAtParams{CountryCode: pack.CountryCode, TaxCode: vatCode, EffectiveFrom: pgtype.Date{Time: end, Valid: true}})
+		if err != nil {
+			return uuid.Nil, fmt.Errorf("app: no %s VAT rate for %s: %w", pack.CountryCode, end.Format(time.DateOnly), err)
+		}
+		rate = money.VATRateBasisPoints(toDecimal(taxRate.Rate).Shift(4).IntPart())
+		inclusive, currency = pack.Tax.VATInclusiveByDefault, pack.Currency
 	}
-	taxRate, err := q.GetTaxRateAt(ctx, store.GetTaxRateAtParams{CountryCode: pack.CountryCode, TaxCode: vatCode, EffectiveFrom: pgtype.Date{Time: end, Valid: true}})
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("app: no %s VAT rate for %s: %w", pack.CountryCode, end.Format(time.DateOnly), err)
-	}
-	rate := money.VATRateBasisPoints(toDecimal(taxRate.Rate).Shift(4).IntPart())
-	inclusive := pack.Tax.VATInclusiveByDefault
 	revenue := domain.AccountKey{Type: domain.Revenue, ServiceCode: key.ServiceCode, Currency: key.Currency}
 	taxPayable := domain.AccountKey{Type: domain.TaxPayable, Currency: key.Currency}
 	mainKey := domain.AccountKey{Type: domain.MainWallet, Currency: key.Currency}
@@ -222,9 +230,11 @@ func (s *Service) settleWalletInTx(ctx context.Context, tx pgx.Tx, tenant uuid.U
 	if !inclusive {
 		mainAvailable = locked[main.ID].BalanceMinor - locked[main.ID].HeldMinor
 	}
-	split, err := domain.SplitUsage(value, rate, inclusive, mainAvailable, pack.Currency)
-	if err != nil {
-		return uuid.Nil, err
+	split := domain.UsageSplit{Revenue: value}
+	if !sandbox {
+		if split, err = domain.SplitUsage(value, rate, inclusive, mainAvailable, currency); err != nil {
+			return uuid.Nil, err
+		}
 	}
 
 	lines := []domain.Line{{Account: key, Direction: domain.Debit, AmountMinor: value, Tokens: tokens.String()}}
@@ -265,7 +275,7 @@ func (s *Service) settleWalletInTx(ctx context.Context, tx pgx.Tx, tenant uuid.U
 	}
 	env, err := platformevents.New(eventID, "usage.posted", 1, tenant, now, "", map[string]any{
 		"tenant_id": tenant, "account_id": wallet.ID, "batch_id": batchID, "transaction_id": posted.TransactionID,
-		"service_code": key.ServiceCode, "currency": key.Currency,
+		"service_code": key.ServiceCode, "currency": key.Currency, "environment": environmentOf(key.Currency),
 		"window_start": start.Format(time.RFC3339), "window_end": end.Format(time.RFC3339),
 		"events": events, "tokens": tokens.String(), "value_minor": value,
 		"revenue_minor": split.Revenue, "vat_minor": split.VAT, "vat_inclusive": inclusive,

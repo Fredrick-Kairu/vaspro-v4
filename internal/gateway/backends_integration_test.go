@@ -5,7 +5,10 @@ package gateway
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
@@ -104,12 +107,18 @@ func newBackendsGatewayWithLog(t *testing.T, logger *slog.Logger, identity, acco
 		MessagingBaseURL:     messaging.URL,
 		MessagingOpenAPIPath: filepath.Join(root, "docs/api/messaging.yaml"),
 	}
+	if backendsConfig != nil {
+		backendsConfig(&cfg)
+	}
 	svc, err := New(cfg, testkit.StartRedis(t), clock.Real{}, logger, nil, sessions)
 	if err != nil {
 		t.Fatalf("gateway.New: %v", err)
 	}
 	return svc.Router()
 }
+
+// backendsConfig, when set, changes the next harness gateway's Config.
+var backendsConfig func(*Config)
 
 func send(t *testing.T, h http.Handler, method, path string, headers map[string]string, body any) (int, map[string]any) {
 	t.Helper()
@@ -794,5 +803,164 @@ func TestGatewayBackends_MessagingReports(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), token) {
 		t.Fatal("the path token is in the gateway's log")
+	}
+}
+
+// TestGatewayBackends_PaymentsClients (task 8.2c): payments' top-ups and
+// checkout links take an API client's token with the scope the spec
+// names, and the client, its account and its environment are forwarded;
+// the dashboard's other payments operations still take sessions only.
+func TestGatewayBackends_PaymentsClients(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jwks := newTestJWKSServer(t, "kid-1", pub)
+	identity := &recordingBackend{}
+	identity.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/.well-known/jwks.json" {
+			resp, err := http.Get(jwks.URL) //nolint:gosec,noctx // the test's own JWKS server
+			if err != nil {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
+			defer func() { _ = resp.Body.Close() }()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.Copy(w, resp.Body)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(identity.Close)
+	accounts, ledger, payments := newRecordingBackend(t), newRecordingBackend(t), newRecordingBackend(t)
+	gw := newBackendsGateway(t, identity, accounts, fakeSessions{}, ledger, payments)
+
+	tenant := "0193a5f2-0000-7000-8000-000000000001"
+	token := func(scope string) string {
+		o := defaultTokenOpts("kid-1")
+		o.clientID, o.tenantID, o.scope, o.environment, o.ipAllowlist = "client-9", tenant, scope, "sandbox", "192.0.2.0/24"
+		return signTestToken(t, priv, o)
+	}
+	topups := "/v1/payments/tenants/" + tenant + "/topups"
+	body := map[string]any{"amount_minor": 10000, "payer_phone": "+254700000001"}
+	auth := func(tok string) map[string]string {
+		return map[string]string{"Authorization": "Bearer " + tok, "Idempotency-Key": uuid.NewString(), headerClientID: "spoofed"}
+	}
+
+	t.Run("payments:topup reaches payments as the client, in sandbox", func(t *testing.T) {
+		status, got := send(t, gw, http.MethodPost, topups, auth(token("payments:topup")), body)
+		if status != http.StatusOK {
+			t.Fatalf("%d %v", status, got)
+		}
+		req := payments.last(t)
+		if req.Header.Get(headerClientID) != "client-9" || req.Header.Get("X-Vaspro-Tenant-Id") != tenant ||
+			req.Header.Get("X-Vaspro-Environment") != "sandbox" || req.Header.Get("Authorization") != "" {
+			t.Fatalf("forwarded client %q tenant %q env %q auth %q", req.Header.Get(headerClientID),
+				req.Header.Get("X-Vaspro-Tenant-Id"), req.Header.Get("X-Vaspro-Environment"), req.Header.Get("Authorization"))
+		}
+	})
+	for name, c := range map[string]struct {
+		method, path, scope string
+		body                any
+	}{
+		"a top-up without payments:topup":           {http.MethodPost, topups, "payments:checkout", body},
+		"a link without payments:checkout":          {http.MethodPost, "/v1/payments/tenants/" + tenant + "/checkout-links", "payments:topup", map[string]any{"amount_minor": 10000}},
+		"a session-only operation (top-up details)": {http.MethodGet, "/v1/payments/tenants/" + tenant + "/topup-details", "payments:topup payments:checkout", nil},
+	} {
+		t.Run(name+" is AUTH-4014, never reaching payments", func(t *testing.T) {
+			before := payments.count()
+			status, got := send(t, gw, c.method, c.path, auth(token(c.scope)), c.body)
+			if status != http.StatusForbidden || got["code"] != "AUTH-4014" || payments.count() != before {
+				t.Fatalf("%d %v", status, got)
+			}
+		})
+	}
+}
+
+// TestGatewayBackends_Notices: the gateway answers GET /v1/notices
+// itself, for a signed-in user (task 8.1, ADR 0015). Nothing is
+// deprecated in the specs today, so the list is empty.
+func TestGatewayBackends_Notices(t *testing.T) {
+	identity, accounts := newRecordingBackend(t), newRecordingBackend(t)
+	sessions := fakeSessions{"sess_good": {"11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"}}
+	gw := newBackendsGateway(t, identity, accounts, sessions)
+
+	status, body := send(t, gw, http.MethodGet, "/v1/notices", map[string]string{"Authorization": "Bearer sess_good"}, nil)
+	if list, ok := body["notices"].([]any); status != http.StatusOK || !ok || len(list) != 0 {
+		t.Fatalf("got %d %v", status, body)
+	}
+	if status, _ := send(t, gw, http.MethodGet, "/v1/notices", nil, nil); status != http.StatusUnauthorized {
+		t.Fatalf("no session: %d", status)
+	}
+	if identity.count() != 0 {
+		t.Fatal("the gateway forwarded /v1/notices to identity")
+	}
+}
+
+// TestGatewayBackends_CORS: the portal calls the gateway from its own
+// origin (task 8.3, OQ-40). Only the configured origins get CORS
+// headers, on every /v1 route; a preflight is answered before any
+// credential is asked for; the headers a page needs to read are exposed.
+func TestGatewayBackends_CORS(t *testing.T) {
+	backendsConfig = func(c *Config) { c.CORSOrigins = []string{"https://portal.example.test", "http://localhost:5173"} }
+	defer func() { backendsConfig = nil }()
+	identity, accounts, messaging := newRecordingBackend(t), newRecordingBackend(t), newRecordingBackend(t)
+	sessions := fakeSessions{"sess_good": {"11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"}}
+	gw := newBackendsGateway(t, identity, accounts, sessions, newRecordingBackend(t), newRecordingBackend(t), newRecordingBackend(t), newRecordingBackend(t), messaging)
+	path := "/v1/messaging/tenants/" + uuid.NewString() + "/messages"
+
+	preflight := func(origin string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodOptions, path, nil)
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Access-Control-Request-Method", http.MethodPost)
+		req.Header.Set("Access-Control-Request-Headers", "authorization, content-type, idempotency-key")
+		rec := httptest.NewRecorder()
+		gw.ServeHTTP(rec, req)
+		return rec
+	}
+	rec := preflight("https://portal.example.test")
+	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != "https://portal.example.test" ||
+		!strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), "Idempotency-Key") ||
+		!strings.Contains(rec.Header().Get("Access-Control-Allow-Methods"), "PATCH") || rec.Header().Get("Access-Control-Max-Age") != "600" {
+		t.Fatalf("preflight %d %v", rec.Code, rec.Header())
+	}
+	if messaging.count() != 0 {
+		t.Fatal("the preflight reached messaging")
+	}
+	if rec := preflight("https://evil.example.test"); rec.Header().Get("Access-Control-Allow-Origin") != "" || rec.Header().Get("Access-Control-Allow-Methods") != "" {
+		t.Fatalf("an unlisted origin got %v", rec.Header())
+	}
+
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.Header.Set("Origin", "http://localhost:5173")
+	req.Header.Set("Authorization", "Bearer sess_good")
+	rec = httptest.NewRecorder()
+	gw.ServeHTTP(rec, req)
+	if rec.Header().Get("Access-Control-Allow-Origin") != "http://localhost:5173" || rec.Header().Get("Access-Control-Allow-Credentials") != "" ||
+		!strings.Contains(rec.Header().Get("Access-Control-Expose-Headers"), "Retry-After") ||
+		!strings.Contains(rec.Header().Get("Access-Control-Expose-Headers"), "Sunset") {
+		t.Fatalf("a call from the portal: %v", rec.Header())
+	}
+	if rec := httptest.NewRecorder(); true {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.Header.Set("Origin", "http://localhost:5173")
+		gw.ServeHTTP(rec, r)
+		if rec.Code != http.StatusUnauthorized || rec.Header().Get("Access-Control-Allow-Origin") == "" {
+			t.Fatalf("a refusal must still carry CORS headers, so the page can read it: %d %v", rec.Code, rec.Header())
+		}
+	}
+}
+
+// TestGatewayBackends_NoCORSByDefault: with no origins configured the
+// gateway sends no CORS headers.
+func TestGatewayBackends_NoCORSByDefault(t *testing.T) {
+	identity, accounts := newRecordingBackend(t), newRecordingBackend(t)
+	gw := newBackendsGateway(t, identity, accounts, fakeSessions{})
+	req := httptest.NewRequest(http.MethodGet, "/v1/notices", nil)
+	req.Header.Set("Origin", "https://portal.example.test")
+	rec := httptest.NewRecorder()
+	gw.ServeHTTP(rec, req)
+	if rec.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("CORS with no origins configured: %v", rec.Header())
 	}
 }

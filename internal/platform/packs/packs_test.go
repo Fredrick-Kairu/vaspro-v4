@@ -556,3 +556,36 @@ func TestParse_RateCards(t *testing.T) {
 		}
 	}
 }
+
+// TestParse_APITopups: KE's guardrails on live API top-ups (task 8.2c-2,
+// OQ-38): a per-request maximum and a rate limit per account.
+func TestParse_APITopups(t *testing.T) {
+	schema := readFile(t, realSchemaPath)
+	p, err := packs.Parse(schema, readFile(t, realKEPackPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.APITopups == nil || p.APITopups.MaxAmountMinor != 15000000 || p.APITopups.PerHour != 10 {
+		t.Fatalf("KE's API top-up guardrails %+v", p.APITopups)
+	}
+	base := string(readFile(t, realKEPackPath))
+	const block = "api_topups:\n  max_amount_minor: 15000000\n  per_hour: 10\n"
+	if !strings.Contains(base, block) {
+		t.Fatal("KE pack's api_topups block has changed shape; update this test")
+	}
+	without, err := packs.Parse(schema, []byte(strings.Replace(base, block, "", 1)))
+	if err != nil || without.APITopups != nil {
+		t.Fatalf("a pack without the block: %+v, %v", without.APITopups, err)
+	}
+	for name, bad := range map[string]string{
+		"a zero maximum":    strings.Replace(base, "max_amount_minor: 15000000", "max_amount_minor: 0", 1),
+		"a maximum in text": strings.Replace(base, "max_amount_minor: 15000000", `max_amount_minor: "150000.00"`, 1),
+		"no rate limit":     strings.Replace(base, "  per_hour: 10\n", "", 1),
+		"a zero rate limit": strings.Replace(base, "per_hour: 10", "per_hour: 0", 1),
+		"an unknown field":  strings.Replace(base, "per_hour: 10", "per_hour: 10\n  per_day: 50", 1),
+	} {
+		if _, err := packs.Parse(schema, []byte(bad)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

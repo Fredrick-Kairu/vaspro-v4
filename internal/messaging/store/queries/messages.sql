@@ -6,9 +6,9 @@
 -- the app's clock, as its later statuses are (7.12's timeline).
 INSERT INTO messaging.messages (id, tenant_id, campaign_id, batch_id, client_ref, recipient, recipient_hash,
   network, sender_id, text, purpose, encoding, segments, tokens, status, reason_code, billable, send_after, final_at, expires_at,
-  created_at, updated_at, environment)
+  created_at, updated_at, environment, explorer_user_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-  sqlc.arg(created_at), sqlc.arg(created_at), sqlc.arg(environment))
+  sqlc.arg(created_at), sqlc.arg(created_at), sqlc.arg(environment), sqlc.narg(explorer_user_id))
 RETURNING *;
 
 -- name: GetMessage :one
@@ -30,3 +30,15 @@ WHERE (sqlc.narg(status)::messaging.message_status IS NULL OR status = sqlc.narg
        OR (created_at, id) < (sqlc.narg(before_created_at), sqlc.narg(before_id)::uuid))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(page_size);
+
+-- name: InsertAutoBuy :exec
+-- A send's or a batch's auto-buy (task 8.2b).
+INSERT INTO messaging.auto_buys (id, tenant_id, message_id, batch_id, tokens, cost_minor, currency, transaction_id, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+
+-- name: AutoBuyForMessage :one
+-- The auto-buy that paid for a message: its own hold's, or its batch's.
+SELECT a.* FROM messaging.auto_buys a
+WHERE a.message_id = sqlc.arg(message_id)
+   OR a.batch_id = (SELECT m.batch_id FROM messaging.messages m WHERE m.id = sqlc.arg(message_id))
+LIMIT 1;

@@ -5,6 +5,9 @@
 country_code: KE
 # Sandbox messages an account may send a day (task 7.13, OQ-32).
 daily_cap: 1000
+# The sandbox main wallet's monthly level, in XTS minor units: 1,000.00
+# "KES (test)" (task 8.0, OQ-35).
+monthly_credit_minor: 100000
 numbers:
   - from: "+254700000001"
     to: "+254700000049"
@@ -40,3 +43,18 @@ failures:
   rejected:
     stat: REJECTD
     err: "088"
+# Sandbox top-ups by STK push (task 8.2c, OQ-37): the simulator answers
+# by the whole amount's last digit, so a developer picks the outcome by
+# the amount (KES (test) 100 succeeds, 101 has insufficient funds...).
+# The payer must be one of the reserved numbers above.
+stk_outcomes:
+  "0": success
+  "1": insufficient_funds
+  "2": no_callback
+  "3": cancelled
+  "4": wrong_pin
+  "5": timeout
+  "6": success
+  "7": success
+  "8": success
+  "9": success

@@ -102,10 +102,10 @@ func TestRLS_RailAccounts(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("a tenant adds its own account: %v", err)
 	}
-	if n := tenantCount(t, db, tenantA, `SELECT count(*) FROM rail_accounts`); n != 2 {
+	if n := tenantCount(t, db, tenantA, `SELECT count(*) FROM rail_accounts WHERE rail_code <> 'sandbox'`); n != 2 {
 		t.Fatalf("A sees %d accounts, want its own and VASPRO's", n)
 	}
-	if n := tenantCount(t, db, tenantB, `SELECT count(*) FROM rail_accounts`); n != 1 {
+	if n := tenantCount(t, db, tenantB, `SELECT count(*) FROM rail_accounts WHERE rail_code <> 'sandbox'`); n != 1 {
 		t.Fatalf("B sees %d accounts, want VASPRO's only", n)
 	}
 	err := asTenant(ctx, db.app, tenantA, func(tx pgx.Tx) error {

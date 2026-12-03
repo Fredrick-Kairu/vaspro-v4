@@ -728,6 +728,9 @@ func (s *Service) writeReversalEvent(ctx context.Context, tx pgx.Tx, eventType s
 	if err != nil {
 		return err
 	}
+	if eventType == "reversal.posted" || eventType == "reversal.paid_back" { // sent to clients: say the environment (task 8.2d)
+		data["environment"] = environmentOf(r.Currency)
+	}
 	env, err := platformevents.New(eventID, eventType, 1, r.TenantID, s.clk.Now(), "", data)
 	if err != nil {
 		return fmt.Errorf("app: building %s: %w", eventType, err)

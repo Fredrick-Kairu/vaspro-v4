@@ -1,0 +1,44 @@
+// Hand-written, copied into the generated SDK by sdks/generate.sh (task
+// 8.6): an API client's token, fetched and renewed.
+
+package vaspro
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"golang.org/x/oauth2"
+)
+
+// NewTokenSource exchanges an API client's ID and secret for its access
+// token (POST /v1/oauth/token) and renews it a minute before it expires.
+// Put it in a call's context:
+//
+//	ctx = context.WithValue(ctx, vaspro.ContextOAuth2, vaspro.NewTokenSource(client, id, secret, "sms:send sms:read"))
+//
+// An empty scope asks for every scope the client has.
+func NewTokenSource(c *APIClient, clientID, clientSecret, scope string) oauth2.TokenSource {
+	return oauth2.ReuseTokenSourceWithExpiry(nil, &exchange{c: c, id: clientID, secret: clientSecret, scope: scope}, time.Minute)
+}
+
+type exchange struct {
+	c                 *APIClient
+	id, secret, scope string
+}
+
+func (e *exchange) Token() (*oauth2.Token, error) {
+	req := e.c.AuthenticationAPI.CreateOAuthToken(context.Background()).
+		GrantType("client_credentials").ClientId(e.id).ClientSecret(e.secret)
+	if e.scope != "" {
+		req = req.Scope(e.scope)
+	}
+	resp, _, err := req.Execute()
+	if err != nil {
+		return nil, fmt.Errorf("vaspro: exchanging the client's credentials: %w", err)
+	}
+	return &oauth2.Token{
+		AccessToken: resp.AccessToken, TokenType: "Bearer",
+		Expiry: time.Now().Add(time.Duration(resp.ExpiresIn) * time.Second),
+	}, nil
+}

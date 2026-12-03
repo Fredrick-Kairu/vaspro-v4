@@ -50,6 +50,16 @@ type Pack struct {
 	SMS *SMS
 	// RateCards are the standard rate cards the ledger syncs (task 7.6).
 	RateCards []RateCard
+	// APITopups are the guardrails on live API top-ups (task 8.2c-2); nil
+	// when the country takes none.
+	APITopups *APITopups
+}
+
+// APITopups bounds live top-ups an API client starts (OQ-38): at most
+// MaxAmountMinor each, and PerHour per account in a rolling hour.
+type APITopups struct {
+	MaxAmountMinor int64
+	PerHour        int
 }
 
 // RateCard is how many tokens one event of a service uses (task 7.6).
@@ -206,6 +216,10 @@ type jsonPack struct {
 		Stop                     []string `json:"stop"`
 		Start                    []string `json:"start"`
 	} `json:"opt_out"`
+	APITopups *struct {
+		MaxAmountMinor int64 `json:"max_amount_minor"`
+		PerHour        int   `json:"per_hour"`
+	} `json:"api_topups"`
 	RateCards []struct {
 		Service        string `json:"service"`
 		Operator       string `json:"operator"`
@@ -318,7 +332,12 @@ func Parse(schemaJSON, packYAML []byte) (*Pack, error) {
 		kyb = &KYB{Registry: jp.KYB.Registry, TaxIDLabel: jp.KYB.TaxIDLabel, RequiredDocuments: jp.KYB.RequiredDocuments}
 	}
 
+	var apiTopups *APITopups
+	if a := jp.APITopups; a != nil {
+		apiTopups = &APITopups{MaxAmountMinor: a.MaxAmountMinor, PerHour: a.PerHour}
+	}
 	return &Pack{
+		APITopups:   apiTopups,
 		Ledger:      Ledger{ReversalFinanceLeadMinor: jp.Ledger.ReversalFinanceLeadMinor},
 		Rails:       rails,
 		KYB:         kyb,

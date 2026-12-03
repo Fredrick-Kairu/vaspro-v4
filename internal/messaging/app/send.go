@@ -68,6 +68,8 @@ type account struct {
 	// numbers (task 7.13).
 	env     string
 	sandbox *packs.Sandbox
+	// explorer is the user behind an API explorer call (task 8.3).
+	explorer uuid.UUID
 }
 
 // SendMessage checks, rates, counts and holds one SMS, then stores it
@@ -174,8 +176,13 @@ func (s *Service) prepare(ctx context.Context, c Caller, tenant uuid.UUID) (acco
 	if err := s.authorize(ctx, c, tenant, PermSend); err != nil {
 		return account{}, err
 	}
-	return s.loadAccount(ctx, tenant, c.Env())
+	acct, err := s.loadAccount(ctx, tenant, c.Env())
+	acct.explorer = c.ExplorerUser
+	return acct, err
 }
+
+// unlessZero is id, or NULL for the zero UUID.
+func unlessZero(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: id != uuid.Nil} }
 
 // loadAccount gathers what a send in env needs about the account, with no
 // caller to check: a campaign's runner (task 7.11) has none. A sandbox
@@ -299,12 +306,12 @@ func (s *Service) admit(ctx context.Context, acct account, c Caller, plan domain
 		return Message{}, err
 	}
 	ref := adapters.HoldRef{Type: adapters.HoldMessage, ID: id}
-	if acct.env == EnvLive { // a sandbox message is rated but holds nothing (OQ-32)
-		err = s.Ledger.HoldTokens(ctx, adapters.TokenHold{
-			Tenant: acct.tenant, Ref: ref, Currency: acct.profile.Currency, Tokens: tokens,
-			ExpiresAt: domain.HoldExpiry(acct.now, window.SendAfter, acct.pack.SMS.Validity),
-		})
-	}
+	// A sandbox message holds sandbox money (XTS), as a live one holds
+	// the account's own (task 8.2b).
+	bought, err := s.Ledger.HoldTokens(ctx, adapters.TokenHold{
+		Tenant: acct.tenant, Ref: ref, Currency: acct.walletCurrency(), Tokens: tokens,
+		ExpiresAt: domain.HoldExpiry(acct.now, window.SendAfter, acct.pack.SMS.Validity),
+	})
 	if err != nil {
 		s.release(ctx, counters)
 		if errors.Is(err, adapters.ErrInsufficientTokens) {
@@ -317,26 +324,25 @@ func (s *Service) admit(ctx context.Context, acct account, c Caller, plan domain
 	if !window.SendAfter.IsZero() {
 		status = store.MessagingMessageStatusQueued
 	}
-	row, err := s.insert(ctx, acct.tenant, store.CreateMessageParams{
+	row, ab, err := s.insert(ctx, acct.tenant, store.CreateMessageParams{
 		ID: id, TenantID: acct.tenant, ClientRef: text(req.ClientRef),
 		Recipient: text(plan.Recipient.E164), RecipientHash: s.recipientHash(plan.Recipient.E164),
 		Network: text(plan.Route.V3Network), SenderID: plan.SenderID, Text: text(req.Text),
 		Purpose: string(req.Purpose), Encoding: string(plan.Encoding), Segments: int32(plan.Segments), //nolint:gosec // 1–15
 		Tokens: numeric(tokens), Status: status, SendAfter: timestamp(window.SendAfter),
 		ExpiresAt: timestamp(domain.MessageExpiry(acct.now, window.SendAfter, acct.pack.SMS.Validity)), CreatedAt: acct.now,
-		Environment: acct.env,
-	}, warnings(counters, applied.Crossed, acct, time.Time{}))
+		Environment: acct.env, ExplorerUserID: unlessZero(acct.explorer),
+	}, warnings(counters, applied.Crossed, acct, time.Time{}), bought, acct.walletCurrency())
 	if err != nil {
 		s.release(ctx, counters)
-		if acct.env != EnvLive {
-			return Message{}, err
-		}
 		if rerr := s.Ledger.SettleHold(ctx, acct.tenant, ref, decimal.Zero, 0); rerr != nil {
 			s.Logger.ErrorContext(ctx, "messaging: releasing a hold after a failed insert", "hold", id, "error", rerr)
 		}
 		return Message{}, err
 	}
-	return toMessage(row), nil
+	m := toMessage(row)
+	m.AutoBuy = ab
+	return m, nil
 }
 
 // storeRejected stores a batch's refused message: rejected, with its
@@ -357,14 +363,14 @@ func (s *Service) storeRejected(ctx context.Context, acct account, plan domain.P
 		Encoding: string(enc), Segments: int32(segments), Tokens: numeric(decimal.Zero), //nolint:gosec // 1–15
 		Status: store.MessagingMessageStatusRejected, ReasonCode: text(string(r.Code)),
 		Billable: pgtype.Bool{Bool: false, Valid: true}, FinalAt: timestamp(acct.now), CreatedAt: acct.now,
-		Environment: acct.env,
+		Environment: acct.env, ExplorerUserID: unlessZero(acct.explorer),
 	}
 	// A refusal before the plan was whole leaves it empty: the number is
 	// read again, and kept whenever it's valid.
 	if rcpt, err := domain.ParseRecipient(req.To); err == nil {
 		p.Recipient, p.Network = text(rcpt.E164), text(string(rcpt.Network))
 	}
-	row, err := s.insert(ctx, acct.tenant, p, nil)
+	row, _, err := s.insert(ctx, acct.tenant, p, nil, nil, "")
 	if err != nil {
 		return Message{}, err
 	}
@@ -374,12 +380,18 @@ func (s *Service) storeRejected(ctx context.Context, acct account, plan domain.P
 // insert writes a message, its event (message.accepted, or
 // message.rejected in a batch) and any limit warnings it crossed, in the
 // tenant's transaction.
-func (s *Service) insert(ctx context.Context, tenant uuid.UUID, p store.CreateMessageParams, warns []limitWarning) (store.MessagingMessage, error) {
-	var row store.MessagingMessage
+func (s *Service) insert(ctx context.Context, tenant uuid.UUID, p store.CreateMessageParams, warns []limitWarning, bought *adapters.AutoBuy, currency string) (store.MessagingMessage, *AutoBuy, error) {
+	var (
+		row store.MessagingMessage
+		ab  *AutoBuy
+	)
 	err := s.Pool.WithTenantTx(ctx, tenant, func(ctx context.Context, tx pgx.Tx) error {
 		q := store.New(tx)
 		var err error
 		if row, err = q.CreateMessage(ctx, p); err != nil {
+			return err
+		}
+		if ab, err = recordAutoBuy(ctx, q, tenant, &row.ID, nil, bought, currency, row.CreatedAt); err != nil {
 			return err
 		}
 		now := s.Clock.Now()
@@ -389,9 +401,9 @@ func (s *Service) insert(ctx context.Context, tenant uuid.UUID, p store.CreateMe
 		return recordWarnings(ctx, q, warns, now)
 	})
 	if err != nil {
-		return row, fmt.Errorf("app: storing the message: %w", err)
+		return row, nil, fmt.Errorf("app: storing the message: %w", err)
 	}
-	return row, nil
+	return row, ab, nil
 }
 
 // release gives back what a send counted, logging rather than failing:
@@ -437,6 +449,18 @@ func warnings(counters []domain.Counter, crossed []domain.Crossing, acct account
 
 // counters is what a send moves: live, the client's limits and the tier's
 // caps; sandbox, only the account's sandbox cap for the day (OQ-32).
+// walletCurrency is the currency of the SMS wallet a send holds: the
+// account's own, or sandbox money (XTS, task 8.2b).
+func (a account) walletCurrency() string {
+	if a.env == EnvSandbox {
+		return sandboxCurrency
+	}
+	return a.profile.Currency
+}
+
+// sandboxCurrency is the ledger's sandbox money (data model §12).
+const sandboxCurrency = "XTS"
+
 func (a account) counters(send domain.Send) ([]domain.Counter, error) {
 	if a.env == EnvSandbox {
 		return []domain.Counter{domain.SandboxCounter(a.tenant, send.Messages, a.sandbox.DailyCap, a.now, a.zone)}, nil

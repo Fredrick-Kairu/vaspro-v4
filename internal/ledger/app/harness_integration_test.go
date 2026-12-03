@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/shopspring/decimal"
 
@@ -78,7 +79,35 @@ var jan1 = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 // service is a Service on the harness's pool, clock and fakes; devTopUps
 // turns on staff's sandbox top-ups (task 3.9).
 func (h harness) service(t testing.TB, devTopUps bool) *app.Service {
-	return app.New(app.Deps{Pool: h.app, Clock: h.clk, Identity: h.staff, Accounts: h.access, DevTopUps: devTopUps, Packs: testPacks(t)})
+	return app.New(app.Deps{Pool: h.app, Clock: h.clk, Identity: h.staff, Accounts: h.access, DevTopUps: devTopUps, Packs: testPacks(t), Sandboxes: testSandboxes(t)})
+}
+
+// testSandboxes is KE's real sandbox file (task 8.2b).
+func testSandboxes(t testing.TB) map[string]*packs.Sandbox {
+	t.Helper()
+	sb, err := packs.LoadSandbox("../../../packs/sandbox.schema.json", "../../../packs/ke/sandbox.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]*packs.Sandbox{sb.CountryCode: sb}
+}
+
+// warmPool opens n of the pool's connections first, so goroutines
+// released together really overlap (4.5's lesson).
+func warmPool(t testing.TB, pool *vasdb.Pool, n int) {
+	t.Helper()
+	ctx := context.Background()
+	conns := make([]*pgxpool.Conn, 0, n)
+	for range n {
+		c, err := pool.Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conns = append(conns, c)
+	}
+	for _, c := range conns {
+		c.Release()
+	}
 }
 
 // testPacks are the real KE pack (VAT included), a test-only TZS pack

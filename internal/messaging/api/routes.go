@@ -25,11 +25,14 @@ import (
 // Messaging trusts them because only the gateway can reach its HTTP API:
 // a deployment rule (Config's doc).
 const (
-	HeaderUserID      = "X-Vaspro-User-Id"
-	HeaderSessionID   = "X-Vaspro-Session-Id"
-	HeaderClientID    = "X-Vaspro-Client-Id"
-	HeaderTenantID    = "X-Vaspro-Tenant-Id"
-	HeaderEnvironment = "X-Vaspro-Environment"
+	HeaderUserID    = "X-Vaspro-User-Id"
+	HeaderSessionID = "X-Vaspro-Session-Id"
+	HeaderClientID  = "X-Vaspro-Client-Id"
+	// HeaderExplorerUserID names the user behind an API explorer call
+	// (task 8.3), set only by the gateway.
+	HeaderExplorerUserID = "X-Vaspro-Explorer-User-Id"
+	HeaderTenantID       = "X-Vaspro-Tenant-Id"
+	HeaderEnvironment    = "X-Vaspro-Environment"
 )
 
 const idempotencyKeyTTL = 24 * time.Hour
@@ -56,6 +59,7 @@ func requireCaller(next http.Handler) http.Handler {
 				return
 			}
 			c = app.Caller{Client: client, ClientTenant: tenant, Environment: r.Header.Get(HeaderEnvironment)}
+			c.ExplorerUser, _ = uuid.Parse(r.Header.Get(HeaderExplorerUserID))
 			scope = client.String()
 		} else {
 			user, err := uuid.Parse(r.Header.Get(HeaderUserID))

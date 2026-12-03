@@ -1,0 +1,87 @@
+# identity (task 8.7, ADR 0016). Its settings: the ConfigMap vaspro-identity
+# (this folder's kustomization and the overlay). Its secrets come from the
+# Secret vaspro-identity, made from the secrets manager as
+# docs/runbooks/staging.md says, never committed (the ranges are
+# Safaricom's and the SMS engine owners', not secret but not ours):
+#   IDENTITY_DATABASE_URL
+#   IDENTITY_TOTP_KMS_KEY
+#   IDENTITY_SIGNING_KEYS_KMS_KEY
+#   IDENTITY_CHALLENGE_SIGNING_KEY
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity
+  labels:
+    app.kubernetes.io/name: identity
+  annotations:
+    # The keys its Secret holds; test/contract checks every required
+    # setting is here or in its ConfigMap.
+    vaspro.io/secret-keys: "IDENTITY_DATABASE_URL,IDENTITY_TOTP_KMS_KEY,IDENTITY_SIGNING_KEYS_KMS_KEY,IDENTITY_CHALLENGE_SIGNING_KEY"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: identity
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: identity
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: identity
+          image: vaspro-identity
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: grpc
+              containerPort: 9090
+          envFrom:
+            - configMapRef:
+                name: vaspro-identity
+            - secretRef:
+                name: vaspro-identity
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: identity
+  labels:
+    app.kubernetes.io/name: identity
+spec:
+  selector:
+    app.kubernetes.io/name: identity
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+    - name: grpc
+      port: 9090
+      targetPort: grpc

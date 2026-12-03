@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vaspro}
       POSTGRES_DB: ${POSTGRES_DB:-vaspro}
     ports:
-      - "5433:5432" # 5432 is taken by other local projects on this machine
+      - "${POSTGRES_PORT:-5433}:5432" # 5432 is taken by other local projects on this machine
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -20,7 +20,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis-data:/data
     healthcheck:
@@ -33,8 +33,8 @@ services:
     image: nats:2.10-alpine
     command: ["-js", "-m", "8222", "-sd", "/data"]
     ports:
-      - "4222:4222"
-      - "8222:8222"
+      - "${NATS_PORT:-4222}:4222"
+      - "${NATS_MONITOR_PORT:-8222}:8222"
     volumes:
       - nats-data:/data
     healthcheck:
@@ -49,8 +49,8 @@ services:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-vaspro}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-vaspro}
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_UI_PORT:-15672}:15672"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
@@ -66,8 +66,8 @@ services:
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-vaspro}
       CLICKHOUSE_DB: ${CLICKHOUSE_DB:-vaspro}
     ports:
-      - "8123:8123"
-      - "9004:9000"
+      - "${CLICKHOUSE_HTTP_PORT:-8123}:8123"
+      - "${CLICKHOUSE_PORT:-9004}:9000"
     volumes:
       - clickhouse-data:/var/lib/clickhouse
     healthcheck:
@@ -87,8 +87,8 @@ services:
     image: chrislusf/seaweedfs:4.48
     command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-ip.bind=0.0.0.0"]
     ports:
-      - "9000:8333" # S3 API
-      - "9001:9333" # master status / cluster UI
+      - "${S3_PORT:-9000}:8333" # S3 API
+      - "${S3_UI_PORT:-9001}:9333" # master status / cluster UI
     volumes:
       - object-storage-data:/data
       - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
@@ -105,7 +105,7 @@ services:
   clamav:
     image: clamav/clamav:1.5.4-debian
     ports:
-      - "3310:3310"
+      - "${CLAMAV_PORT:-3310}:3310"
     healthcheck:
       test: ["CMD-SHELL", "clamdcheck.sh"]
       interval: 15s
@@ -116,8 +116,8 @@ services:
   mailpit:
     image: axllent/mailpit:v1.20
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "${SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_PORT:-8025}:8025"
     volumes:
       - mailpit-data:/data
     healthcheck:
@@ -129,9 +129,9 @@ services:
   otel-lgtm:
     image: grafana/otel-lgtm:0.8.1
     ports:
-      - "3000:3000"
-      - "4317:4317"
-      - "4318:4318"
+      - "${GRAFANA_PORT:-3000}:3000"
+      - "${OTLP_GRPC_PORT:-4317}:4317"
+      - "${OTLP_HTTP_PORT:-4318}:4318"
     volumes:
       - otel-lgtm-data:/data
     healthcheck:

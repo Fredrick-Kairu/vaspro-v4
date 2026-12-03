@@ -118,3 +118,31 @@ func recipient(env events.Envelope) (uuid.UUID, error) {
 	}
 	return env.TenantID, nil
 }
+
+// Endpoint and event environments (task 8.2d, data model §12).
+const (
+	EnvLive    = "live"
+	EnvSandbox = "sandbox"
+)
+
+// ErrNoEnvironment: a client event whose data has no environment, or one
+// that's neither live nor sandbox. It's never delivered: webhooks
+// dead-letters it and alerts.
+var ErrNoEnvironment = errors.New("webhooks: the client event doesn't say its environment")
+
+// EventEnvironment is a client event's environment, from its data.
+func EventEnvironment(env events.Envelope) (string, error) {
+	var data struct {
+		Environment string `json:"environment"`
+	}
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		return "", ErrNoEnvironment
+	}
+	if data.Environment != EnvLive && data.Environment != EnvSandbox {
+		return "", ErrNoEnvironment
+	}
+	return data.Environment, nil
+}
+
+// ValidEnvironment reports whether e is an endpoint's environment.
+func ValidEnvironment(e string) bool { return e == EnvLive || e == EnvSandbox }

@@ -21,3 +21,11 @@ SELECT * FROM ledger.auto_buy_rules WHERE tenant_id = $1 ORDER BY service_code, 
 
 -- name: MarkAutoBuyTriggered :exec
 UPDATE ledger.auto_buy_rules SET last_triggered_at = $2 WHERE id = $1;
+
+-- name: CreateAutoBuyRuleIfMissing :exec
+-- The sandbox SMS wallet's starting rule (task 8.2b, OQ-36): written
+-- only when the tenant has none, so a rule the developer changed or
+-- turned off stays as they left it.
+INSERT INTO ledger.auto_buy_rules (id, tenant_id, service_code, currency, below_tokens, buy_tokens, enabled)
+VALUES ($1, $2, $3, $4, $5, $6, true)
+ON CONFLICT (tenant_id, service_code, currency) DO NOTHING;

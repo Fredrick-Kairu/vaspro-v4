@@ -167,13 +167,32 @@ func New(cfg Config, pool *db.Pool, b *bus.Bus, c Clients, loaded map[string]*pa
 			})
 		}
 	}
+	// The sandbox (task 8.2c): one simulator rail, answering from KE's
+	// reserved numbers and scripts, as messaging's SMS simulator does.
+	sandboxes, err := packs.LoadSandboxes(cfg.PacksDir)
+	if err != nil {
+		return nil, fmt.Errorf("payments: %w", err)
+	}
+	var simulator *adapters.STKSimulator
+	if sb, ke := sandboxes["KE"], loaded["KE"]; sb != nil && ke != nil {
+		loc, err := time.LoadLocation(ke.Timezone)
+		if err != nil {
+			return nil, fmt.Errorf("payments: KE's time zone: %w", err)
+		}
+		simulator = adapters.NewSTKSimulator(sb, clock.Real{}, loc)
+		rails[app.SandboxRail] = simulator
+	}
 	a := app.New(app.Deps{
-		Pool: pool, Clock: clock.Real{}, Logger: slog.Default(), Accounts: c.Accounts, Identity: c.Identity, Packs: loaded,
-		KMS: kms, Rails: rails, Ledger: c.Ledger,
+		Pool: pool, Clock: clock.Real{}, Logger: slog.Default(), Accounts: c.Accounts, Identity: c.Identity, Packs: loaded, Sandboxes: sandboxes,
+		Limiter: adapters.NewRedisTopupLimiter(c.Cache),
+		KMS:     kms, Rails: rails, Ledger: c.Ledger,
 		CallbackBaseURL: cfg.CallbackBaseURL, CallbackSecret: secret, CallbackCIDRs: cidrs,
 		STKExpiry: cfg.STKExpiry, STKGiveUp: cfg.STKGiveUp, StatementDue: cfg.StatementDue,
 		CheckoutSecret: checkoutSecret, CheckoutBaseURL: checkoutBase,
 	})
+	if simulator != nil {
+		simulator.Deliver(a.ReceiveSandboxSTKCallback)
+	}
 	rtr := api.Routes(api.NewHandlers(a), slog.Default(), []httpx.Check{
 		func(ctx context.Context) error { return pool.Ping(ctx) },
 	}, idempotency.NewPostgresStore(pool))

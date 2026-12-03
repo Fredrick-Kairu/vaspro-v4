@@ -1,0 +1,9 @@
+generatorName: go
+outputDir: dist/sdks/go
+additionalProperties:
+  packageName: vaspro
+  isGoSubmodule: false
+  enumClassPrefix: true
+  generateInterfaces: false
+gitUserId: vaspro
+gitRepoId: vaspro-go

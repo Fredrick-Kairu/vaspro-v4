@@ -1,0 +1,174 @@
+# The staging profile (task 8.7, ADR 0016): every service from its image
+# (make images), with its migrations first.
+# What every service waits for.
+x-migrated: &migrated
+  migrate: {condition: service_completed_successfully}
+  redis: {condition: service_healthy}
+  nats: {condition: service_healthy}
+
+services:
+  # Used with docker-compose.yml, whose stack it runs against:
+  #   make images staging-env
+  #   docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/staging.yml \
+  #     --env-file dist/staging.env --profile staging up -d
+  # `make staging-env` writes the keys and login-role passwords to
+  # dist/staging.env (never committed).
+  # The infrastructure's credentials are docker-compose.yml's local defaults; the
+  # external systems (Daraja, the SMS engine's broker, public URLs) are
+  # local or unroutable stand-ins. Each service's HTTP port is published
+  # on 127.0.0.1 for its /readyz.
+  migrate:
+    profiles: [staging]
+    image: vaspro-migrate:${IMAGE_TAG:-local}
+    environment:
+      MIGRATE_DATABASE_URL: postgres://${POSTGRES_USER:-vaspro}:${POSTGRES_PASSWORD:-vaspro}@postgres:5432/${POSTGRES_DB:-vaspro}?sslmode=disable
+      MIGRATE_CLICKHOUSE_URL: clickhouse://${CLICKHOUSE_USER:-vaspro}:${CLICKHOUSE_PASSWORD:-vaspro}@clickhouse:9000/${CLICKHOUSE_DB:-vaspro}
+      MIGRATE_IDENTITY_PASSWORD: ${MIGRATE_IDENTITY_PASSWORD:?run make staging-env}
+      MIGRATE_ACCOUNTS_PASSWORD: ${MIGRATE_ACCOUNTS_PASSWORD:?run make staging-env}
+      MIGRATE_LEDGER_PASSWORD: ${MIGRATE_LEDGER_PASSWORD:?run make staging-env}
+      MIGRATE_PAYMENTS_PASSWORD: ${MIGRATE_PAYMENTS_PASSWORD:?run make staging-env}
+      MIGRATE_WEBHOOKS_PASSWORD: ${MIGRATE_WEBHOOKS_PASSWORD:?run make staging-env}
+      MIGRATE_CONTACTS_PASSWORD: ${MIGRATE_CONTACTS_PASSWORD:?run make staging-env}
+      MIGRATE_MESSAGING_PASSWORD: ${MIGRATE_MESSAGING_PASSWORD:?run make staging-env}
+    depends_on:
+      postgres: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+
+  identity:
+    profiles: [staging]
+    image: vaspro-identity:${IMAGE_TAG:-local}
+    ports: ["127.0.0.1:${IDENTITY_HTTP_PORT:-18080}:8080"]
+    environment:
+      IDENTITY_DATABASE_URL: postgres://vaspro_identity:${MIGRATE_IDENTITY_PASSWORD}@postgres:5432/${POSTGRES_DB:-vaspro}?sslmode=disable&search_path=identity,public
+      IDENTITY_NATS_URL: nats://nats:4222
+      IDENTITY_REDIS_URL: redis://redis:6379/0
+      IDENTITY_ACCOUNTS_GRPC_ADDR: accounts:9091
+      IDENTITY_SMTP_ADDR: mailpit:1025
+      IDENTITY_TOTP_KMS_KEY: ${IDENTITY_TOTP_KMS_KEY:?run make staging-env}
+      IDENTITY_SIGNING_KEYS_KMS_KEY: ${IDENTITY_SIGNING_KEYS_KMS_KEY:?run make staging-env}
+      IDENTITY_CHALLENGE_SIGNING_KEY: ${IDENTITY_CHALLENGE_SIGNING_KEY:?run make staging-env}
+      IDENTITY_WEBAUTHN_RP_ID: localhost
+      IDENTITY_WEBAUTHN_ORIGINS: http://localhost:${GATEWAY_PORT:-18081}
+    depends_on:
+      <<: *migrated
+      mailpit: {condition: service_healthy}
+
+  accounts:
+    profiles: [staging]
+    image: vaspro-accounts:${IMAGE_TAG:-local}
+    ports: ["127.0.0.1:${ACCOUNTS_HTTP_PORT:-18082}:8082"]
+    environment:
+      ACCOUNTS_DATABASE_URL: postgres://vaspro_accounts:${MIGRATE_ACCOUNTS_PASSWORD}@postgres:5432/${POSTGRES_DB:-vaspro}?sslmode=disable&search_path=accounts,public
+      ACCOUNTS_NATS_URL: nats://nats:4222
+      ACCOUNTS_IDENTITY_GRPC_ADDR: identity:9090
+      ACCOUNTS_LEDGER_GRPC_ADDR: ledger:9092
+      ACCOUNTS_WEBHOOKS_GRPC_ADDR: webhooks:9094
+    depends_on: *migrated
+
+  ledger:
+    profiles: [staging]
+    image: vaspro-ledger:${IMAGE_TAG:-local}
+    ports: ["127.0.0.1:${LEDGER_HTTP_PORT:-18083}:8083"]
+    environment:
+      LEDGER_DATABASE_URL: postgres://vaspro_ledger:${MIGRATE_LEDGER_PASSWORD}@postgres:5432/${POSTGRES_DB:-vaspro}?sslmode=disable&search_path=ledger,public
+      LEDGER_NATS_URL: nats://nats:4222
+      LEDGER_IDENTITY_GRPC_ADDR: identity:9090
+      LEDGER_ACCOUNTS_GRPC_ADDR: accounts:9091
+    depends_on: *migrated
+
+  payments:
+    profiles: [staging]
+    image: vaspro-payments:${IMAGE_TAG:-local}
+    ports: ["127.0.0.1:${PAYMENTS_HTTP_PORT:-18084}:8084"]
+    environment:
+      PAYMENTS_DATABASE_URL: postgres://vaspro_payments:${MIGRATE_PAYMENTS_PASSWORD}@postgres:5432/${POSTGRES_DB:-vaspro}?sslmode=disable&search_path=payments,public
+      PAYMENTS_NATS_URL: nats://nats:4222
+      PAYMENTS_REDIS_URL: redis://redis:6379/1
+      PAYMENTS_ACCOUNTS_GRPC_ADDR: accounts:9091
+      PAYMENTS_IDENTITY_GRPC_ADDR: identity:9090
+      PAYMENTS_LEDGER_GRPC_ADDR: ledger:9092
+      # Nothing here reaches Daraja: an unroutable stand-in, and callbacks
+      # only from the documentation range.
+      DARAJA_BASE_URL: https://daraja.invalid
+      PAYMENTS_DARAJA_CALLBACK_CIDRS: 192.0.2.0/24
+      PAYMENTS_CALLBACK_BASE_URL: https://gateway.localhost
+      PAYMENTS_CREDENTIALS_KMS_KEY: ${PAYMENTS_CREDENTIALS_KMS_KEY:?run make staging-env}
+      PAYMENTS_CALLBACK_SECRET: ${PAYMENTS_CALLBACK_SECRET:?run make staging-env}
+      PAYMENTS_CHECKOUT_SECRET: ${PAYMENTS_CHECKOUT_SECRET:?run make staging-env}
+    depends_on: *migrated
+
+  webhooks:
+    profiles: [staging]
+    image: vaspro-webhooks:${IMAGE_TAG:-local}
+    ports: ["127.0.0.1:${WEBHOOKS_HTTP_PORT:-18085}:8085"]
+    environment:
+      WEBHOOKS_DATABASE_URL: postgres://vaspro_webhooks:${MIGRATE_WEBHOOKS_PASSWORD}@postgres:5432/${POSTGRES_DB:-vaspro}?sslmode=disable&search_path=webhooks,public
+      WEBHOOKS_NATS_URL: nats://nats:4222
+      WEBHOOKS_ACCOUNTS_GRPC_ADDR: accounts:9091
+      WEBHOOKS_IDENTITY_GRPC_ADDR: identity:9090
+      WEBHOOKS_CLICKHOUSE_URL: clickhouse://${CLICKHOUSE_USER:-vaspro}:${CLICKHOUSE_PASSWORD:-vaspro}@clickhouse:9000/${CLICKHOUSE_DB:-vaspro}
+      WEBHOOKS_SECRETS_KMS_KEY: ${WEBHOOKS_SECRETS_KMS_KEY:?run make staging-env}
+      WEBHOOKS_SECRET_FINGERPRINT_KEY: ${WEBHOOKS_SECRET_FINGERPRINT_KEY:?run make staging-env}
+    depends_on: *migrated
+
+  contacts:
+    profiles: [staging]
+    image: vaspro-contacts:${IMAGE_TAG:-local}
+    ports: ["127.0.0.1:${CONTACTS_HTTP_PORT:-18086}:8086"]
+    environment:
+      CONTACTS_DATABASE_URL: postgres://vaspro_contacts:${MIGRATE_CONTACTS_PASSWORD}@postgres:5432/${POSTGRES_DB:-vaspro}?sslmode=disable&search_path=contacts,public
+      CONTACTS_NATS_URL: nats://nats:4222
+      CONTACTS_ACCOUNTS_GRPC_ADDR: accounts:9091
+      CONTACTS_OBJECT_STORAGE_ENDPOINT: object-storage:8333
+      CONTACTS_OBJECT_STORAGE_PUBLIC_ENDPOINT: localhost:${S3_PORT:-9000}
+      CONTACTS_OBJECT_STORAGE_ACCESS_KEY: vaspro-local
+      CONTACTS_OBJECT_STORAGE_SECRET_KEY: vaspro-local-secret # seaweedfs-s3.json's local-only identity
+      CONTACTS_CLAMAV_ADDR: clamav:3310
+      CONTACTS_FILES_KMS_KEY: ${CONTACTS_FILES_KMS_KEY:?run make staging-env}
+      CONTACTS_DOWNLOAD_KEY: ${CONTACTS_DOWNLOAD_KEY:?run make staging-env}
+      CONTACTS_DOWNLOAD_BASE_URL: http://localhost:${GATEWAY_PORT:-18081}
+    depends_on:
+      <<: *migrated
+      object-storage: {condition: service_healthy}
+
+  messaging:
+    profiles: [staging]
+    image: vaspro-messaging:${IMAGE_TAG:-local}
+    ports: ["127.0.0.1:${MESSAGING_HTTP_PORT:-18087}:8087"]
+    environment:
+      MESSAGING_DATABASE_URL: postgres://vaspro_messaging:${MIGRATE_MESSAGING_PASSWORD}@postgres:5432/${POSTGRES_DB:-vaspro}?sslmode=disable&search_path=messaging,public
+      MESSAGING_NATS_URL: nats://nats:4222
+      MESSAGING_REDIS_URL: redis://redis:6379/2
+      MESSAGING_ACCOUNTS_GRPC_ADDR: accounts:9091
+      MESSAGING_CONTACTS_GRPC_ADDR: contacts:9093
+      MESSAGING_LEDGER_GRPC_ADDR: ledger:9092
+      MESSAGING_IDENTITY_GRPC_ADDR: identity:9090
+      # The local RabbitMQ, which has no engine topology: messaging serves
+      # and alerts (sms_engine_topology_missing). Never v3 production.
+      MESSAGING_ENGINE_AMQP_URL: amqp://${RABBITMQ_USER:-vaspro}:${RABBITMQ_PASSWORD:-vaspro}@rabbitmq:5672/
+      MESSAGING_PUBLIC_BASE_URL: https://gateway.localhost
+      MESSAGING_RECIPIENT_HASH_KEY: ${MESSAGING_RECIPIENT_HASH_KEY:?run make staging-env}
+      MESSAGING_DLR_TOKEN_KEY: ${MESSAGING_DLR_TOKEN_KEY:?run make staging-env}
+    depends_on:
+      <<: *migrated
+      rabbitmq: {condition: service_healthy}
+
+  gateway:
+    profiles: [staging]
+    image: vaspro-gateway:${IMAGE_TAG:-local}
+    ports: ["127.0.0.1:${GATEWAY_PORT:-18081}:8081"]
+    environment:
+      GATEWAY_IDENTITY_BASE_URL: http://identity:8080
+      GATEWAY_IDENTITY_GRPC_ADDR: identity:9090
+      GATEWAY_ACCOUNTS_BASE_URL: http://accounts:8082
+      GATEWAY_LEDGER_BASE_URL: http://ledger:8083
+      GATEWAY_PAYMENTS_BASE_URL: http://payments:8084
+      GATEWAY_WEBHOOKS_BASE_URL: http://webhooks:8085
+      GATEWAY_CONTACTS_BASE_URL: http://contacts:8086
+      GATEWAY_MESSAGING_BASE_URL: http://messaging:8087
+      GATEWAY_REDIS_URL: redis://redis:6379/3
+      GATEWAY_NATS_URL: nats://nats:4222
+    depends_on:
+      identity: {condition: service_started}
+      redis: {condition: service_healthy}
+

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/environment"
 	platformevents "github.com/Fredrick-Kairu/vaspro-v4/internal/platform/events"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/ids"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/outbox"
@@ -76,12 +77,16 @@ func (s *Service) StartTopup(ctx context.Context, user, tenant uuid.UUID, idempo
 	if err != nil {
 		return Topup{}, err
 	}
-	return s.startTopup(ctx, tenant, info.CountryCode, info.Currency, idempotencyKey, amountMinor, phone, nil)
+	return s.startTopup(ctx, tenant, info.CountryCode, info.Currency, environment.Live, idempotencyKey, amountMinor, phone, nil)
 }
 
 // startTopup is StartTopup once the tenant is known: from the dashboard,
 // or from a checkout link (task 4.8), whose payments carry its link ID.
-func (s *Service) startTopup(ctx context.Context, tenant uuid.UUID, country, currency, idempotencyKey string, amountMinor int64, phone string, link *uuid.UUID) (Topup, error) {
+//
+// A sandbox top-up (task 8.2c) is in sandbox money (XTS), prompts only
+// the country's reserved numbers, and is paid to the sandbox paybill
+// through the simulator; a live one never reaches the simulator.
+func (s *Service) startTopup(ctx context.Context, tenant uuid.UUID, country, currency string, env environment.Environment, idempotencyKey string, amountMinor int64, phone string, link *uuid.UUID) (Topup, error) {
 	if idempotencyKey == "" {
 		return Topup{}, fmt.Errorf("%w: an idempotency key is required", ErrValidation)
 	}
@@ -89,17 +94,23 @@ func (s *Service) startTopup(ctx context.Context, tenant uuid.UUID, country, cur
 	if !ok {
 		return Topup{}, fmt.Errorf("%w: no pack for %s", ErrTopupUnavailable, country)
 	}
-	rail, ok := pack.TopupRail()
-	if !ok {
-		return Topup{}, fmt.Errorf("%w: %s has no top-up rail", ErrTopupUnavailable, country)
+	railCode, err := s.topupRail(pack, env)
+	if err != nil {
+		return Topup{}, err
 	}
 	rules := domain.TopupRules{CurrencyExponent: pack.Currency.Exponent, CountryCode: pack.Numbering.CountryCode, NationalNumberLength: pack.Numbering.NationalSignificantNumberLength}
 	if err := domain.ValidateTopup(amountMinor, phone, rules); err != nil {
 		return Topup{}, fmt.Errorf("%w: %w", ErrValidation, err)
 	}
-	client, ok := s.rails[rail.Code]
+	if env == environment.Sandbox {
+		if _, ok := s.sandboxes[country].Lookup(phone); !ok {
+			return Topup{}, fmt.Errorf("%w: a sandbox top-up prompts only the reserved test numbers", ErrNotReserved)
+		}
+		currency = SandboxCurrency
+	}
+	client, ok := s.rails[railCode]
 	if !ok {
-		return Topup{}, fmt.Errorf("%w: no client for rail %s", ErrTopupUnavailable, rail.Code)
+		return Topup{}, fmt.Errorf("%w: no client for rail %s", ErrTopupUnavailable, railCode)
 	}
 
 	var (
@@ -110,7 +121,7 @@ func (s *Service) startTopup(ctx context.Context, tenant uuid.UUID, country, cur
 	if link != nil {
 		linkID = pgtype.UUID{Bytes: *link, Valid: true}
 	}
-	err := s.pool.WithTenantTx(ctx, tenant, func(ctx context.Context, tx pgx.Tx) error {
+	err = s.pool.WithTenantTx(ctx, tenant, func(ctx context.Context, tx pgx.Tx) error {
 		q := store.New(tx)
 		prev, err := q.GetPaymentIntentByIdempotencyKey(ctx, store.GetPaymentIntentByIdempotencyKeyParams{TenantID: tenant, IdempotencyKey: idempotencyKey})
 		if err == nil {
@@ -123,9 +134,9 @@ func (s *Service) startTopup(ctx context.Context, tenant uuid.UUID, country, cur
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("app: loading the top-up: %w", err)
 		}
-		paybill, err := q.GetActiveTopupRailAccount(ctx, rail.Code)
+		paybill, err := q.GetActiveTopupRailAccount(ctx, railCode)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("%w: no verified paybill on %s", ErrTopupUnavailable, rail.Code)
+			return fmt.Errorf("%w: no verified paybill on %s", ErrTopupUnavailable, railCode)
 		}
 		if err != nil {
 			return fmt.Errorf("app: loading VASPRO's paybill: %w", err)
@@ -157,7 +168,7 @@ func (s *Service) startTopup(ctx context.Context, tenant uuid.UUID, country, cur
 	resp, err := client.STKPush(ctx, adapters.STKPushRequest{
 		RailAccountID: intent.RailAccountID, AmountMinor: amountMinor, PhoneE164: phone,
 		AccountReference: intent.AccountReference, Description: "Top-up",
-		CallbackURL: s.stkCallbackURL(intent.RailAccountID),
+		CallbackURL: s.stkCallbackURL(intent.RailAccountID), Sandbox: env == environment.Sandbox,
 	})
 	if err != nil {
 		code := adapters.ErrorCodeFor(err)
@@ -256,6 +267,12 @@ func (s *Service) HandleSTKCallback(ctx context.Context, railAccountID uuid.UUID
 	if !domain.SourceAllowed(clientIP, s.cbCIDRs) || len(s.cbSecret) == 0 || !domain.ValidCallbackToken(s.cbSecret, railAccountID, token) {
 		return ErrBadCallback
 	}
+	return s.intakeSTKCallback(ctx, railAccountID, body)
+}
+
+// intakeSTKCallback records a checked callback once per checkout and
+// applies it, or parks it until its push is recorded.
+func (s *Service) intakeSTKCallback(ctx context.Context, railAccountID uuid.UUID, body []byte) error {
 	var cb store.PaymentsStkCallback
 	err := s.pool.WithRoleTx(ctx, systemRole, func(ctx context.Context, tx pgx.Tx) error {
 		q := store.New(tx)
@@ -499,6 +516,7 @@ func (s *Service) writeIntentEvent(ctx context.Context, tx pgx.Tx, intent store.
 	if intent.RailRequestID.Valid {
 		data["rail_request_id"] = intent.RailRequestID.String
 	}
+	data["environment"] = intent.Environment // sandbox for a sandbox intent (task 8.2d)
 	eventType := "payment_intent.failed"
 	if intent.Status == store.PaymentsIntentStatusSucceeded {
 		eventType = "payment_intent.succeeded"
@@ -647,7 +665,9 @@ func (s *Service) settleExpired(ctx context.Context, in store.PaymentsPaymentInt
 		if !giveUp {
 			return false, true, nil
 		}
-		_, err := s.endIntent(ctx, in, domain.IntentExpired, "", string(problem.PAY6504))
+		// Never answered, by callback or query: PAY-6508, told apart from a
+		// rail saying the payer didn't respond, PAY-6504 (task 8.2c, OQ-37).
+		_, err := s.endIntent(ctx, in, domain.IntentExpired, "", string(problem.PAY6508))
 		return err == nil, true, err
 	}
 	rail, err := s.railOfAccount(ctx, in.RailAccountID)

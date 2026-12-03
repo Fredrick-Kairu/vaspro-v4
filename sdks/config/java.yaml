@@ -1,0 +1,12 @@
+generatorName: java
+outputDir: dist/sdks/java
+library: native
+additionalProperties:
+  groupId: io.vaspro
+  artifactId: vaspro-java
+  invokerPackage: io.vaspro.client
+  apiPackage: io.vaspro.client.api
+  modelPackage: io.vaspro.client.model
+  dateLibrary: java8
+  useJakartaEe: true
+  openApiNullable: false

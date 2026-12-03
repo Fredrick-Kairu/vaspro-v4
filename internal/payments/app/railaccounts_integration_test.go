@@ -28,7 +28,7 @@ func TestRailAccountOps(t *testing.T) {
 		bad.StaffEmail = "client@example.com"
 		_, err := h.svc.AddRailAccount(ctx, bad)
 		wantErr(t, err, app.ErrNotStaff)
-		if n := count(t, h, `SELECT count(*) FROM rail_accounts`); n != 0 {
+		if n := count(t, h, `SELECT count(*) FROM rail_accounts WHERE rail_code <> 'sandbox'`); n != 0 {
 			t.Fatal("a refused add wrote an account")
 		}
 	})

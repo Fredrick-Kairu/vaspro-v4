@@ -115,6 +115,12 @@ func (s *Service) ExchangeClientCredentials(ctx context.Context, clientID, clien
 		return nil, fmt.Errorf("%w: %v", ErrValidation, err)
 	}
 
+	return s.signClientToken(ctx, client, granted, tokenTTL, nil)
+}
+
+// signClientToken signs a token for client with the granted scopes,
+// lasting ttl, with any extra claims (the explorer's, task 8.3).
+func (s *Service) signClientToken(ctx context.Context, client store.IdentityApiClient, granted []string, ttl time.Duration, extra map[string]string) (*Token, error) {
 	kid, priv, err := s.ActiveSigningKey(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("app: loading the active signing key: %w", err)
@@ -152,7 +158,7 @@ func (s *Service) ExchangeClientCredentials(ctx context.Context, clientID, clien
 		Subject(client.ID.String()).
 		Audience([]string{oauthAudience}).
 		IssuedAt(now).
-		Expiration(now.Add(tokenTTL)).
+		Expiration(now.Add(ttl)).
 		JwtID(jti.String()).
 		Claim("client_id", client.ID.String()).
 		Claim("tid", client.TenantID.String()).
@@ -160,6 +166,13 @@ func (s *Service) ExchangeClientCredentials(ctx context.Context, clientID, clien
 		Claim("scope", scope).
 		Claim("ip_allowlist", strings.Join(ipAllowlist, " ")).
 		Build()
+	if err == nil {
+		for k, v := range extra {
+			if err = token.Set(k, v); err != nil {
+				break
+			}
+		}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("app: building token claims: %w", err)
 	}
@@ -172,7 +185,7 @@ func (s *Service) ExchangeClientCredentials(ctx context.Context, clientID, clien
 	return &Token{
 		AccessToken: string(signed),
 		TokenType:   "Bearer",
-		ExpiresIn:   int(tokenTTL.Seconds()),
+		ExpiresIn:   int(ttl.Seconds()),
 		Scope:       scope,
 	}, nil
 }

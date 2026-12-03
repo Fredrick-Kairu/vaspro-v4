@@ -1,0 +1,74 @@
+# Staging (task 8.7, ADR 0016, OQ-44): the services from GHCR, their
+# staging settings, and the infrastructure in the cluster. Secrets aren't
+# here: docs/runbooks/staging.md says which to make and how.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: vaspro-staging
+resources:
+  - namespace.yaml
+  - ../../base
+  - infra.yaml
+  - ingress.yaml
+# CI pushes each image tagged with its commit and with "main"; pin a
+# release with `kustomize edit set image vaspro-<name>=...:<sha>`.
+images:
+  - name: vaspro-identity
+    newName: ghcr.io/fredrick-kairu/vaspro-identity
+    newTag: main
+  - name: vaspro-accounts
+    newName: ghcr.io/fredrick-kairu/vaspro-accounts
+    newTag: main
+  - name: vaspro-ledger
+    newName: ghcr.io/fredrick-kairu/vaspro-ledger
+    newTag: main
+  - name: vaspro-payments
+    newName: ghcr.io/fredrick-kairu/vaspro-payments
+    newTag: main
+  - name: vaspro-webhooks
+    newName: ghcr.io/fredrick-kairu/vaspro-webhooks
+    newTag: main
+  - name: vaspro-contacts
+    newName: ghcr.io/fredrick-kairu/vaspro-contacts
+    newTag: main
+  - name: vaspro-messaging
+    newName: ghcr.io/fredrick-kairu/vaspro-messaging
+    newTag: main
+  - name: vaspro-gateway
+    newName: ghcr.io/fredrick-kairu/vaspro-gateway
+    newTag: main
+  - name: vaspro-migrate
+    newName: ghcr.io/fredrick-kairu/vaspro-migrate
+    newTag: main
+# Staging's settings, merged into the base's. The public host is the
+# Ingress's stand-in until staging has its own.
+configMapGenerator:
+  - name: vaspro-identity
+    behavior: merge
+    literals:
+      - IDENTITY_SMTP_ADDR=mailpit:1025
+      - IDENTITY_WEBAUTHN_RP_ID=staging.example.invalid
+      - IDENTITY_WEBAUTHN_ORIGINS=https://portal.staging.example.invalid
+  - name: vaspro-ledger
+    behavior: merge
+    literals:
+      # Staff dev top-ups, so staging can be taken through go-live.
+      - LEDGER_DEV_TOPUPS=true
+  - name: vaspro-payments
+    behavior: merge
+    literals:
+      - DARAJA_BASE_URL=https://sandbox.safaricom.co.ke
+      - PAYMENTS_CALLBACK_BASE_URL=https://api.staging.example.invalid
+  - name: vaspro-contacts
+    behavior: merge
+    literals:
+      - CONTACTS_OBJECT_STORAGE_PUBLIC_ENDPOINT=s3.staging.example.invalid
+      - CONTACTS_OBJECT_STORAGE_PUBLIC_USE_TLS=true
+      - CONTACTS_DOWNLOAD_BASE_URL=https://api.staging.example.invalid
+  - name: vaspro-messaging
+    behavior: merge
+    literals:
+      - MESSAGING_PUBLIC_BASE_URL=https://api.staging.example.invalid
+  - name: vaspro-gateway
+    behavior: merge
+    literals:
+      - GATEWAY_CORS_ORIGINS=https://portal.staging.example.invalid

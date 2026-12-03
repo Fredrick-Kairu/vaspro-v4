@@ -32,6 +32,7 @@ func TestAccountTypes_NormalSideAndOwnership(t *testing.T) {
 		{domain.ReversalClearing, C, false, false},
 		{domain.Revenue, C, false, false},
 		{domain.TaxPayable, C, false, false},
+		{domain.SandboxIssuance, D, false, false},
 	}
 
 	if len(domain.AccountTypes) != len(want) {

@@ -84,8 +84,11 @@ type Service struct {
 	// packs are the country packs by country code: their VAT rates and
 	// whether prices include VAT (task 3.5). A wallet's country is the
 	// one pack with its currency.
-	packs  map[string]*packs.Pack
-	window time.Duration
+	packs map[string]*packs.Pack
+	// sandboxes are the countries' sandbox files by country code: the
+	// monthly sandbox credit's level (task 8.2b).
+	sandboxes map[string]*packs.Sandbox
+	window    time.Duration
 }
 
 // Deps is everything New needs. Pool must connect as a role granted
@@ -102,6 +105,9 @@ type Deps struct {
 	DevTopUps bool
 	// Packs are every loaded country pack, by country code.
 	Packs map[string]*packs.Pack
+	// Sandboxes are packs/<cc>/sandbox.yaml by country code; an account
+	// in a country with none has no sandbox wallet (task 8.2b).
+	Sandboxes map[string]*packs.Sandbox
 	// SettlementWindow is OD-07's settlement window; 0 is the default,
 	// 5 minutes.
 	SettlementWindow time.Duration
@@ -121,7 +127,7 @@ func New(d Deps) *Service {
 		window = DefaultSettlementWindow
 	}
 	return &Service{pool: d.Pool, clk: d.Clock, log: log, identity: d.Identity, accounts: d.Accounts, devTopUps: d.DevTopUps,
-		packs: d.Packs, window: window}
+		packs: d.Packs, sandboxes: d.Sandboxes, window: window}
 }
 
 // PostRequest asks for one balanced transaction. TenantID nil is a
@@ -167,6 +173,9 @@ type HoldRequest struct {
 	AmountMinor   int64
 	Tokens        decimal.Decimal
 	ExpiresAt     time.Time
+	// priceCurrency is the currency whose prices an auto-buy pays: the
+	// wallet's own, or for sandbox money the account's (task 8.2b).
+	priceCurrency string
 }
 
 // CaptureRequest captures CapturedMinor of a hold. Posting, when set,
@@ -213,6 +222,24 @@ type HoldView struct {
 type HoldResult struct {
 	Hold     HoldView
 	Replayed bool
+	// AutoBuy is the purchase the hold's auto-buy rule made first, if it
+	// made one (shown on the message, task 8.2b, OQ-36).
+	AutoBuy *AutoBuyPurchase
+}
+
+// AutoBuyPurchase is what an auto-buy bought.
+type AutoBuyPurchase struct {
+	Tokens        decimal.Decimal
+	CostMinor     int64
+	LotID         uuid.UUID
+	TransactionID uuid.UUID
+}
+
+// BalancesView is a tenant's balances for the dashboard, and, once the
+// account has sandbox money, when its sandbox credit next resets.
+type BalancesView struct {
+	Balances              []Balance
+	SandboxCreditResetsAt *time.Time
 }
 
 // Balance is one account's balance. For VASPRO's accounts HeldMinor is
@@ -240,6 +267,8 @@ type PurchaseRequest struct {
 	Currency       string
 	Tokens         decimal.Decimal
 	CreatedBy      *uuid.UUID
+	// priceCurrency: see HoldRequest's.
+	priceCurrency string
 }
 
 // PurchaseResult is a purchase's lot and what it cost.

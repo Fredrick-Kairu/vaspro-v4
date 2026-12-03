@@ -78,6 +78,9 @@ func ValidateNewReversal(r NewReversal) error {
 	if err := ValidateAccountKey(AccountKey{Type: MainWallet, Currency: r.Currency}); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidReversal, err)
 	}
+	if IsSandboxCurrency(r.Currency) {
+		return fmt.Errorf("%w: sandbox money is never reversed", ErrInvalidReversal)
+	}
 	seen := map[string]bool{}
 	for _, code := range r.ClawbackServices {
 		if seen[code] {

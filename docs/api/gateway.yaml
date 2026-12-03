@@ -1,0 +1,100 @@
+openapi: 3.1.0
+info:
+  title: VASPRO gateway API
+  version: "1"
+  description: >
+    What the gateway answers itself rather than forwarding to a service:
+    the portal's notices.
+servers:
+  - url: /
+paths:
+  /v1/notices:
+    get:
+      operationId: listNotices
+      x-vaspro-public: portal
+      summary: Active deprecation notices, for the portal's banner
+      description: >
+        Every operation that's deprecated, with when it was announced and
+        when it stops working, soonest first. The portal shows a banner
+        while the list isn't empty; each notice links to the changelog
+        and names its replacement when there is one. A deprecated
+        operation keeps working until its sunset, and its answers carry
+        Deprecation and Sunset headers.
+      security:
+        - sessionBearer: []
+      responses:
+        "200":
+          description: The notices; empty when nothing is deprecated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeList'
+              example:
+                notices:
+                  - operation_id: getMessageV1
+                    method: GET
+                    path: /v1/messaging/tenants/{tenantId}/messages/{messageId}
+                    summary: One message
+                    replacement: getMessage
+                    deprecated_at: "2027-01-04"
+                    sunset_at: "2027-07-05"
+        "401":
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    sessionBearer:
+      type: http
+      scheme: bearer
+      description: A dashboard session token from sign-in.
+  responses:
+    Problem:
+      description: An application/problem+json error with a VASPRO code.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    NoticeList:
+      type: object
+      required: [notices]
+      properties:
+        notices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notice'
+    Notice:
+      type: object
+      required: [operation_id, method, path, deprecated_at, sunset_at]
+      properties:
+        operation_id:
+          type: string
+        method:
+          type: string
+        path:
+          type: string
+        summary:
+          type: string
+        replacement:
+          type: string
+          description: The operation to use instead.
+        deprecated_at:
+          type: string
+          format: date
+        sunset_at:
+          type: string
+          format: date
+          description: The day it stops working.
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string

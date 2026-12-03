@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/environment"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/routing"
 )
 
@@ -33,8 +34,9 @@ var (
 	// VASPRO_BULK_COMPOSE.
 	ErrQueueNotAllowed = errors.New("sms engine: queue not allowed")
 	// ErrWrongEnvironment is a sandbox message handed to the engine, or a
-	// live one to the sandbox simulator (task 7.13): refused outright.
-	ErrWrongEnvironment = errors.New("sms engine: message from the other environment")
+	// live one to the sandbox simulator (task 7.13): refused outright. It
+	// is environment.ErrWrong too (task 8.2a).
+	ErrWrongEnvironment = fmt.Errorf("sms engine: message from the other environment: %w", environment.ErrWrong)
 	// ErrTopologyMissing is an exchange or queue missing on the broker at
 	// startup. v4 declares nothing on the engine's broker.
 	ErrTopologyMissing = errors.New("sms engine: broker topology missing")

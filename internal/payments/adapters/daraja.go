@@ -134,6 +134,9 @@ type STKPushRequest struct {
 	AccountReference string // at most 12 characters
 	Description      string // at most 13 characters; "Payment" if empty
 	CallbackURL      string
+	// Sandbox is a sandbox intent's push: only the simulator takes it,
+	// and Daraja refuses it (task 8.2c).
+	Sandbox bool
 }
 
 // STKPushResponse is Daraja's acceptance of a push.
@@ -188,6 +191,9 @@ var (
 
 // STKPush prompts the payer's phone. The callback reports the outcome.
 func (d *Daraja) STKPush(ctx context.Context, req STKPushRequest) (STKPushResponse, error) {
+	if req.Sandbox {
+		return STKPushResponse{}, fmt.Errorf("%w: a sandbox push never reaches Daraja", ErrWrongEnvironment)
+	}
 	msisdn := strings.TrimPrefix(req.PhoneE164, "+")
 	desc := req.Description
 	if desc == "" {

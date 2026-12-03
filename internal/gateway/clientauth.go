@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -20,6 +21,9 @@ const (
 	headerClientID    = "X-Vaspro-Client-Id"
 	headerTenantID    = "X-Vaspro-Tenant-Id"
 	headerEnvironment = "X-Vaspro-Environment"
+	// headerExplorerUserID names the dashboard user behind an explorer
+	// token's call (task 8.3); absent for an ordinary client.
+	headerExplorerUserID = "X-Vaspro-Explorer-User-Id"
 )
 
 // clientTokenScheme is the security scheme a backend's spec names for API
@@ -46,6 +50,15 @@ func requireSessionOrClient(sessions SessionResolver, routes routers.Router, jwk
 			if !ok {
 				problem.Respond(w, r, problem.New(problem.SYS9000, "An unexpected error occurred."))
 				return
+			}
+			if claims.Via == viaExplorer {
+				if !explorerSessionHolds(w, r, sessions, claims) {
+					return
+				}
+				r.Header.Set(headerExplorerUserID, claims.UserID)
+				if n := noteFrom(r.Context()); n != nil {
+					n.via, n.explorerUserID = viaExplorer, claims.UserID
+				}
 			}
 			r.Header.Del("Authorization")
 			r.Header.Set(headerClientID, claims.ClientID)
@@ -96,4 +109,35 @@ func clientScopes(op *openapi3.Operation) ([]string, bool) {
 		}
 	}
 	return nil, false
+}
+
+// viaExplorer marks a token minted for the API explorer (task 8.3).
+const viaExplorer = "explorer"
+
+// ExplorerSessionChecker answers whether an explorer token's session
+// still holds: the user's own, still signed in, with credentials:read in
+// the account (identity's CheckExplorerSession).
+type ExplorerSessionChecker interface {
+	CheckExplorerSession(ctx context.Context, sessionID, userID, tenantID string) (bool, error)
+}
+
+// explorerSessionHolds refuses an explorer token that isn't a sandbox one
+// (AUTH-4016), or whose session no longer holds (AUTH-4010); identity
+// unreachable, or a resolver that can't ask, refuses too.
+func explorerSessionHolds(w http.ResponseWriter, r *http.Request, sessions SessionResolver, c Claims) bool {
+	if c.Environment != "sandbox" {
+		problem.Respond(w, r, problem.New(problem.AUTH4016, "explorer tokens are for sandbox clients only"))
+		return false
+	}
+	checker, ok := sessions.(ExplorerSessionChecker)
+	if !ok || c.SessionID == "" || c.UserID == "" {
+		rejectUnauthenticated(w, r)
+		return false
+	}
+	valid, err := checker.CheckExplorerSession(r.Context(), c.SessionID, c.UserID, c.TenantID)
+	if err != nil || !valid {
+		rejectUnauthenticated(w, r)
+		return false
+	}
+	return true
 }

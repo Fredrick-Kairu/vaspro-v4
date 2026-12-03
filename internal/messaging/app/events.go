@@ -163,6 +163,7 @@ func campaignCompleted(ctx context.Context, q *store.Queries, id uuid.UUID, at t
 // limitCrossed is messaging_limit.crossed's data.
 type limitCrossed struct {
 	TenantID    uuid.UUID `json:"tenant_id"`
+	Environment string    `json:"environment"` // always live: the sandbox's cap never warns (task 8.2d)
 	LimitID     uuid.UUID `json:"limit_id"`
 	Scope       string    `json:"scope"`
 	ScopeRef    string    `json:"scope_ref,omitempty"`
@@ -190,7 +191,7 @@ func recordWarnings(ctx context.Context, q *store.Queries, warns []limitWarning,
 		}
 		l := w.limit
 		row, err := newOutboxRow("messaging_limit.crossed", w.params.TenantID, "limit", l.ID, at, limitCrossed{
-			TenantID: w.params.TenantID, LimitID: l.ID, Scope: string(l.Scope), ScopeRef: l.ScopeRef, Metric: string(l.Metric),
+			TenantID: w.params.TenantID, Environment: EnvLive, LimitID: l.ID, Scope: string(l.Scope), ScopeRef: l.ScopeRef, Metric: string(l.Metric),
 			Period: string(l.Period), Level: w.params.Level, WarnPercent: l.WarnPercent, Value: l.Value.String(), Hard: l.Hard,
 			PeriodStart: w.params.PeriodStart.Time.Format(time.DateOnly),
 		})

@@ -539,7 +539,7 @@ func (s *Service) finish(ctx context.Context, tenant, id uuid.UUID, status domai
 
 func (s *Service) publishFinished(ctx context.Context, tx pgx.Tx, row store.ContactsImport, code problem.Code) error {
 	data := map[string]any{
-		"tenant_id": row.TenantID, "import_id": row.ID, "status": row.Status,
+		"tenant_id": row.TenantID, "environment": "live", "import_id": row.ID, "status": row.Status,
 		"rows_total": row.RowsTotal.Int32, "rows_valid": row.RowsValid, "rows_failed": row.RowsFailed,
 		"finished_at": row.FinishedAt.Time.UTC(), "delete_after": row.DeleteAfter.UTC(),
 	}

@@ -117,11 +117,15 @@ func (s *Service) requireTenant(ctx context.Context, user, tenant uuid.UUID, per
 
 // TenantBalances is the dashboard's wallet list: every account of the
 // tenant with its balance, held amount and tokens.
-func (s *Service) TenantBalances(ctx context.Context, user, tenant uuid.UUID) ([]Balance, error) {
+func (s *Service) TenantBalances(ctx context.Context, user, tenant uuid.UUID) (BalancesView, error) {
 	if err := s.requireTenant(ctx, user, tenant, PermBillingRead); err != nil {
-		return nil, err
+		return BalancesView{}, err
 	}
-	return s.GetBalances(ctx, &tenant)
+	// The month's sandbox credit, if the account has sandbox money; the
+	// read never fails for it (OQ-36).
+	resets := s.creditSandboxOnRead(ctx, tenant)
+	bals, err := s.GetBalances(ctx, &tenant)
+	return BalancesView{Balances: bals, SandboxCreditResetsAt: resets}, err
 }
 
 // Statement is one page of one of the tenant's accounts, newest first,

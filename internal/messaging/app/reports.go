@@ -235,11 +235,7 @@ func (s *Service) settle(ctx context.Context, idList []uuid.UUID, batch int) (in
 				}
 			}
 			ref := adapters.HoldRef{Type: adapters.HoldMessage, ID: r.ID}
-			var err error
-			if r.Environment == EnvLive { // a sandbox message held nothing
-				err = s.Ledger.SettleHold(ctx, r.TenantID, ref, tokens, events)
-			}
-			if err != nil {
+			if err := s.Ledger.SettleHold(ctx, r.TenantID, ref, tokens, events); err != nil {
 				s.Logger.WarnContext(ctx, "messaging: settling a hold; retried by the sweep", "message_id", r.ID, "tenant_id", r.TenantID, "error", err)
 				continue
 			}

@@ -13,39 +13,65 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const autoBuyForMessage = `-- name: AutoBuyForMessage :one
+SELECT a.id, a.tenant_id, a.message_id, a.batch_id, a.tokens, a.cost_minor, a.currency, a.transaction_id, a.created_at FROM messaging.auto_buys a
+WHERE a.message_id = $1
+   OR a.batch_id = (SELECT m.batch_id FROM messaging.messages m WHERE m.id = $1)
+LIMIT 1
+`
+
+// The auto-buy that paid for a message: its own hold's, or its batch's.
+func (q *Queries) AutoBuyForMessage(ctx context.Context, messageID pgtype.UUID) (MessagingAutoBuy, error) {
+	row := q.db.QueryRow(ctx, autoBuyForMessage, messageID)
+	var i MessagingAutoBuy
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.MessageID,
+		&i.BatchID,
+		&i.Tokens,
+		&i.CostMinor,
+		&i.Currency,
+		&i.TransactionID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const createMessage = `-- name: CreateMessage :one
 
 INSERT INTO messaging.messages (id, tenant_id, campaign_id, batch_id, client_ref, recipient, recipient_hash,
   network, sender_id, text, purpose, encoding, segments, tokens, status, reason_code, billable, send_after, final_at, expires_at,
-  created_at, updated_at, environment)
+  created_at, updated_at, environment, explorer_user_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-  $21, $21, $22)
-RETURNING id, tenant_id, correlator, campaign_id, batch_id, client_ref, recipient, recipient_hash, network, sender_id, text, purpose, environment, encoding, segments, tokens, status, reason_code, billable, send_after, expires_at, handoff_attempts, next_handoff_at, sent_at, smsc_accepted_at, hold_settled_at, final_at, redacted_at, created_at, updated_at, version
+  $21, $21, $22, $23)
+RETURNING id, tenant_id, correlator, campaign_id, batch_id, client_ref, recipient, recipient_hash, network, sender_id, text, purpose, environment, encoding, segments, tokens, status, reason_code, billable, send_after, expires_at, handoff_attempts, next_handoff_at, sent_at, smsc_accepted_at, hold_settled_at, final_at, redacted_at, created_at, updated_at, version, explorer_user_id
 `
 
 type CreateMessageParams struct {
-	ID            uuid.UUID              `json:"id"`
-	TenantID      uuid.UUID              `json:"tenant_id"`
-	CampaignID    pgtype.UUID            `json:"campaign_id"`
-	BatchID       pgtype.UUID            `json:"batch_id"`
-	ClientRef     pgtype.Text            `json:"client_ref"`
-	Recipient     pgtype.Text            `json:"recipient"`
-	RecipientHash []byte                 `json:"recipient_hash"`
-	Network       pgtype.Text            `json:"network"`
-	SenderID      string                 `json:"sender_id"`
-	Text          pgtype.Text            `json:"text"`
-	Purpose       string                 `json:"purpose"`
-	Encoding      string                 `json:"encoding"`
-	Segments      int32                  `json:"segments"`
-	Tokens        pgtype.Numeric         `json:"tokens"`
-	Status        MessagingMessageStatus `json:"status"`
-	ReasonCode    pgtype.Text            `json:"reason_code"`
-	Billable      pgtype.Bool            `json:"billable"`
-	SendAfter     pgtype.Timestamptz     `json:"send_after"`
-	FinalAt       pgtype.Timestamptz     `json:"final_at"`
-	ExpiresAt     pgtype.Timestamptz     `json:"expires_at"`
-	CreatedAt     time.Time              `json:"created_at"`
-	Environment   string                 `json:"environment"`
+	ID             uuid.UUID              `json:"id"`
+	TenantID       uuid.UUID              `json:"tenant_id"`
+	CampaignID     pgtype.UUID            `json:"campaign_id"`
+	BatchID        pgtype.UUID            `json:"batch_id"`
+	ClientRef      pgtype.Text            `json:"client_ref"`
+	Recipient      pgtype.Text            `json:"recipient"`
+	RecipientHash  []byte                 `json:"recipient_hash"`
+	Network        pgtype.Text            `json:"network"`
+	SenderID       string                 `json:"sender_id"`
+	Text           pgtype.Text            `json:"text"`
+	Purpose        string                 `json:"purpose"`
+	Encoding       string                 `json:"encoding"`
+	Segments       int32                  `json:"segments"`
+	Tokens         pgtype.Numeric         `json:"tokens"`
+	Status         MessagingMessageStatus `json:"status"`
+	ReasonCode     pgtype.Text            `json:"reason_code"`
+	Billable       pgtype.Bool            `json:"billable"`
+	SendAfter      pgtype.Timestamptz     `json:"send_after"`
+	FinalAt        pgtype.Timestamptz     `json:"final_at"`
+	ExpiresAt      pgtype.Timestamptz     `json:"expires_at"`
+	CreatedAt      time.Time              `json:"created_at"`
+	Environment    string                 `json:"environment"`
+	ExplorerUserID pgtype.UUID            `json:"explorer_user_id"`
 }
 
 // Starter queries (task 7.1): a create and a lookup per table. Tasks 7.2
@@ -76,6 +102,7 @@ func (q *Queries) CreateMessage(ctx context.Context, arg CreateMessageParams) (M
 		arg.ExpiresAt,
 		arg.CreatedAt,
 		arg.Environment,
+		arg.ExplorerUserID,
 	)
 	var i MessagingMessage
 	err := row.Scan(
@@ -110,12 +137,13 @@ func (q *Queries) CreateMessage(ctx context.Context, arg CreateMessageParams) (M
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.ExplorerUserID,
 	)
 	return i, err
 }
 
 const getMessage = `-- name: GetMessage :one
-SELECT id, tenant_id, correlator, campaign_id, batch_id, client_ref, recipient, recipient_hash, network, sender_id, text, purpose, environment, encoding, segments, tokens, status, reason_code, billable, send_after, expires_at, handoff_attempts, next_handoff_at, sent_at, smsc_accepted_at, hold_settled_at, final_at, redacted_at, created_at, updated_at, version FROM messaging.messages WHERE id = $1
+SELECT id, tenant_id, correlator, campaign_id, batch_id, client_ref, recipient, recipient_hash, network, sender_id, text, purpose, environment, encoding, segments, tokens, status, reason_code, billable, send_after, expires_at, handoff_attempts, next_handoff_at, sent_at, smsc_accepted_at, hold_settled_at, final_at, redacted_at, created_at, updated_at, version, explorer_user_id FROM messaging.messages WHERE id = $1
 `
 
 func (q *Queries) GetMessage(ctx context.Context, id uuid.UUID) (MessagingMessage, error) {
@@ -153,12 +181,13 @@ func (q *Queries) GetMessage(ctx context.Context, id uuid.UUID) (MessagingMessag
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.ExplorerUserID,
 	)
 	return i, err
 }
 
 const getMessageByCorrelator = `-- name: GetMessageByCorrelator :one
-SELECT id, tenant_id, correlator, campaign_id, batch_id, client_ref, recipient, recipient_hash, network, sender_id, text, purpose, environment, encoding, segments, tokens, status, reason_code, billable, send_after, expires_at, handoff_attempts, next_handoff_at, sent_at, smsc_accepted_at, hold_settled_at, final_at, redacted_at, created_at, updated_at, version FROM messaging.messages WHERE correlator = $1
+SELECT id, tenant_id, correlator, campaign_id, batch_id, client_ref, recipient, recipient_hash, network, sender_id, text, purpose, environment, encoding, segments, tokens, status, reason_code, billable, send_after, expires_at, handoff_attempts, next_handoff_at, sent_at, smsc_accepted_at, hold_settled_at, final_at, redacted_at, created_at, updated_at, version, explorer_user_id FROM messaging.messages WHERE correlator = $1
 `
 
 // As messaging_system, across clients, for delivery reports.
@@ -197,12 +226,46 @@ func (q *Queries) GetMessageByCorrelator(ctx context.Context, correlator int64) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.ExplorerUserID,
 	)
 	return i, err
 }
 
+const insertAutoBuy = `-- name: InsertAutoBuy :exec
+INSERT INTO messaging.auto_buys (id, tenant_id, message_id, batch_id, tokens, cost_minor, currency, transaction_id, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type InsertAutoBuyParams struct {
+	ID            uuid.UUID      `json:"id"`
+	TenantID      uuid.UUID      `json:"tenant_id"`
+	MessageID     pgtype.UUID    `json:"message_id"`
+	BatchID       pgtype.UUID    `json:"batch_id"`
+	Tokens        pgtype.Numeric `json:"tokens"`
+	CostMinor     int64          `json:"cost_minor"`
+	Currency      string         `json:"currency"`
+	TransactionID uuid.UUID      `json:"transaction_id"`
+	CreatedAt     time.Time      `json:"created_at"`
+}
+
+// A send's or a batch's auto-buy (task 8.2b).
+func (q *Queries) InsertAutoBuy(ctx context.Context, arg InsertAutoBuyParams) error {
+	_, err := q.db.Exec(ctx, insertAutoBuy,
+		arg.ID,
+		arg.TenantID,
+		arg.MessageID,
+		arg.BatchID,
+		arg.Tokens,
+		arg.CostMinor,
+		arg.Currency,
+		arg.TransactionID,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const listMessages = `-- name: ListMessages :many
-SELECT id, tenant_id, correlator, campaign_id, batch_id, client_ref, recipient, recipient_hash, network, sender_id, text, purpose, environment, encoding, segments, tokens, status, reason_code, billable, send_after, expires_at, handoff_attempts, next_handoff_at, sent_at, smsc_accepted_at, hold_settled_at, final_at, redacted_at, created_at, updated_at, version FROM messaging.messages
+SELECT id, tenant_id, correlator, campaign_id, batch_id, client_ref, recipient, recipient_hash, network, sender_id, text, purpose, environment, encoding, segments, tokens, status, reason_code, billable, send_after, expires_at, handoff_attempts, next_handoff_at, sent_at, smsc_accepted_at, hold_settled_at, final_at, redacted_at, created_at, updated_at, version, explorer_user_id FROM messaging.messages
 WHERE ($1::messaging.message_status IS NULL OR status = $1)
   AND ($2::uuid IS NULL OR campaign_id = $2)
   AND ($3::text IS NULL OR client_ref = $3)
@@ -274,6 +337,7 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]M
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.ExplorerUserID,
 		); err != nil {
 			return nil, err
 		}

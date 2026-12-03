@@ -221,6 +221,7 @@ func (s *Service) writeWalletCredited(ctx context.Context, tx pgx.Tx, req PostRe
 			"transaction_type": req.Type,
 			"currency":         key.Currency,
 			"amount_minor":     delta,
+			"environment":      environmentOf(key.Currency),
 		}
 		if rail := clearingRail(deltas, key.Currency); rail != "" {
 			data["rail"] = rail

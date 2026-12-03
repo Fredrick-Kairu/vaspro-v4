@@ -19,6 +19,7 @@ import (
 // Message is a message as the API shows it.
 type Message struct {
 	ID          uuid.UUID
+	TenantID    uuid.UUID
 	To          string // empty once redacted, or for an invalid number
 	Network     string
 	SenderID    string
@@ -37,14 +38,19 @@ type Message struct {
 	CreatedAt   time.Time
 	Redacted    bool
 	Environment string // live or sandbox (task 7.13)
+	// ExplorerUser sent it from the API explorer (task 8.3).
+	ExplorerUser uuid.UUID
+	// AutoBuy is the purchase that paid for it, when its hold (or its
+	// batch's) bought tokens first (task 8.2b).
+	AutoBuy *AutoBuy
 }
 
 func toMessage(r store.MessagingMessage) Message {
 	m := Message{
-		ID: r.ID, To: r.Recipient.String, Network: r.Network.String, SenderID: r.SenderID, Text: r.Text.String,
+		ID: r.ID, TenantID: r.TenantID, To: r.Recipient.String, Network: r.Network.String, SenderID: r.SenderID, Text: r.Text.String,
 		Purpose: r.Purpose, Encoding: r.Encoding, Segments: int(r.Segments), Status: string(r.Status),
 		ReasonCode: r.ReasonCode.String, ClientRef: r.ClientRef.String, CreatedAt: r.CreatedAt, Redacted: r.RedactedAt.Valid,
-		Environment: r.Environment,
+		Environment: r.Environment, ExplorerUser: uuid.UUID(r.ExplorerUserID.Bytes),
 	}
 	if d, err := decimal.NewFromString(numericText(r.Tokens)); err == nil {
 		m.Tokens = d
@@ -69,10 +75,17 @@ func (s *Service) GetMessage(ctx context.Context, c Caller, tenant, id uuid.UUID
 	if err := s.authorize(ctx, c, tenant, PermRead); err != nil {
 		return Message{}, err
 	}
-	var row store.MessagingMessage
+	var (
+		row store.MessagingMessage
+		ab  *AutoBuy
+	)
 	err := s.Pool.WithTenantTx(ctx, tenant, func(ctx context.Context, tx pgx.Tx) error {
+		q := store.New(tx)
 		var err error
-		row, err = store.New(tx).GetMessage(ctx, id)
+		if row, err = q.GetMessage(ctx, id); err != nil {
+			return err
+		}
+		ab, err = autoBuyFor(ctx, q, id)
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !c.sees(row.Environment)) {
@@ -81,7 +94,9 @@ func (s *Service) GetMessage(ctx context.Context, c Caller, tenant, id uuid.UUID
 	if err != nil {
 		return Message{}, fmt.Errorf("app: reading the message: %w", err)
 	}
-	return toMessage(row), nil
+	m := toMessage(row)
+	m.AutoBuy = ab
+	return m, nil
 }
 
 // ListFilter narrows a list of messages.

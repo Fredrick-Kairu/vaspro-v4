@@ -118,7 +118,13 @@ func (s *Server) PlaceHold(ctx context.Context, req *ledgerv1.PlaceHoldRequest) 
 	if err != nil {
 		return nil, s.toStatus(err)
 	}
-	return &ledgerv1.PlaceHoldResponse{Hold: holdMessage(res.Hold), Replayed: res.Replayed}, nil
+	out := &ledgerv1.PlaceHoldResponse{Hold: holdMessage(res.Hold), Replayed: res.Replayed}
+	if b := res.AutoBuy; b != nil {
+		out.AutoBuy = &ledgerv1.AutoBuyPurchase{
+			Tokens: b.Tokens.String(), CostMinor: b.CostMinor, LotId: b.LotID.String(), TransactionId: b.TransactionID.String(),
+		}
+	}
+	return out, nil
 }
 
 // CaptureHold implements ledgerv1.LedgerServiceServer.
@@ -287,6 +293,19 @@ func (s *Server) RateFor(ctx context.Context, req *ledgerv1.RateForRequest) (*le
 	return &ledgerv1.RateForResponse{
 		RateCardId: r.CardID.String(), TokensPerEvent: r.TokensPerEvent.String(), PricesIncludeTax: r.PricesIncludeTax,
 	}, nil
+}
+
+// HasLiveTopup implements ledgerv1.LedgerServiceServer (task 8.5).
+func (s *Server) HasLiveTopup(ctx context.Context, req *ledgerv1.HasLiveTopupRequest) (*ledgerv1.HasLiveTopupResponse, error) {
+	tenant, err := requiredTenant(req.GetTenantId())
+	if err != nil {
+		return nil, err
+	}
+	has, err := s.svc.HasLiveTopup(ctx, tenant)
+	if err != nil {
+		return nil, s.toStatus(err)
+	}
+	return &ledgerv1.HasLiveTopupResponse{Has: has}, nil
 }
 
 // ListClearingEntries implements ledgerv1.LedgerServiceServer (task

@@ -42,6 +42,9 @@ func (h *Handlers) CreateWebhookEndpoint(ctx context.Context, request CreateWebh
 	if b.Description != nil {
 		in.Description = *b.Description
 	}
+	if b.Environment != nil {
+		in.Environment = string(*b.Environment)
+	}
 	created, err := h.app.CreateEndpoint(ctx, callerFromContext(ctx), sessionFromContext(ctx), parseOrNil(request.TenantId), in)
 	if err != nil {
 		return nil, toProblem(err)
@@ -50,7 +53,8 @@ func (h *Handlers) CreateWebhookEndpoint(ctx context.Context, request CreateWebh
 	secret := created.Secret
 	return CreateWebhookEndpoint201JSONResponse{
 		Id: ep.Id, Url: ep.Url, Description: ep.Description, Status: EndpointWithSecretStatus(ep.Status), Events: ep.Events,
-		VerifiedAt: ep.VerifiedAt, FailingSince: ep.FailingSince, DisabledAt: ep.DisabledAt,
+		Environment: EndpointWithSecretEnvironment(ep.Environment),
+		VerifiedAt:  ep.VerifiedAt, FailingSince: ep.FailingSince, DisabledAt: ep.DisabledAt,
 		DisabledReason: (*EndpointWithSecretDisabledReason)(ep.DisabledReason),
 		CreatedAt:      ep.CreatedAt, UpdatedAt: ep.UpdatedAt, Secret: &secret,
 	}, nil
@@ -140,6 +144,9 @@ func (h *Handlers) ListWebhookDeliveries(ctx context.Context, request ListWebhoo
 	if p.EventType != nil {
 		f.EventType = *p.EventType
 	}
+	if p.Environment != nil {
+		f.Environment = string(*p.Environment)
+	}
 	cursor, limit := "", 0
 	if p.Cursor != nil {
 		cursor = *p.Cursor
@@ -147,16 +154,33 @@ func (h *Handlers) ListWebhookDeliveries(ctx context.Context, request ListWebhoo
 	if p.Limit != nil {
 		limit = *p.Limit
 	}
-	ds, next, err := h.app.ListDeliveries(ctx, callerFromContext(ctx), parseOrNil(request.TenantId), f, cursor, limit)
-	if err != nil {
-		return nil, toProblem(err)
+	user, tenant := callerFromContext(ctx), parseOrNil(request.TenantId)
+	var (
+		ds  []app.Delivery
+		out ListWebhookDeliveries200JSONResponse
+	)
+	if p.ChangedSince != nil {
+		if p.Cursor != nil {
+			return nil, problem.New(problem.VAL4000, "changed_since can't be used with cursor")
+		}
+		feed, err := h.app.DeliveryChanges(ctx, user, tenant, f, *p.ChangedSince, limit)
+		if err != nil {
+			return nil, toProblem(err)
+		}
+		ds, out.ChangesCursor, out.More = feed.Deliveries, feed.Cursor, &feed.More
+	} else {
+		page, err := h.app.ListDeliveries(ctx, user, tenant, f, cursor, limit)
+		if err != nil {
+			return nil, toProblem(err)
+		}
+		ds, out.ChangesCursor = page.Deliveries, page.Changes
+		if page.Next != "" {
+			out.NextCursor = &page.Next
+		}
 	}
-	out := ListWebhookDeliveries200JSONResponse{Deliveries: make([]Delivery, len(ds))}
+	out.Deliveries = make([]Delivery, len(ds))
 	for i, d := range ds {
 		out.Deliveries[i] = deliveryResponse(d)
-	}
-	if next != "" {
-		out.NextCursor = &next
 	}
 	return out, nil
 }
@@ -172,6 +196,7 @@ func (h *Handlers) GetWebhookDelivery(ctx context.Context, request GetWebhookDel
 		Status: DeliveryDetailStatus(base.Status), DeadReason: (*DeliveryDetailDeadReason)(base.DeadReason),
 		Attempts: base.Attempts, NextAttemptAt: base.NextAttemptAt, ReplayOf: base.ReplayOf,
 		CreatedAt: base.CreatedAt, CompletedAt: base.CompletedAt, Body: string(d.Body),
+		Environment: DeliveryDetailEnvironment(base.Environment), LastAttempt: base.LastAttempt,
 		AttemptLog: make([]DeliveryAttempt, len(d.AttemptLog)),
 	}
 	for i, a := range d.AttemptLog {
@@ -206,7 +231,7 @@ func (h *Handlers) GetDailyActivity(ctx context.Context, request GetDailyActivit
 
 func endpointResponse(ep app.Endpoint) Endpoint {
 	out := Endpoint{
-		Id: ep.ID.String(), Url: ep.URL, Status: EndpointStatus(ep.Status), Events: ep.Events,
+		Id: ep.ID.String(), Url: ep.URL, Status: EndpointStatus(ep.Status), Environment: EndpointEnvironment(ep.Environment), Events: ep.Events,
 		VerifiedAt: ep.VerifiedAt, FailingSince: ep.FailingSince, DisabledAt: ep.DisabledAt,
 		CreatedAt: ep.CreatedAt, UpdatedAt: ep.UpdatedAt, Description: nonEmpty(ep.Description),
 	}
@@ -225,6 +250,13 @@ func deliveryResponse(d app.Delivery) Delivery {
 		Id: d.ID.String(), EndpointId: d.EndpointID.String(), EventId: d.EventID.String(), EventType: d.EventType,
 		OccurredAt: d.OccurredAt, Status: DeliveryStatus(d.Status), Attempts: d.Attempts,
 		NextAttemptAt: d.NextAttemptAt, CreatedAt: d.CreatedAt, CompletedAt: d.CompletedAt,
+		Environment: DeliveryEnvironment(d.Environment),
+	}
+	if a := d.LastAttempt; a != nil {
+		out.LastAttempt = &AttemptSummary{
+			Attempt: a.Attempt, StartedAt: a.StartedAt, DurationMs: a.DurationMs,
+			Outcome: AttemptSummaryOutcome(a.Outcome), ResponseStatus: a.ResponseStatus,
+		}
 	}
 	if d.DeadReason != "" {
 		r := DeliveryDeadReason(d.DeadReason)
@@ -241,7 +273,7 @@ func attemptResponse(a app.Attempt) DeliveryAttempt {
 	out := DeliveryAttempt{
 		Attempt: a.Attempt, StartedAt: a.StartedAt, DurationMs: a.DurationMs, Outcome: DeliveryAttemptOutcome(a.Outcome),
 		RequestHeaders: a.RequestHeaders, ResponseStatus: a.ResponseStatus, ResponseTruncated: a.ResponseTruncated,
-		Error: nonEmpty(a.Error),
+		Error: nonEmpty(a.Error), TrimmedAt: a.TrimmedAt,
 	}
 	if a.ResponseHeaders != nil {
 		out.ResponseHeaders = &a.ResponseHeaders

@@ -1,6 +1,6 @@
 -- name: CreateEndpoint :one
-INSERT INTO webhooks.endpoints (id, tenant_id, url, description, created_by)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO webhooks.endpoints (id, tenant_id, url, description, created_by, environment)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
 -- name: GetEndpoint :one
@@ -12,8 +12,10 @@ SELECT * FROM webhooks.endpoints WHERE deleted_at IS NULL ORDER BY created_at, i
 -- name: GetEndpointForUpdate :one
 SELECT * FROM webhooks.endpoints WHERE id = $1 AND deleted_at IS NULL FOR UPDATE;
 
+-- CountEndpoints counts the account's endpoints of one environment: at
+-- most 16 of each (task 8.2d).
 -- name: CountEndpoints :one
-SELECT count(*) FROM webhooks.endpoints WHERE deleted_at IS NULL;
+SELECT count(*) FROM webhooks.endpoints WHERE deleted_at IS NULL AND environment = sqlc.arg(environment)::text;
 
 -- MarkEndpointVerified activates an endpoint whose challenge was just
 -- answered: a pending one, a disabled one (re-enabling needs the
@@ -51,7 +53,7 @@ WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
 -- tenant transaction.
 -- name: ListEndpointsForEvent :many
 SELECT e.* FROM webhooks.endpoints e
-WHERE e.status = 'active' AND e.deleted_at IS NULL
+WHERE e.status = 'active' AND e.deleted_at IS NULL AND e.environment = sqlc.arg(environment)::text
   AND EXISTS (SELECT 1 FROM webhooks.subscriptions s
               WHERE s.endpoint_id = e.id AND s.event_type IN (sqlc.arg(event_type)::text, '*'))
 ORDER BY e.id;
@@ -94,3 +96,11 @@ WHERE id = sqlc.arg(id) AND status <> 'disabled' AND deleted_at IS NULL;
 -- transaction ends, so two at once can't both pass the cap.
 -- name: LockTenantEndpoints :exec
 SELECT pg_advisory_xact_lock(hashtextextended('webhooks.endpoints:' || sqlc.arg(tenant_id)::uuid::text, 0));
+
+-- HasActiveEndpoint answers whether the tenant has an active endpoint of
+-- the environment, which has passed its challenge (task 8.5).
+-- name: HasActiveEndpoint :one
+SELECT EXISTS (
+  SELECT 1 FROM webhooks.endpoints
+  WHERE environment = sqlc.arg(environment) AND status = 'active' AND verified_at IS NOT NULL AND deleted_at IS NULL
+) AS has;

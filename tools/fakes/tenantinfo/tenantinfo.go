@@ -27,13 +27,38 @@ type grant struct {
 
 // Fake answers from what a test granted.
 type Fake struct {
-	mu      sync.Mutex
-	granted map[[2]uuid.UUID]grant
-	down    bool
+	mu       sync.Mutex
+	granted  map[[2]uuid.UUID]grant
+	accounts map[uuid.UUID]adapters.TenantInfo
+	down     bool
 }
 
 // New returns a Fake granting nothing.
-func New() *Fake { return &Fake{granted: map[[2]uuid.UUID]grant{}} }
+func New() *Fake {
+	return &Fake{granted: map[[2]uuid.UUID]grant{}, accounts: map[uuid.UUID]adapters.TenantInfo{}}
+}
+
+// SetAccount makes tenant an account in country with currency, for
+// DescribeTenant (an API client's calls, task 8.2c). Grant does too.
+func (f *Fake) SetAccount(tenant uuid.UUID, country, currency string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.accounts[tenant] = adapters.TenantInfo{CountryCode: country, Currency: currency}
+}
+
+// DescribeTenant implements adapters.Accounts.
+func (f *Fake) DescribeTenant(_ context.Context, tenant uuid.UUID) (adapters.TenantInfo, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.down {
+		return adapters.TenantInfo{}, ErrDown
+	}
+	info, ok := f.accounts[tenant]
+	if !ok {
+		return adapters.TenantInfo{}, adapters.ErrNoTenantAccess
+	}
+	return info, nil
+}
 
 // Grant lets user work in tenant, an account in country with currency,
 // with exactly perms (none: membership only).
@@ -41,6 +66,7 @@ func (f *Fake) Grant(user, tenant uuid.UUID, country, currency string, perms ...
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.granted[[2]uuid.UUID{user, tenant}] = grant{info: adapters.TenantInfo{CountryCode: country, Currency: currency}, perms: slices.Clone(perms)}
+	f.accounts[tenant] = adapters.TenantInfo{CountryCode: country, Currency: currency}
 }
 
 // Revoke removes user from tenant.

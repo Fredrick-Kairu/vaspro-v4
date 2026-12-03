@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/api.deprecated_call.schema.json",
+  "title": "api.deprecated_call",
+  "x-vaspro-webhook": false,
+  "description": "Published by the gateway, best-effort, for every call to a deprecated operation (ADR 0015, task 8.1), on GATEWAY_EVENTS. Webhooks' ClickHouse sink keeps it, so a staff report shows who still calls an operation before its sunset. Internal: never sent to clients. The envelope's tenant is the account when it's known. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "required": ["operation_id", "method", "route", "environment", "deprecated_at", "sunset_at", "called_at"],
+  "properties": {
+    "operation_id": {"type": "string"},
+    "method": {"type": "string"},
+    "route": {"type": "string", "description": "The spec's path template, never the raw path."},
+    "environment": {"type": "string", "enum": ["live", "sandbox"]},
+    "tenant_id": {"type": "string", "description": "The account: the token's, or the path's for a dashboard session."},
+    "client_id": {"type": "string", "description": "The API client, for a token."},
+    "user_id": {"type": "string", "description": "The dashboard user, for a session."},
+    "replacement": {"type": "string", "description": "The operation to use instead."},
+    "deprecated_at": {"type": "string", "format": "date"},
+    "sunset_at": {"type": "string", "format": "date"},
+    "called_at": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

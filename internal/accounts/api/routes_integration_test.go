@@ -22,6 +22,7 @@ import (
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/objectstore"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/testkit"
 	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/clamd"
+	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/golive"
 	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/identityusers"
 	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/kycvendor"
 )
@@ -99,7 +100,7 @@ func newRouterConfigured(t *testing.T, configure func(*accounts.Config)) (http.H
 	if configure != nil {
 		configure(&cfg)
 	}
-	svc, err := accounts.New(cfg, pool, nil, identity)
+	svc, err := accounts.New(cfg, pool, nil, identity, golive.New())
 	if err != nil {
 		t.Fatalf("accounts.New: %v", err)
 	}

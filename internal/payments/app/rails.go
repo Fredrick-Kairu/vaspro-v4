@@ -33,7 +33,9 @@ func (s *Service) SyncRails(ctx context.Context) error {
 			}})
 		}
 	}
-	codes := make([]string, 0, len(rails))
+	// The sandbox's simulator rail is built in (migration
+	// 20261201110000), never a pack's: never retired.
+	codes := []string{SandboxRail}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		for _, r := range rails {

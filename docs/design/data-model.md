@@ -1677,7 +1677,7 @@ CREATE TABLE webhooks.delivery_attempts (
 );
 ```
 
-Plus `outbox_events`, `idempotency_keys` and `processed_events` (webhooks consumes every service's events). The standard tenant policy goes on all five tables. A child row references its parent by `(id, tenant_id)`, because a foreign key check ignores row-level security: with a plain reference, a client that learned another client's endpoint ID could attach a secret, subscription or delivery to it. A `webhooks_system` role (NOLOGIN, granted `WITH INHERIT FALSE`, used only through `WithRoleTx`) lets the delivery worker claim due deliveries, read their endpoints and secrets, and record attempts across clients. Updates are limited to status, scheduling and lease columns. Nothing is deleted except subscriptions and idempotency keys: a deleted endpoint keeps its row and log.
+Plus `outbox_events`, `idempotency_keys` and `processed_events` (webhooks consumes every service's events). The standard tenant policy goes on all five tables. A child row references its parent by `(id, tenant_id)`, because a foreign key check ignores row-level security: with a plain reference, a client that learned another client's endpoint ID could attach a secret, subscription or delivery to it. A `webhooks_system` role (NOLOGIN, granted `WITH INHERIT FALSE`, used only through `WithRoleTx`) lets the delivery worker claim due deliveries, read their endpoints and secrets, and record attempts across clients. Updates are limited to status, scheduling and lease columns. The service deletes nothing except subscriptions and idempotency keys: a deleted endpoint keeps its row and log. Only `webhooks_system`'s retention sweep deletes deliveries and their attempts, and clears attempts' answers (task 8.4, below).
 
 **Endpoints**
 
@@ -1761,8 +1761,10 @@ ORDER BY (tenant_id, type, occurred_at, id);
 **Open points**
 
 - **Fields meant for staff:** some events sent to clients carry staff user IDs and reasons (`matched_by` and `reason` on `collection_notice.matched`, `changed_by` on tier changes, `reviewed_by` on KYC decisions). They are sent as published for now. A client-facing projection per event is the alternative.
-- **Retention:** attempts and their responses kept 30 days, deliveries 90 days (proposed, not yet enforced). ClickHouse events are kept for reports, with no limit set.
-- **Sandbox and live:** one set of endpoints per client until Phase 8 adds environments to events.
+- **Retention** (task 8.4, OQ-41, enforced): an attempt's answer (`response_body`, `response_headers`) is cleared 30 days after it started, keeping its status, outcome, timing and request headers, with `trimmed_at` set (a CHECK ties them); a finished delivery and its attempts are deleted 90 days after `completed_at`, an original only once no replay refers to it. Pending deliveries are never deleted. A sweep as `webhooks_system` every `WEBHOOKS_RETENTION_INTERVAL` (1h), in batches of 1,000. ClickHouse events are kept for reports, with no limit set.
+- **The inspector's change feed** (task 8.4): `deliveries.change_xid` is stamped by a trigger with the writing transaction's ID on every insert and update. `listWebhookDeliveries` answers a `changes_cursor` (the snapshot's xmin, read before the rows); polling with `changed_since` returns the deliveries stamped from there on, in stamp order, with `more` and a continuing position when a page is full. A transaction still open at a read has an ID at or above the xmin, so its rows come in a later poll: nothing is missed, and a delivery may come twice. A long-running transaction anywhere in the database holds the xmin back, so polls repeat rows until it ends.
+- **A delivery's environment** is its endpoint's (8.2d); the log filters by it and shows it on every row, with each row's latest attempt. That's the developer's sandbox history; the ClickHouse business reports stay live only.
+- **Sandbox and live:** an endpoint is live or sandbox, fixed when created, and receives only events of its environment (task 8.2d, §12).
 
 ## 10. Contacts and consent (contacts)
 
@@ -2038,7 +2040,7 @@ Messaging accepts a client's messages, checks them, charges them in tokens, hand
 - **Consent:** every recipient is checked with contacts' `CheckConsent` for `sms` and the message's purpose; blocked is `rejected` CMP-4030 with contacts' reason (`opted_out`, `suppressed`, `no_consent`).
 - **Caps and limits:** the tier's caps (`accounts.tier_caps`, OD-04: starter 500 SMS a day, 5,000 a month, seeded by an accounts migration as metric `sms_messages`; answered 24 Nov) and the client's limits (§5.1) are counted in Redis per period in the client's time zone; the lower wins. One script checks every counter a send moves and adds to them all only if none would pass a hard limit (keys `lim:{tenant}:…` share the tenant's hash tag; tokens count in millionths; a counter lives a day past its period). A hard limit refuses (LIM-4501 messages or recipients a day, 4502 a month, 4503 a campaign, 4504 tokens a day, 4505 a month, 4506 the tier's cap), a soft one counts on and reports when it's passed. Warnings fire once per limit and period at 80% (configurable), never for tier caps. A send that fails after counting (the hold, the outbox) is taken back off.
 - **Hand-off and retries:** the messages table is the queue: a worker (`messaging_system`) claims accepted messages, and queued ones whose window has opened, with `FOR UPDATE SKIP LOCKED`, publishes each through the adapter (ADR 0014), logs it in `handoffs` and marks it `sent` on the confirm, in the transaction that holds the rows. A return, a refusal or an unconfirmed publish is retried with the same correlator on the next pass, up to the pack's `sms.handoff_attempts` (KE 5, v3's blast limit), then the message is `failed` RTE-6002, not billable, and its hold released (a release the ledger misses happens at the hold's expiry). One the adapter can never send fails at once (RTE-6001 with no route, otherwise RTE-6002). **A broker that can't be reached counts against no message:** nothing is logged or counted, the messages wait, and an alert is logged once until it's back (built 7.8). A report of a rejected submission (Kannel type 16) is retried the same way (7.9); the engine isn't assumed to retry.
-- **Sandbox:** a sandbox credential's messages go to a simulator, never the engine, and only to the reserved numbers in `packs/<cc>/sandbox.yaml` (`packs/sandbox.schema.json`; KE: +254700000001–099, 01–49 delivered, 50–59 absent subscriber, 60–69 unknown number, 70–79 refused by the SMSC, 80–89 delivered a minute late, 90–99 no report), which script each outcome. Live credentials can't reach the simulator either.
+- **Sandbox:** a sandbox credential's messages go to a simulator, never the engine, and only to the reserved numbers in `packs/<cc>/sandbox.yaml` (`packs/sandbox.schema.json`; KE: +254700000001–099, 01–49 delivered, 50–59 absent subscriber, 60–69 unknown number, 70–79 refused by the SMSC, 80–89 delivered a minute late, 90–99 no report), which script each outcome. Live credentials can't reach the simulator either. **From 8.2b they hold, capture and release sandbox money (XTS) through the ledger as live messages do**, a campaign's batch included; a hold's auto-buy purchase is recorded in `messaging.auto_buys` (one per message or batch, referenced with its tenant) and shown on the message (`auto_buy`, with `links`) and first in its timeline. A sandbox campaign isn't checked for tokens up front: each batch's hold auto-buys, and one that can't be paid stops the campaign there (BAL-4002). §12 has the money.
   *As built (7.13, OQ-32):* messages and campaigns record their `environment`; a sandbox API client's are `sandbox` (dashboard sessions are live). Any active account may send in sandbox, whatever its tier; a number outside the block is VAL-4029 (stored rejected in a batch or campaign). A sandbox message is rated but holds and charges nothing, and counts against the account's sandbox cap for the day (`daily_cap`, KE 1,000; LIM-4501) rather than its limits or tier caps; its hold is marked settled with no ledger call. The hand-off worker and the batch hand-off claim one environment each: live to the engine, sandbox to the simulator; the engine adapter refuses a sandbox message and the simulator a live one. The simulator writes the number's scripted reports (Kannel's, with a new SMSC ID per submission) to `sandbox_reports`, and a loop delivers them through the report intake as source `sandbox`: delivered (accepted, then delivered after 2 seconds or its delay), absent subscriber and unknown number (accepted, then failed with the file's stat and err, mapped to DLR-7003 and DLR-7001 for sandbox messages), refused (handed off again on the pack's backoff, then failed once the attempts are spent), no report (expires). A report from the other environment is kept unmatched as unknown. A credential reads only its own environment's messages, campaigns and timelines; dashboard users see both, with a filter. Events carry `environment`.
 - **No numbers or text in events** (they land in ClickHouse, §9): events carry the message ID, the client's reference, status, reason and counts. Clients read a message's number and text through the API.
 - **Retention:** a message's number and text are kept 90 days after its final status, then the text is blanked and the number replaced by a keyed hash (`recipient_hash`, so a later lookup by number still works for disputes); statuses, codes, tokens and the hand-off and report logs (with the report's raw text redacted the same way) are kept. A legal call to confirm (Phase 7 plan, question 10).
@@ -2375,7 +2377,93 @@ Plus `outbox_events`, `processed_events` (none consumed yet; added when one is) 
 - Contacts reads Kenyan mobiles by the pack's `mobile_prefixes` (`1`, `7`) while v3's table maps `25420` to Telkom (ADR 0014's CA-plan TODO).
 - Per-client rate cards (`rate_cards.tenant_id`) are read but no API sets them yet.
 
-## 12. Next parts and open points
+## 12. Sandbox (Phase 8)
+
+*Drafted 1 Dec 2026 for task 8.0 (OQ-34, OQ-35). Every service a sandbox credential reaches keeps its sandbox work apart from live work, and every adapter that touches the outside world has a fake for sandbox and refuses the mix both ways. Messaging's sandbox (§11, 7.13) is the pattern; this section extends it to money, payments and webhooks.*
+
+**Rules**
+
+- **Who is in sandbox:**
+  - **an API client's environment:** a sandbox client works in sandbox, a live one live (`identity.api_clients.environment`; the gateway forwards it as `X-Vaspro-Environment`);
+  - **dashboard sessions are live.**
+- **Sandbox money is XTS**, ISO 4217's code for testing (2 decimals):
+  - **wallets:** a client's sandbox wallets are ledger accounts in XTS, and accounts carry `environment`, `sandbox` exactly when the currency is XTS;
+  - **the guards already in place:** every posting balances per currency and every line's currency must be its account's (§5, 3.2), so no posting can move XTS into KES or back. No transfer, conversion or withdrawal is possible.
+  - **refused outright:** reversals and payouts (Phase 13) refuse XTS.
+  - **display:** the API returns `XTS` as is; the portal shows it as "KES (test)" with a sandbox badge, never a bare "XTS" (`docs/frontend/portal-handoff.md`).
+- **Prices:** a sandbox purchase uses the account's live (KES) price, the same number in XTS: a deal or list price and its tier. Sandbox charges look like live ones.
+- **Free credit:** each month, the first sandbox operation tops the account's sandbox main wallet up to the pack's `monthly_credit_minor` (KE 100000, 1,000.00 XTS).
+  - **The posting:** a `sandbox_credit` from VASPRO's `sandbox_issuance` account (XTS), keyed `sandbox-credit:<tenant>:<yyyy-mm>`, so a month is credited once.
+  - **How much:** topped up to the amount, not by it; nothing if the wallet already holds that much.
+  - **Spending it:** the client buys sandbox tokens with it through the normal purchase or auto-buy. **Every account's sandbox SMS wallet has an auto-buy rule from the start** (1,000 tokens when under 100), which the developer may change or remove; the purchase shows in the message's timeline and the send response's links. **Live accounts have no auto-buy rule unless the client sets one**, as the go-live checklist says (OQ-36).
+  - **When:** on the month's first sandbox hold, purchase or balance read, in the account's time zone. Two at once make one posting (the key decides; the other carries on). A balance read never fails for the top-up and never writes against a read replica; it says when the credit next resets.
+- **Charging:** sandbox messages hold and capture from the XTS SMS wallet exactly as live ones do from KES (this replaces 7.13's uncharged path; the sandbox daily cap stays).
+  - **Settlement:** posts `usage` to VASPRO's revenue account in XTS with **no VAT**, since no country pack has XTS.
+  - **What leaves sandbox out:** revenue, tax and finance reports, reconciliation and financial exports select `environment = 'live'`. The nightly rebuild (3.8) checks both.
+- **Going live** carries nothing over: live wallets are KES accounts from the start.
+- **Payments:**
+  - **who:** a sandbox API client may call `createTopup`, `getTopup` and the checkout API (and so may the portal's explorer, with the user's sandbox key);
+  - **the rail:** a sandbox intent's STK push goes to the **STK simulator** (rail `sandbox`, built in by migration with VASPRO's sandbox paybill, active from the start, no credentials), never Daraja; Daraja refuses a sandbox push and the simulator a live one. **As built (8.2c, OQ-37), it scripts by the whole amount's last digit** (STK amounts are whole units), from `packs/<cc>/sandbox.yaml`'s `stk_outcomes`: 0 succeeds, 1 insufficient funds (PAY-6505), 2 is never answered (pending on query until the sweep expires it, **PAY-6508**, new), 3 cancelled (PAY-6503), 4 wrong PIN (PAY-6506), 5 a timeout callback (ResultCode 1037, PAY-6504), 6–9 succeed. A sandbox push prompts only the reserved test numbers (VAL-4029). Its callbacks are Daraja's own JSON, recorded and applied in-process by the same intake as Daraja's (no source or path token: nothing outside can reach it), for the sandbox paybill only. **PAY-6508 also replaces PAY-6504 for a live intent that is never answered**, so a rail's "the payer didn't respond" and no answer at all are told apart.
+  - **who:** an API client with scope `payments:topup` (top-ups and reading them) or `payments:checkout` (links), in its own account; a sandbox link and its page are in XTS, paid through the simulator. **A live client's top-up passes 8.2c-2's guardrails (OQ-38):** the payer must be on the account's **payer allowlist** (`payments.payer_allowlist`: at most 20 E.164 mobiles of the account's country, changed only in the dashboard with billing:manage and a fresh step-up, each change a `payer_allowlist.changed` event with no number; VAL-4030, VAL-4031); the amount at most the pack's `api_topups.max_amount_minor` (KE KES 150,000; PAY-6509); and at most `api_topups.per_hour` per account in a rolling hour (KE 10, counted in Redis per account; RATE-4290 with Retry-After). A replayed key isn't counted again, and one refused before its push gives its count back. A live link is held to the maximum and counted with them (its payer is whoever pays). Dashboard top-ups aren't limited by any of this; a country with no `api_topups` takes no live API top-ups (AUTH-4016).
+  - **the posting:** a sandbox top-up credits the XTS main wallet from a VASPRO `provider_clearing` account on rail `sandbox` (XTS).
+  - **live only:** statement imports and reconciliation; dashboard top-ups stay live.
+- **Webhooks:** an endpoint is `live` or `sandbox` (at most 16 of each), and an event goes only to the client's endpoints of its environment.
+  - **`environment` is required on every client event** (`docs/events/`, a contract test). Account, membership and tenant events always say `live`.
+  - **an event without it** is dead-lettered and alerted, never delivered.
+  - **As built (8.2d):** `webhooks.endpoints.environment` (default live; the service has no UPDATE on it); the cap of 16 is per environment; the fan-out matches the event's `data.environment`. A client event whose data has no `environment`, or another value, is logged with `alert=webhooks_event_without_environment` and sent to `webhooks.dead_letter.fanout` on its first delivery (`bus.ErrDeadLetter`), with nothing written. Internal events need none. `webhook_endpoint.disabled` carries its endpoint's environment.
+  - **Who says what:** the ledger's events say `sandbox` for XTS; payments' intents say their intent's environment; accounts', contacts', C2B's, reversals', the payer allowlist's and messaging's limit events always say `live`.
+- **ClickHouse:** the `events` table reads `environment` from each event (a MATERIALIZED column: `sandbox` exactly when the data says so, else `live`).
+  - **live only:** business, finance and usage reports (`getDailyActivity` and the staff reports);
+  - **filtered by environment:** a developer's own message history and reports in the portal.
+
+**Adapter registries.** For each, sandbox gets the fake, and the real adapter refuses a sandbox call.
+
+| Service | Live | Sandbox | Refusal |
+| --- | --- | --- | --- |
+| messaging | the SMS engine (RabbitMQ) | the simulator (7.13) | each refuses the other environment's message (`ErrWrongEnvironment`) |
+| payments | Daraja | the Daraja simulator | each refuses the other environment's intent |
+| accounts (KYC, registry) | the vendor | none: KYC is a dashboard flow, never a sandbox credential's | sandbox credentials never reach it |
+| webhooks | the sender | the sender (the endpoint is the client's own URL) | events go only to their environment's endpoints |
+
+**One isolation test** (8.2a) walks this table and proves a sandbox call reaches only the sandbox side, and a live call only the live side.
+
+**Tables** (new migrations; these schemas are on `main`):
+
+```sql
+-- ledger
+INSERT INTO ledger.currencies (code, minor_exponent) VALUES ('XTS', 2);
+ALTER TYPE ledger.account_type ADD VALUE 'sandbox_issuance';          -- VASPRO's, XTS only
+ALTER TYPE ledger.txn_type ADD VALUE 'sandbox_credit';
+ALTER TABLE ledger.accounts   -- as built (8.2b): generated, so it can't disagree with the currency
+  ADD COLUMN environment text NOT NULL
+    GENERATED ALWAYS AS (CASE WHEN currency = 'XTS' THEN 'sandbox' ELSE 'live' END) STORED,
+  ADD CHECK (type <> 'sandbox_issuance' OR currency = 'XTS'),   -- VASPRO's, by accounts_owner
+  ADD CHECK (type <> 'tax_payable' OR currency <> 'XTS');       -- sandbox money carries no tax
+-- A deferred trigger refuses a transaction whose lines mix XTS with another currency.
+CREATE TABLE ledger.sandbox_credits (   -- the month's credit, once per account (OQ-36)
+  tenant_id uuid NOT NULL, month text NOT NULL, amount_minor bigint NOT NULL,
+  transaction_id uuid REFERENCES ledger.transactions (id),   -- NULL when the wallet held the level already
+  created_at timestamptz NOT NULL, PRIMARY KEY (tenant_id, month));
+
+-- payments
+ALTER TABLE payments.payment_intents
+  ADD COLUMN environment text NOT NULL DEFAULT 'live' CHECK (environment IN ('live', 'sandbox')),
+  ADD CHECK ((environment = 'sandbox') = (currency = 'XTS'));
+
+-- webhooks
+ALTER TABLE webhooks.endpoints
+  ADD COLUMN environment text NOT NULL DEFAULT 'live' CHECK (environment IN ('live', 'sandbox'));
+-- ClickHouse events: environment LowCardinality(String), from the event (live where an old one has none).
+```
+
+**Packs.** `packs/<cc>/sandbox.yaml` gains `monthly_credit_minor`: the sandbox main wallet's monthly level, in XTS minor units; KE 100000.
+
+**Open points**
+
+- Sandbox wallets have no expiry or clean-up for accounts that never go live (system design §2's 60-day archiving covers the accounts themselves).
+- A sandbox for collections and payouts (Phase 13) follows this pattern when those rails exist.
+
+## 13. Next parts and open points
 
 | Part | Services | Why in this order |
 | --- | --- | --- |

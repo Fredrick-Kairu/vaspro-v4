@@ -23,6 +23,21 @@ service AccountsService {
   // must be reachable only from VASPRO services. An unknown account is
   // NOT_FOUND; a malformed ID INVALID_ARGUMENT.
   rpc DescribeTenant(DescribeTenantRequest) returns (DescribeTenantResponse);
+
+  // CheckGoLive answers the account's go-live checklist (task 8.5) with no
+  // user, for identity before it creates a live API client: complete, or
+  // the items still missing. An unknown account is NOT_FOUND; the ledger
+  // or webhooks unreachable is UNAVAILABLE.
+  rpc CheckGoLive(CheckGoLiveRequest) returns (CheckGoLiveResponse);
+}
+
+message CheckGoLiveRequest {
+  string tenant_id = 1;
+}
+
+message CheckGoLiveResponse {
+  bool complete = 1;
+  repeated string missing = 2; // kyc_tier, first_topup, sender_id, callback_url
 }
 
 message DescribeTenantRequest {
