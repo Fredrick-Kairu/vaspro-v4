@@ -60,7 +60,10 @@ func newHarness(t *testing.T, opts ...func(*app.Deps)) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(super.Close)
-	appPool, err := vasdb.NewPool(ctx, pg.RoleDSN("billing_app", "billing_app")+"&search_path=billing,public")
+	// The pool's size is pinned: pgx's default is the larger of 4 and the
+	// machine's CPUs, so concurrency tests written on 10 cores waited
+	// forever on CI's 4 (PR #12's first run).
+	appPool, err := vasdb.NewPool(ctx, pg.RoleDSN("billing_app", "billing_app")+"&search_path=billing,public&pool_max_conns=10")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +103,9 @@ func newHarness(t *testing.T, opts ...func(*app.Deps)) *harness {
 // really overlaps (4.5's lesson).
 func warmPool(t *testing.T, p *vasdb.Pool, n int) {
 	t.Helper()
+	if max := int(p.Stat().MaxConns()); n > max {
+		t.Fatalf("warmPool: %d connections asked of a pool of %d would wait forever", n, max)
+	}
 	ctx := context.Background()
 	conns := make([]*pgxpool.Conn, 0, n)
 	for range n {

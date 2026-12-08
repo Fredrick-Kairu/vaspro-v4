@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-08
 **Current phase:** Phase 9 (Billing and invoicing), plan agreed 2026-12-03 (OQ-45). **Phase 8 merged to `main` 2026-12-03** (PR #11, merge `015a0a0`): backend complete (8.0–8.7, H); its exit gate waits for the portal's screens (the frontend team, OQ-34). Phase 7 merged 2026-12-01 (PR #10, merge `30b410e`) with 7.9 open for Safaricom 6D's format and three exit-gate boxes open (real SMS on staging, the shadow report, the MANIFEST captures). Phase 6 merged 2026-11-18 (PR #9), its v3 dry-run box open until a v3 export exists. Phase 4's "real Daraja sandbox top-up on staging" box waits for a staging cluster, and 4.7 (Airtel) is deferred. Phase 3's finance review and v3 dry-run boxes, Phase 2's dry-run box and Phase 0's clean-machine `make up` check are still open too (see Blockers).
-**Current task:** 9.0–9.11 done (8 Dec; 9.11 designed, not built); Phase 9's gate checks green and the phase committed (8 Dec). Next: push `p9/phase-9` and open its PR (with your confirmation); the exit gate's finance sign-off and KRA sandbox boxes stay open.
+**Current task:** 9.0–9.11 done (8 Dec; 9.11 designed, not built); Phase 9's gate checks green and the phase committed (8 Dec). Next: PR #12's CI after the harness fix, then its merge with your confirmation; the exit gate's finance sign-off and KRA sandbox boxes stay open.
 **Branch:** `p9/phase-9`, from `origin/main` at `015a0a0`; not pushed. This STATUS update is its first change, and rides to `main` with Phase 9's PR. When it's first pushed, delete `p7/phase-7` and `p8/phase-8` on origin if they're still there.
 
 ## Phase 9 plan (agreed 2026-12-03)
@@ -692,6 +692,7 @@ Your answers are OQ-45 (OQ-46 stays open: post-paid v3 clients). v3 had no eTIMS
   - **Your edits in the phase's commit (your call):** the load test moved to `make test-perf` (`campaigns_load_perf_test.go`, `integration && perf`), CLAUDE.md's fast-check and phase rules, and `.gitignore`'s Postman line.
   - gitleaks 8.30.1 found no leaks.
   - **Exit gate, open:** finance signs off sample invoices; KRA's sandbox accepts an invoice and a credit note (the nightly job, once the `KRA_SANDBOX_*` secrets exist).
+- **PR #12** (`p9/phase-9` into `main`, opened 8 Dec): **its first Integration runs (push and PR) failed**: `billing/app` timed out at 25 minutes, hung in `TestAutoPay_LedgerDown`'s `warmPool(8)`. **A test bug, not the code:** billing's harness didn't pin its pool, and pgx's default is the larger of 4 and the CPUs, so 8 connections asked of CI's 4 waited forever (this Mac has 10). **Fixed in a second commit:** the harness pins `pool_max_conns=10`, as the ledger's and messaging's do, and `warmPool` now fails at once when asked for more than the pool holds (checked with the pool set to 4: it fails in 5s naming both numbers). `billing/app` alone then passed (103s), and the fast check was green.
 
 ## Phase 8 merged and deployed (2026-12-03)
 - **PR #11** `p8/phase-8` into `main`, merged with your confirmation at `e62a1d9` (merge `015a0a0`), after its CI was green: Fast, Integration (23m, after one rerun: Maven Central answered **429 Too Many Requests** to the Java SDK smoke test's plugin download; the push run of the same commit had passed), Security (trivy now scanning every image), Build, Staging, SDKs, Developer site, End to end. It carried 6.2a's test fix (`72c5d6c`).
