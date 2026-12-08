@@ -115,8 +115,11 @@ services:
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
-      timeout: 5s
+      # The dev server is short of memory: RabbitMQ took 108s to start
+      # there, and the check itself can take more than 5s.
+      timeout: 15s
       retries: 10
+      start_period: 180s
 
   # Webhooks' events table and reports (task 5.6).
   clickhouse:
