@@ -484,6 +484,213 @@
           "description": "API top-ups per account in a rolling hour (RATE-4290 beyond)."
         }
       }
+    },
+    "cards": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "providers"
+      ],
+      "description": "Card providers (task 9.7b, OQ-51). The client pays a provider's fee: where the provider adds its own at checkout, VASPRO sends the base amount; where it doesn't, VASPRO adds the fee from the rate here before creating the payment. Rates are pending finance confirmation; a null rate means no card payment through that provider until it's supplied.",
+      "properties": {
+        "providers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "rail",
+              "provider_adds_fee",
+              "fee_bps",
+              "fee_fixed_minor"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "dpo",
+                  "pesapal",
+                  "paystack"
+                ]
+              },
+              "rail": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "description": "The card rail in this pack whose clearing account the provider settles into."
+              },
+              "provider_adds_fee": {
+                "type": "boolean",
+                "description": "The provider adds its fee at checkout (e.g. Paystack's \"pass fees to customers\"); then the rate must be null."
+              },
+              "fee_bps": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 10000,
+                "description": "The fee's rate in basis points of the base amount, rounded up; null until finance supplies it."
+              },
+              "fee_fixed_minor": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "A fixed part of the fee in minor units; null exactly when fee_bps is."
+              }
+            }
+          }
+        }
+      }
+    },
+    "billing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "payment_terms_days",
+        "dunning",
+        "auto_suspend",
+        "invoice_prefix",
+        "credit_note_prefix",
+        "topup_request_prefix",
+        "etims",
+        "item_codes"
+      ],
+      "description": "Billing and invoicing here (task 9.0, OQ-45): payment terms, the dunning schedule, suspension, the invoice and credit note number prefixes, eTIMS, and the tax authority's item classification code per revenue line.",
+      "properties": {
+        "payment_terms_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 90,
+          "description": "Days from issue to due."
+        },
+        "dunning": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reminder_before_days",
+            "reminder_after_days",
+            "final_notice_days",
+            "suspend_after_days"
+          ],
+          "description": "Days before and after the due date for each dunning step; a reminder is also sent on the due date. Each step after the due date must come after the one before.",
+          "properties": {
+            "reminder_before_days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            },
+            "reminder_after_days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90
+            },
+            "final_notice_days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90
+            },
+            "suspend_after_days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 180
+            }
+          }
+        },
+        "auto_suspend": {
+          "type": "boolean",
+          "description": "At the suspension step, suspend the unpaid assets automatically; false puts them in staff's due-for-suspension queue instead."
+        },
+        "invoice_prefix": {
+          "type": "string",
+          "pattern": "^[A-Z0-9-]{1,16}$"
+        },
+        "credit_note_prefix": {
+          "type": "string",
+          "pattern": "^[A-Z0-9-]{1,16}$"
+        },
+        "topup_request_prefix": {
+          "type": "string",
+          "pattern": "^[A-Z0-9-]{1,16}$",
+          "description": "Recurring top-up requests' series: not tax documents, so not the invoice series (OQ-48)."
+        },
+        "etims": {
+          "type": "boolean",
+          "description": "Invoices and credit notes go through KRA's eTIMS before the client gets them (Kenya)."
+        },
+        "item_codes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sms",
+            "sender_id",
+            "ussd",
+            "shortcode",
+            "plan"
+          ],
+          "description": "The tax authority's item classification code per revenue line; null until finance supplies it, and a document with a line whose code is null isn't sent to eTIMS.",
+          "properties": {
+            "sms": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}$"
+                }
+              ]
+            },
+            "sender_id": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}$"
+                }
+              ]
+            },
+            "ussd": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}$"
+                }
+              ]
+            },
+            "shortcode": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}$"
+                }
+              ]
+            },
+            "plan": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}$"
+                }
+              ]
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {

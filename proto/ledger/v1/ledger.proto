@@ -116,6 +116,7 @@ message Line {
   AccountRef account = 1;
   string direction = 2;     // D or C
   int64 amount_minor = 3;
+  string tax_code = 4;      // optional, tax payable lines only, e.g. VAT (task 9.6)
 }
 
 message PostedLine {
@@ -123,6 +124,7 @@ message PostedLine {
   AccountRef account = 2;
   string direction = 3;
   int64 amount_minor = 4;
+  string tax_code = 5;
 }
 
 message Posting {
@@ -133,6 +135,9 @@ message Posting {
   string reference_id = 5;    // optional UUID
   string created_by = 6;      // optional UUID; empty for system postings
   repeated Line lines = 7;
+  // Optional (task 9.6): the client's invoice posting this voids. Only
+  // on type reversal, the exact mirror of that posting, once.
+  string reverses_transaction_id = 8;
 }
 
 message PostTransactionRequest {

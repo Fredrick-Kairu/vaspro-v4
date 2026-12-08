@@ -52,6 +52,9 @@ message DescribeTenantResponse {
   string tier = 5;                    // sandbox, starter, business, financial
   map<string, string> services = 6;   // service code → selected, enabled or suspended
   repeated TierCap tier_caps = 7;
+  // The account's billing email, as given; empty when none was (billing's
+  // profile then takes its creator's, task 9.2).
+  string billing_email = 8;
 }
 
 message TierCap {

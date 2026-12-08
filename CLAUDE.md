@@ -10,7 +10,8 @@ VASPRO v4 is a multi-country communications and payments platform (SMS, USSD, Wh
 - Before a phase or task, read its section in docs/ROADMAP.md and the design sections it lists. Do not read the whole roadmap.
 - Design sources, highest authority first: docs/decisions/ (ADRs), docs/design/data-model.md, docs/design/system-design.md, docs/design/requirements.md.
 - Contracts first (OpenAPI in docs/api/, migrations, sqlc queries, proto, events in docs/events/, error codes in docs/errors/catalogue.yaml), then failing tests, then code.
-- A task is done only when `make check` is green and docs/STATUS.md is updated.
+- A task is done when its fast check is green and docs/STATUS.md is updated. The fast check is `make check-fast PKGS="..."`, with PKGS the packages the task changed and the packages that import them (e.g. `./internal/billing/...`). If a task touches something shared (`internal/platform`, `docs/errors/catalogue.yaml`, `packs/`, `proto/`, testkit), widen the scope to every package it reaches.
+- A phase is done only when the full `make check` and `make test-perf` are green, run alone on a quiet machine, before the phase's commit. Load and timing tests belong in `make test-perf`, not `make check`.
 - One task per conversation. Use plan mode to agree the plan before changing files.
 
 ## Stop and ask when
@@ -34,7 +35,9 @@ VASPRO v4 is a multi-country communications and payments platform (SMS, USSD, Wh
 - `make up` / `make down` / `make reset`: local stack
 - `make gen`: sqlc, oapi-codegen, buf, error codes
 - `make test`, `make test-int`, `make test-contract`, `make test-e2e`
-- `make check`: everything a task needs to be done
+- `make check-fast PKGS="..."`: a task's check (gen-check, lint, unit, contract, and PKGS' integration tests)
+- `make check`: everything a phase needs to be done
+- `make test-perf`: load and timing tests (the million-recipient campaign, consent latency), one package at a time
 - `make run` or `make run SVC=<service>`
 - `make new-service NAME=<service>`
 

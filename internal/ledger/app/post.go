@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
 
 	platformevents "github.com/Fredrick-Kairu/vaspro-v4/internal/platform/events"
@@ -57,6 +58,9 @@ func validatePostRequest(req PostRequest) error {
 	}
 	if (req.ReferenceType == "") != (req.ReferenceID == nil) {
 		return fmt.Errorf("%w: a reference needs both its type and its ID", ErrValidation)
+	}
+	if req.Voids != nil && (req.Type != domain.TxnReversal || req.internal || req.reverses != nil || req.TenantID == nil) {
+		return fmt.Errorf("%w: only a client's reversal may void an invoice", ErrValidation)
 	}
 	err := domain.ValidatePosting(domain.Posting{Type: req.Type, System: req.TenantID == nil, Internal: req.internal, Lines: req.Lines})
 	if errors.Is(err, domain.ErrInvalidPosting) {
@@ -116,6 +120,17 @@ func (s *Service) postInTx(ctx context.Context, tx pgx.Tx, req PostRequest) (Pos
 				ErrInsufficientBalance, key.Type, available, -delta)
 		}
 	}
+	if req.Voids != nil {
+		// The receivable's balance row is locked above, so two voids of
+		// one invoice are checked one after the other.
+		if err := checkVoid(ctx, q, req); err != nil {
+			return PostResult{}, err
+		}
+	}
+	reverses := req.reverses
+	if req.Voids != nil {
+		reverses = req.Voids
+	}
 
 	txnID, err := ids.New()
 	if err != nil {
@@ -124,7 +139,7 @@ func (s *Service) postInTx(ctx context.Context, tx pgx.Tx, req PostRequest) (Pos
 	if _, err := q.CreateTransaction(ctx, store.CreateTransactionParams{
 		ID: txnID, TenantID: pgUUID(req.TenantID), Type: store.LedgerTxnType(req.Type),
 		IdempotencyKey: req.IdempotencyKey, ReferenceType: text(req.ReferenceType),
-		ReferenceID: pgUUID(req.ReferenceID), ReversesID: pgUUID(req.reverses),
+		ReferenceID: pgUUID(req.ReferenceID), ReversesID: pgUUID(reverses),
 		Description: req.Description, CreatedBy: pgUUID(req.CreatedBy),
 	}); err != nil {
 		return PostResult{}, fmt.Errorf("app: writing the transaction: %w", err)
@@ -164,6 +179,72 @@ func replayPosting(ctx context.Context, q *store.Queries, existing store.LedgerT
 	if err != nil {
 		return PostResult{}, fmt.Errorf("app: reading the posted lines: %w", err)
 	}
+	posted, stored := storedLines(rows)
+	for _, l := range req.Lines {
+		stored[canonical(l)]--
+	}
+	reverses := req.reverses
+	if req.Voids != nil {
+		reverses = req.Voids
+	}
+	same := domain.TxnType(existing.Type) == req.Type && len(rows) == len(req.Lines) &&
+		sameUUID(existing.ReversesID, reverses)
+	for _, n := range stored {
+		same = same && n == 0
+	}
+	if !same {
+		return PostResult{}, fmt.Errorf("%w: idempotency key %q was used for a different posting", ErrIdempotencyConflict, req.IdempotencyKey)
+	}
+	return PostResult{TransactionID: existing.ID, Lines: posted, Replayed: true}, nil
+}
+
+// checkVoid: the voided transaction is the client's own invoice
+// posting (RLS hides another client's), not yet reversed, and the
+// request is its exact mirror, line for line with its tax codes.
+func checkVoid(ctx context.Context, q *store.Queries, req PostRequest) error {
+	orig, err := q.GetTransaction(ctx, *req.Voids)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("%w: transaction %s", ErrNotFound, *req.Voids)
+	}
+	if err != nil {
+		return fmt.Errorf("app: reading the voided transaction: %w", err)
+	}
+	if domain.TxnType(orig.Type) != domain.TxnInvoice {
+		return fmt.Errorf("%w: only an invoice posting can be voided, %s is %s", ErrValidation, orig.ID, orig.Type)
+	}
+	n, err := q.CountReversalsOf(ctx, pgUUID(req.Voids))
+	if err != nil {
+		return fmt.Errorf("app: looking for an earlier void: %w", err)
+	}
+	if n > 0 {
+		return fmt.Errorf("%w: invoice posting %s is already voided", ErrValidation, orig.ID)
+	}
+	rows, err := q.ListPostedLines(ctx, orig.ID)
+	if err != nil {
+		return fmt.Errorf("app: reading the voided lines: %w", err)
+	}
+	_, stored := storedLines(rows)
+	for _, l := range req.Lines {
+		l = canonical(l)
+		if l.Direction == domain.Debit {
+			l.Direction = domain.Credit
+		} else {
+			l.Direction = domain.Debit
+		}
+		stored[l]--
+	}
+	mirror := len(rows) == len(req.Lines)
+	for _, c := range stored {
+		mirror = mirror && c == 0
+	}
+	if !mirror {
+		return fmt.Errorf("%w: a void must be the exact mirror of the invoice posting %s", ErrValidation, orig.ID)
+	}
+	return nil
+}
+
+// storedLines reads posted rows back as lines, and counts each.
+func storedLines(rows []store.ListPostedLinesRow) ([]PostedLine, map[domain.Line]int) {
 	posted := make([]PostedLine, len(rows))
 	stored := map[domain.Line]int{}
 	for i, r := range rows {
@@ -179,20 +260,22 @@ func replayPosting(ctx context.Context, q *store.Queries, existing store.LedgerT
 		posted[i] = PostedLine{AccountID: r.AccountID, Line: l}
 		stored[l]++
 	}
-	for _, l := range req.Lines {
-		if l.Tokens != "" {
-			l.Tokens = decimal.RequireFromString(l.Tokens).String() // the stored lines' canonical form
-		}
-		stored[l]--
+	return posted, stored
+}
+
+// canonical puts a requested line's tokens in the stored lines' form.
+func canonical(l domain.Line) domain.Line {
+	if l.Tokens != "" {
+		l.Tokens = decimal.RequireFromString(l.Tokens).String()
 	}
-	same := domain.TxnType(existing.Type) == req.Type && len(rows) == len(req.Lines)
-	for _, n := range stored {
-		same = same && n == 0
+	return l
+}
+
+func sameUUID(stored pgtype.UUID, want *uuid.UUID) bool {
+	if want == nil {
+		return !stored.Valid
 	}
-	if !same {
-		return PostResult{}, fmt.Errorf("%w: idempotency key %q was used for a different posting", ErrIdempotencyConflict, req.IdempotencyKey)
-	}
-	return PostResult{TransactionID: existing.ID, Lines: posted, Replayed: true}, nil
+	return stored.Valid && uuid.UUID(stored.Bytes) == *want
 }
 
 func transactionByKey(ctx context.Context, q *store.Queries, tenant *uuid.UUID, key string) (store.LedgerTransaction, error) {

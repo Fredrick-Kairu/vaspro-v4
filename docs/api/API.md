@@ -383,6 +383,15 @@ The data is test data and may be reset at any time.
 - [`GET /v1/payments/checkout/{token}`](#op-getcheckout) What a checkout link asks for (public)
 - [`POST /v1/payments/checkout/{token}/payments`](#op-createcheckoutpayment) Pay a checkout link by STK push (public)
 - [`GET /v1/payments/checkout/{token}/payments/{paymentId}`](#op-getcheckoutpayment) A checkout payment's status (public)
+- [`GET /v1/payments/invoice-checkout/{token}`](#op-getinvoicecheckout) What a Pay now link to a VASPRO invoice shows (public)
+- [`POST /v1/payments/invoice-checkout/{token}/payments`](#op-createinvoicecheckoutpayment) Pay a VASPRO invoice by STK push (public)
+- [`GET /v1/payments/invoice-checkout/{token}/payments/{paymentId}`](#op-getinvoicecheckoutpayment) A Pay now payment's status (public)
+- [`POST /v1/payments/tenants/{tenantId}/card-topups`](#op-createcardtopup) Top up the main wallet by card
+- [`GET /v1/payments/tenants/{tenantId}/cards`](#op-listcards) The account's saved cards
+- [`DELETE /v1/payments/tenants/{tenantId}/cards/{cardId}`](#op-removecard) Remove a saved card
+- [`POST /v1/payments/invoice-checkout/{token}/card-payments`](#op-createinvoicecheckoutcardpayment) Pay a VASPRO invoice by card (public)
+- [`GET /v1/payments/callbacks/cards/{provider}/{token}`](#op-receivecardcallbackget) Receive a card provider's notification by GET (the provider only)
+- [`POST /v1/payments/callbacks/cards/{provider}/{token}`](#op-receivecardcallback) Receive a card provider's notification (the provider only)
 
 *Staff tools*
 
@@ -480,6 +489,48 @@ The data is test data and may be reset at any time.
 - [`POST /v1/messaging/tenants/{tenantId}/recipient-uploads/{uploadId}/confirmation`](#op-confirmrecipientupload) Confirm a recipient file is uploaded
 - [`GET /v1/messaging/dlr/{source}/{token}`](#op-receivedeliveryreport) Receive a delivery report (the SMS engine only)
 - [`POST /v1/messaging/dlr/{source}/{token}`](#op-receivedeliveryreportform) Receive a delivery report as a form (the SMS engine only)
+
+**Billing API**
+
+
+*Other*
+
+- [`GET /v1/billing/tenants/{tenantId}/profile`](#op-getbillingprofile) The account's billing profile
+- [`PATCH /v1/billing/tenants/{tenantId}/profile`](#op-updatebillingprofile) Change the account's billing profile
+- [`GET /v1/billing/tenants/{tenantId}/plans`](#op-listplans) The plans the account may subscribe to
+- [`GET /v1/billing/tenants/{tenantId}/subscriptions`](#op-listsubscriptions) The account's subscriptions
+- [`POST /v1/billing/tenants/{tenantId}/subscriptions`](#op-createsubscription) Subscribe to a plan or set up a recurring top-up
+- [`POST /v1/billing/tenants/{tenantId}/subscriptions/{subscriptionId}/cancellation`](#op-cancelsubscription) Cancel a subscription
+- [`POST /v1/billing/tenants/{tenantId}/subscriptions/{subscriptionId}/pause`](#op-pausesubscription) Pause a recurring top-up
+- [`POST /v1/billing/tenants/{tenantId}/subscriptions/{subscriptionId}/resumption`](#op-resumesubscription) Resume a paused recurring top-up
+- [`GET /v1/billing/tenants/{tenantId}/assets`](#op-listassets) The account's billed codes, shortcodes and sender IDs
+- [`GET /v1/billing/tenants/{tenantId}/credit-notes`](#op-listcreditnotes) The account's credit notes
+- [`GET /v1/billing/tenants/{tenantId}/invoices`](#op-listinvoices) The account's invoices
+- [`GET /v1/billing/tenants/{tenantId}/invoices/{invoiceId}`](#op-getinvoice) One invoice, with its lines and payments
+- [`GET /v1/billing/tenants/{tenantId}/invoices/{invoiceId}/pdf`](#op-getinvoicepdf) An invoice's PDF
+- [`GET /v1/billing/tenants/{tenantId}/credit-notes/{creditNoteId}/pdf`](#op-getcreditnotepdf) A credit note's PDF
+- [`POST /v1/billing/tenants/{tenantId}/invoices/{invoiceId}/wallet-payment`](#op-payinvoicefromwallet) Pay an invoice from the main wallet
+- [`POST /v1/billing/tenants/{tenantId}/invoices/{invoiceId}/pay-links`](#op-createinvoicepaylink) A Pay now link for an invoice
+
+*Staff tools*
+
+- [`POST /v1/billing/staff/assets`](#op-createstaffasset) Add an asset to the register by hand (staff only)
+- [`POST /v1/billing/staff/assets/{assetId}/release`](#op-releasestaffasset) Release an asset (staff only)
+- [`GET /v1/billing/staff/credit-notes`](#op-liststaffcreditnotes) Credit notes across clients (staff only)
+- [`POST /v1/billing/staff/credit-notes`](#op-createcreditnote) Raise a credit note (staff only)
+- [`POST /v1/billing/staff/credit-notes/{creditNoteId}/approval`](#op-approvecreditnote) Approve a credit note (staff only)
+- [`POST /v1/billing/staff/credit-notes/{creditNoteId}/rejection`](#op-rejectcreditnote) Reject a credit note (staff only)
+- [`GET /v1/billing/staff/etims-failures`](#op-listetimsfailures) Documents KRA's eTIMS refused or never answered (staff only)
+- [`POST /v1/billing/staff/etims/{documentType}/{documentId}/resubmission`](#op-resubmitetims) Submit a failed document to eTIMS again (staff only)
+- [`GET /v1/billing/staff/suspension-queue`](#op-listsuspensionqueue) Assets due for suspension (staff only)
+- [`POST /v1/billing/staff/assets/{assetId}/suspension`](#op-confirmsuspension) Suspend a queued asset (staff only)
+- [`POST /v1/billing/staff/assets/{assetId}/suspension-dismissal`](#op-dismisssuspension) Keep a queued asset running (staff only)
+- [`POST /v1/billing/staff/invoices/{invoiceId}/void`](#op-voidinvoice) Void an invoice (staff only)
+- [`GET /v1/billing/staff/plans`](#op-liststaffplans) Plan versions (staff only)
+- [`POST /v1/billing/staff/plans`](#op-createplan) Enter a plan version (staff only)
+- [`POST /v1/billing/staff/plans/{planId}/approval`](#op-approveplan) Approve a plan version (staff only)
+- [`POST /v1/billing/staff/plans/{planId}/rejection`](#op-rejectplan) Reject a plan version (staff only)
+- [`POST /v1/billing/staff/plans/{planId}/end`](#op-endplan) End an active plan version (staff only)
 
 **Gateway API**
 
@@ -5887,7 +5938,7 @@ The checker of maker-checker: a staff member other than the maker (VAL-4013), wi
 |---|---|---|---|
 | `VAL-4013` | 403 | A price's maker can't approve it | Every token price needs a second staff member to approve it (maker-checker), and the approver entered this price. |
 | `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
-| `AUTH-4026` | 403 | Finance lead approval required | The reversal is at or above the country pack's finance-lead threshold, and the approver isn't a finance lead (system design §4.3). |
+| `AUTH-4026` | 403 | Finance lead approval required | The reversal or credit note is at or above the country pack's finance-lead threshold, and the approver isn't a finance lead (system design §4.3). |
 | `BAL-4007` | 409 | Reversal not covered | The main wallet's available money plus the unused, unheld tokens in the named service wallets don't cover the reversal (system design §4.3). |
 | `VAL-4014` | 409 | Price already decided | The token price was already approved or withdrawn, so it can't be approved again. |
 | `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
@@ -7270,6 +7321,432 @@ Only a payment made through this link (VAL-4003 otherwise). No receipt or phone 
 |---|---|---|---|
 | `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
 | `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-getinvoicecheckout"></a>
+#### What a Pay now link to a VASPRO invoice shows (public)
+
+```
+GET /v1/payments/invoice-checkout/{token}
+```
+
+**Auth:** none  
+**Operation ID:** `getInvoiceCheckout`
+
+No sign-in: the link's random token is the credential. It shows the invoice, what it still owes and what the M-Pesa prompt will ask: the balance rounded up to whole shillings, the excess going to the account's main wallet. A paid, void or expired link is shown with its status only; a link that isn't one, or one a newer link replaced, is VAL-4003.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `token` | path | yes | string |  |
+
+**Response `200`**: The invoice's checkout.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `status` | string: `open`, `paid`, `void`, `expired` | yes |  |
+| `number` | string | no |  |
+| `payee` | string | no | The paybill's registered name. |
+| `account_reference` | string | no |  |
+| `bill_to_name` | string | no |  |
+| `currency` | string | no |  |
+| `subtotal_minor` | integer (int64) | no |  |
+| `tax_minor` | integer (int64) | no |  |
+| `total_minor` | integer (int64) | no |  |
+| `outstanding_minor` | integer (int64) | no |  |
+| `pay_minor` | integer (int64) | no | What the prompt asks for, the balance rounded up to whole units. |
+| `issued_at` | string (date-time) | no |  |
+| `due_at` | string (date-time) | no |  |
+| `lines` | array of object | no |  |
+| `lines[].description` | string | yes |  |
+| `lines[].quantity` | string | yes |  |
+| `lines[].net_minor` | integer (int64) | yes |  |
+| `lines[].tax_minor` | integer (int64) | yes |  |
+
+```json
+{
+  "status": "open",
+  "number": "string",
+  "payee": "string",
+  "account_reference": "string",
+  "bill_to_name": "Ada Lovelace",
+  "currency": "KES",
+  "subtotal_minor": 1,
+  "tax_minor": 1,
+  "total_minor": 1,
+  "outstanding_minor": 1,
+  "pay_minor": 1,
+  "issued_at": "2026-11-05T09:30:00Z",
+  "due_at": "2026-11-05T09:30:00Z",
+  "lines": [
+    {
+      "description": "string",
+      "quantity": "string",
+      "net_minor": 1,
+      "tax_minor": 1
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-createinvoicecheckoutpayment"></a>
+#### Pay a VASPRO invoice by STK push (public)
+
+```
+POST /v1/payments/invoice-checkout/{token}/payments
+```
+
+**Auth:** none  
+**Operation ID:** `createInvoiceCheckoutPayment`
+
+Prompts the payer's phone for the balance rounded up to whole shillings. A repeated Idempotency-Key returns the same payment without prompting again. A paid invoice is VAL-4014; a void or expired link, or one that isn't, VAL-4003; more than five attempts on one link RATE-4290.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `token` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `payer_phone` | string | yes | E.164, e.g. +254700000001. |
+
+Example:
+
+```json
+{
+  "payer_phone": "+254700000001"
+}
+```
+
+**Response `201`**: The payment, usually pending until the payer answers.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `payment_id` | string | yes |  |
+| `status` | string: `created`, `pending`, `succeeded`, `failed`, `expired`, `cancelled` | yes |  |
+| `error_code` | string | no |  |
+
+```json
+{
+  "payment_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "status": "created",
+  "error_code": "string"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4014` | 409 | Price already decided | The token price was already approved or withdrawn, so it can't be approved again. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `RATE-4290` | 429 | Rate limit exceeded | This credential has made more requests than its configured rate limit allows in the current window. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-getinvoicecheckoutpayment"></a>
+#### A Pay now payment's status (public)
+
+```
+GET /v1/payments/invoice-checkout/{token}/payments/{paymentId}
+```
+
+**Auth:** none  
+**Operation ID:** `getInvoiceCheckoutPayment`
+
+Only a payment made through this link (VAL-4003 otherwise), even once the invoice is paid. No receipt or phone number is shown.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `token` | path | yes | string |  |
+| `paymentId` | path | yes | string |  |
+
+**Response `200`**: The payment.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `payment_id` | string | yes |  |
+| `status` | string: `created`, `pending`, `succeeded`, `failed`, `expired`, `cancelled` | yes |  |
+| `error_code` | string | no |  |
+
+```json
+{
+  "payment_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "status": "created",
+  "error_code": "string"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-createcardtopup"></a>
+#### Top up the main wallet by card
+
+```
+POST /v1/payments/tenants/{tenantId}/card-topups
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up  
+**Operation ID:** `createCardTopup`
+
+Card payments are taken only on the provider's hosted page (redirect_url): no card number, CVV or expiry reaches VASPRO. The client pays the provider's fee (fee_minor, where VASPRO adds it; a provider that adds its own shows it on its page); the amount is what's credited, once VASPRO has asked the provider about the payment. save_card keeps the card for auto-pay, with the payer's consent and 3-D Secure on this payment, and needs a fresh step-up (AUTH-4012). Needs billing:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `amount_minor` | integer (int64) | yes |  |
+| `save_card` | boolean | no |  |
+
+Example:
+
+```json
+{
+  "amount_minor": 500000,
+  "save_card": true
+}
+```
+
+**Response `201`**: The payment, pending until the payer finishes the provider's page.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `payment_id` | string | yes |  |
+| `status` | string: `created`, `pending`, `succeeded`, `failed`, `expired`, `cancelled` | yes |  |
+| `amount_minor` | integer (int64) | yes | What's credited. |
+| `fee_minor` | integer (int64) | yes | What the payer pays on top, where VASPRO adds the provider's fee. |
+| `currency` | string | yes |  |
+| `provider` | string | yes |  |
+| `redirect_url` | string | no | The provider's hosted page; absent when it couldn't be created. |
+
+```json
+{
+  "payment_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "status": "created",
+  "amount_minor": 1,
+  "fee_minor": 1,
+  "currency": "KES",
+  "provider": "string",
+  "redirect_url": "https://example.com/path"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-listcards"></a>
+#### The account's saved cards
+
+```
+GET /v1/payments/tenants/{tenantId}/cards
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listCards`
+
+Brand, last four digits and expiry only; a card past its expiry month shows as expired. Needs billing:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+
+**Response `200`**: The cards.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of object | yes |  |
+| `items[].id` | string | yes |  |
+| `items[].provider` | string | yes |  |
+| `items[].brand` | string | yes |  |
+| `items[].last4` | string | yes |  |
+| `items[].exp_month` | integer | yes |  |
+| `items[].exp_year` | integer | yes |  |
+| `items[].status` | string: `active`, `expired` | yes |  |
+
+```json
+{
+  "items": [
+    {
+      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "provider": "string",
+      "brand": "string",
+      "last4": "string",
+      "exp_month": 1,
+      "exp_year": 1,
+      "status": "active"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-removecard"></a>
+#### Remove a saved card
+
+```
+DELETE /v1/payments/tenants/{tenantId}/cards/{cardId}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up  
+**Operation ID:** `removeCard`
+
+Needs billing:manage and a fresh step-up (AUTH-4012). An unknown card is VAL-4003. Auto-pay naming it then charges nothing.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+| `cardId` | path | yes | string |  |
+
+**Response `204`**: Removed.
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-createinvoicecheckoutcardpayment"></a>
+#### Pay a VASPRO invoice by card (public)
+
+```
+POST /v1/payments/invoice-checkout/{token}/card-payments
+```
+
+**Auth:** none  
+**Operation ID:** `createInvoiceCheckoutCardPayment`
+
+The balance (cards take cents, so it isn't rounded), plus the fee VASPRO adds for the provider where it does, on the provider's hosted page; no card is saved here. A paid invoice is VAL-4014; a void or expired link, or one that isn't, VAL-4003; more than five attempts on one link, M-Pesa's included, RATE-4290.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `token` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `201`**: Where to send the payer.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `payment_id` | string | yes |  |
+| `status` | string: `created`, `pending`, `succeeded`, `failed`, `expired`, `cancelled` | yes |  |
+| `redirect_url` | string | no |  |
+
+```json
+{
+  "payment_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "status": "created",
+  "redirect_url": "https://example.com/path"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4014` | 409 | Price already decided | The token price was already approved or withdrawn, so it can't be approved again. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `RATE-4290` | 429 | Rate limit exceeded | This credential has made more requests than its configured rate limit allows in the current window. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-receivecardcallbackget"></a>
+#### Receive a card provider's notification by GET (the provider only)
+
+```
+GET /v1/payments/callbacks/cards/{provider}/{token}
+```
+
+**Auth:** none  
+**Operation ID:** `receiveCardCallbackGet`
+
+The same, for a provider that notifies by GET with its fields in the query.
+
+**Response `200`**: Received.
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+
+
+<a id="op-receivecardcallback"></a>
+#### Receive a card provider's notification (the provider only)
+
+```
+POST /v1/payments/callbacks/cards/{provider}/{token}
+```
+
+**Auth:** none  
+**Operation ID:** `receiveCardCallback`
+
+Called by the card provider, not by clients: no session and no Idempotency-Key, and the body is the provider's own (JSON, form or XML), read raw. The path token must match the provider's; a provider that signs its notifications must sign this one (AUTH-4013 otherwise). Nothing is applied on the notification itself: VASPRO asks the provider about the payment it names, and a repeat changes nothing.
+
+**Response `200`**: Received.
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4013` | 401 | HMAC signature invalid or request expired | The request's X-Signature doesn't match its method, path, body and timestamp; the timestamp is outside the 5-minute validity window; or the nonce has already been used. Deliberately not distinguished in the response. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
 
 
 ### Staff tools
@@ -12484,6 +12961,2699 @@ Body: the raw file (`text/plain`).
 
 ---
 
+## Billing API
+
+### Other
+
+<a id="op-getbillingprofile"></a>
+#### The account's billing profile
+
+```
+GET /v1/billing/tenants/{tenantId}/profile
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getBillingProfile`
+
+Who invoices are addressed to, the billing day and auto-pay. Needs billing:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+
+**Response `200`**: The profile.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `tenant_id` | string | yes |  |
+| `country_code` | string | yes |  |
+| `currency` | string | yes |  |
+| `timezone` | string | yes |  |
+| `billing_day` | integer | yes |  |
+| `mode` | string: `prepaid`, `postpaid` | yes |  |
+| `payment_terms_days` | integer | yes |  |
+| `auto_pay` | boolean | yes |  |
+| `auto_pay_sources` | array of string: `main_wallet`, `card` | yes |  |
+| `auto_pay_card_id` | string \| null | no | The saved card auto-pay charges, when card is a source. |
+| `billing_email` | string | yes |  |
+| `billing_name` | string | yes |  |
+| `tax_pin` | string \| null | yes |  |
+| `postal_address` | string \| null | yes |  |
+
+```json
+{
+  "tenant_id": "0192c3a1-7f00-7000-8000-000000000001",
+  "country_code": "KE",
+  "currency": "KES",
+  "timezone": "Africa/Nairobi",
+  "billing_day": 1,
+  "mode": "prepaid",
+  "payment_terms_days": 7,
+  "auto_pay": false,
+  "auto_pay_sources": [
+    "main_wallet"
+  ],
+  "billing_email": "billing@acme.example",
+  "billing_name": "Acme Ltd",
+  "tax_pin": "P051234567X",
+  "postal_address": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-updatebillingprofile"></a>
+#### Change the account's billing profile
+
+```
+PATCH /v1/billing/tenants/{tenantId}/profile
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up  
+**Operation ID:** `updateBillingProfile`
+
+Only the fields given change. Needs billing:manage. Changing the billing email or auto-pay also needs a fresh step-up (AUTH-4012), since they redirect invoices or money. A new billing day applies from the next cycle. Auto-pay's sources are tried in order: the main wallet, all or nothing, and a saved card (auto_pay_card_id, given with the sources, one of the account's cards in payments), charged for the balance. An empty tax_pin or postal_address clears it.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `billing_day` | integer | no |  |
+| `billing_email` | string | no |  |
+| `billing_name` | string | no |  |
+| `tax_pin` | string | no |  |
+| `postal_address` | string | no |  |
+| `auto_pay` | boolean | no |  |
+| `auto_pay_sources` | array of string: `main_wallet`, `card` | no |  |
+| `auto_pay_card_id` | string (uuid) | no | The saved card a card source charges; given with auto_pay_sources, exactly when they include card. |
+
+Example:
+
+```json
+{
+  "billing_day": 15,
+  "tax_pin": "P051234567X"
+}
+```
+
+**Response `200`**: The profile as changed.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `tenant_id` | string | yes |  |
+| `country_code` | string | yes |  |
+| `currency` | string | yes |  |
+| `timezone` | string | yes |  |
+| `billing_day` | integer | yes |  |
+| `mode` | string: `prepaid`, `postpaid` | yes |  |
+| `payment_terms_days` | integer | yes |  |
+| `auto_pay` | boolean | yes |  |
+| `auto_pay_sources` | array of string: `main_wallet`, `card` | yes |  |
+| `auto_pay_card_id` | string \| null | no | The saved card auto-pay charges, when card is a source. |
+| `billing_email` | string | yes |  |
+| `billing_name` | string | yes |  |
+| `tax_pin` | string \| null | yes |  |
+| `postal_address` | string \| null | yes |  |
+
+```json
+{
+  "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "country_code": "KE",
+  "currency": "KES",
+  "timezone": "string",
+  "billing_day": 1,
+  "mode": "prepaid",
+  "payment_terms_days": 1,
+  "auto_pay": true,
+  "auto_pay_sources": [
+    "main_wallet"
+  ],
+  "auto_pay_card_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "billing_email": "ada@example.com",
+  "billing_name": "Ada Lovelace",
+  "tax_pin": "string",
+  "postal_address": "string"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-listplans"></a>
+#### The plans the account may subscribe to
+
+```
+GET /v1/billing/tenants/{tenantId}/plans
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listPlans`
+
+Active plan versions in force for the account's country, by code. Needs billing:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+
+**Response `200`**: The plans.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of object | yes |  |
+| `items[].id` | string | yes |  |
+| `items[].code` | string | yes |  |
+| `items[].name` | string | yes |  |
+| `items[].country_code` | string | yes |  |
+| `items[].currency` | string | yes |  |
+| `items[].interval` | string: `month`, `year` | yes |  |
+| `items[].price_minor` | integer (int64) | yes |  |
+| `items[].prices_include_tax` | boolean | yes |  |
+| `items[].effective_from` | string (date-time) | yes |  |
+| `items[].effective_to` | string \| null (date-time) | yes |  |
+| `items[].status` | string: `pending`, `active`, `rejected` | yes |  |
+| `items[].created_by` | string | yes |  |
+| `items[].decided_by` | string \| null | yes |  |
+| `items[].decided_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "items": [
+    {
+      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "code": "string",
+      "name": "Ada Lovelace",
+      "country_code": "KE",
+      "currency": "KES",
+      "interval": "month",
+      "price_minor": 1,
+      "prices_include_tax": true,
+      "effective_from": "2026-11-05T09:30:00Z",
+      "effective_to": "2026-11-05T09:30:00Z",
+      "status": "pending",
+      "created_by": "string",
+      "decided_by": "string",
+      "decided_at": "2026-11-05T09:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-listsubscriptions"></a>
+#### The account's subscriptions
+
+```
+GET /v1/billing/tenants/{tenantId}/subscriptions
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listSubscriptions`
+
+Plans and recurring top-ups, newest first, cancelled ones included. Needs billing:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+
+**Response `200`**: The subscriptions.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of object | yes |  |
+| `items[].id` | string | yes |  |
+| `items[].kind` | string: `plan`, `recurring_topup` | yes |  |
+| `items[].plan_id` | string \| null | yes |  |
+| `items[].plan_name` | string \| null | yes |  |
+| `items[].amount_minor` | integer \| null (int64) | yes | A recurring top-up's amount; a plan's price is its version's. |
+| `items[].currency` | string | yes |  |
+| `items[].status` | string: `active`, `paused`, `cancelled` | yes |  |
+| `items[].started_on` | string (date) | yes |  |
+| `items[].next_bill_on` | string (date) | yes |  |
+| `items[].cancelled_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "items": [
+    {
+      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "kind": "plan",
+      "plan_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "plan_name": "Ada Lovelace",
+      "amount_minor": 1,
+      "currency": "KES",
+      "status": "active",
+      "started_on": "2026-11-05",
+      "next_bill_on": "2026-11-05",
+      "cancelled_at": "2026-11-05T09:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-createsubscription"></a>
+#### Subscribe to a plan or set up a recurring top-up
+
+```
+POST /v1/billing/tenants/{tenantId}/subscriptions
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `createSubscription`
+
+Needs billing:manage. A plan is billed in advance from today: its first invoice, at the next billing day, carries today's share of the cycle and the cycle ahead. A recurring top-up is a request to pay a fixed amount each cycle, from the next billing day; it's more than 0 and at most the country's API top-up maximum (PAY-6509). A plan that isn't active and in force is VAL-4003.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `kind` | string: `plan`, `recurring_topup` | yes |  |
+| `plan_id` | string | no |  |
+| `amount_minor` | integer (int64) | no |  |
+
+Example:
+
+```json
+{
+  "kind": "recurring_topup",
+  "amount_minor": 1000000
+}
+```
+
+**Response `201`**: The subscription.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `kind` | string: `plan`, `recurring_topup` | yes |  |
+| `plan_id` | string \| null | yes |  |
+| `plan_name` | string \| null | yes |  |
+| `amount_minor` | integer \| null (int64) | yes | A recurring top-up's amount; a plan's price is its version's. |
+| `currency` | string | yes |  |
+| `status` | string: `active`, `paused`, `cancelled` | yes |  |
+| `started_on` | string (date) | yes |  |
+| `next_bill_on` | string (date) | yes |  |
+| `cancelled_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "kind": "plan",
+  "plan_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "plan_name": "Ada Lovelace",
+  "amount_minor": 1,
+  "currency": "KES",
+  "status": "active",
+  "started_on": "2026-11-05",
+  "next_bill_on": "2026-11-05",
+  "cancelled_at": "2026-11-05T09:30:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `PAY-6509` | 422 | Over the API top-up maximum | A live top-up started by an API client may be at most the country pack's maximum (KE KES 150,000; task 8.2c-2). |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-cancelsubscription"></a>
+#### Cancel a subscription
+
+```
+POST /v1/billing/tenants/{tenantId}/subscriptions/{subscriptionId}/cancellation
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `cancelSubscription`
+
+It isn't billed again; a period already billed isn't refunded (a credit note is staff's). Needs billing:manage. Cancelling again is VAL-4032.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `subscriptionId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The cancelled subscription.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `kind` | string: `plan`, `recurring_topup` | yes |  |
+| `plan_id` | string \| null | yes |  |
+| `plan_name` | string \| null | yes |  |
+| `amount_minor` | integer \| null (int64) | yes | A recurring top-up's amount; a plan's price is its version's. |
+| `currency` | string | yes |  |
+| `status` | string: `active`, `paused`, `cancelled` | yes |  |
+| `started_on` | string (date) | yes |  |
+| `next_bill_on` | string (date) | yes |  |
+| `cancelled_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "kind": "plan",
+  "plan_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "plan_name": "Ada Lovelace",
+  "amount_minor": 1,
+  "currency": "KES",
+  "status": "active",
+  "started_on": "2026-11-05",
+  "next_bill_on": "2026-11-05",
+  "cancelled_at": "2026-11-05T09:30:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4032` | 409 | Subscription can't change this way | The subscription is already cancelled, already paused or not paused, or is a plan, which can't be paused. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-pausesubscription"></a>
+#### Pause a recurring top-up
+
+```
+POST /v1/billing/tenants/{tenantId}/subscriptions/{subscriptionId}/pause
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `pauseSubscription`
+
+Recurring top-ups only; a plan is cancelled instead (VAL-4032). Needs billing:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `subscriptionId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The paused subscription.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `kind` | string: `plan`, `recurring_topup` | yes |  |
+| `plan_id` | string \| null | yes |  |
+| `plan_name` | string \| null | yes |  |
+| `amount_minor` | integer \| null (int64) | yes | A recurring top-up's amount; a plan's price is its version's. |
+| `currency` | string | yes |  |
+| `status` | string: `active`, `paused`, `cancelled` | yes |  |
+| `started_on` | string (date) | yes |  |
+| `next_bill_on` | string (date) | yes |  |
+| `cancelled_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "kind": "plan",
+  "plan_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "plan_name": "Ada Lovelace",
+  "amount_minor": 1,
+  "currency": "KES",
+  "status": "active",
+  "started_on": "2026-11-05",
+  "next_bill_on": "2026-11-05",
+  "cancelled_at": "2026-11-05T09:30:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4032` | 409 | Subscription can't change this way | The subscription is already cancelled, already paused or not paused, or is a plan, which can't be paused. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-resumesubscription"></a>
+#### Resume a paused recurring top-up
+
+```
+POST /v1/billing/tenants/{tenantId}/subscriptions/{subscriptionId}/resumption
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `resumeSubscription`
+
+It's billed again from the next billing day. Needs billing:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `subscriptionId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The resumed subscription.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `kind` | string: `plan`, `recurring_topup` | yes |  |
+| `plan_id` | string \| null | yes |  |
+| `plan_name` | string \| null | yes |  |
+| `amount_minor` | integer \| null (int64) | yes | A recurring top-up's amount; a plan's price is its version's. |
+| `currency` | string | yes |  |
+| `status` | string: `active`, `paused`, `cancelled` | yes |  |
+| `started_on` | string (date) | yes |  |
+| `next_bill_on` | string (date) | yes |  |
+| `cancelled_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "kind": "plan",
+  "plan_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "plan_name": "Ada Lovelace",
+  "amount_minor": 1,
+  "currency": "KES",
+  "status": "active",
+  "started_on": "2026-11-05",
+  "next_bill_on": "2026-11-05",
+  "cancelled_at": "2026-11-05T09:30:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-listassets"></a>
+#### The account's billed codes, shortcodes and sender IDs
+
+```
+GET /v1/billing/tenants/{tenantId}/assets
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listAssets`
+
+The register: each asset with its fee, status and next billing date, newest first, released ones included. Needs billing:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+
+**Response `200`**: The assets.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of object | yes |  |
+| `items[].id` | string | yes |  |
+| `items[].kind` | string: `ussd_code`, `ussd_shared_channel`, `ussd_extension_range`, `shortcode`, `sender_id` | yes |  |
+| `items[].label` | string | yes |  |
+| `items[].country_code` | string | yes |  |
+| `items[].operator_code` | string \| null | yes |  |
+| `items[].revenue_code` | string: `ussd`, `shortcode`, `sender_id` | yes |  |
+| `items[].source_type` | string | yes | What added it, e.g. application, ussd_code, or staff. |
+| `items[].fee_minor` | integer (int64) | yes |  |
+| `items[].currency` | string | yes |  |
+| `items[].prices_include_tax` | boolean | yes |  |
+| `items[].interval` | string: `month`, `year` | yes |  |
+| `items[].status` | string: `active`, `suspended`, `released` | yes |  |
+| `items[].billing_starts_on` | string (date) | yes |  |
+| `items[].next_bill_on` | string (date) | yes |  |
+| `items[].released_on` | string \| null (date) | yes |  |
+
+```json
+{
+  "items": [
+    {
+      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "kind": "ussd_code",
+      "label": "string",
+      "country_code": "KE",
+      "operator_code": "string",
+      "revenue_code": "ussd",
+      "source_type": "string",
+      "fee_minor": 1,
+      "currency": "KES",
+      "prices_include_tax": true,
+      "interval": "month",
+      "status": "active",
+      "billing_starts_on": "2026-11-05",
+      "next_bill_on": "2026-11-05",
+      "released_on": "2026-11-05"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-listcreditnotes"></a>
+#### The account's credit notes
+
+```
+GET /v1/billing/tenants/{tenantId}/credit-notes
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listCreditNotes`
+
+Issued credit notes, newest first, each with its lines and what it took off the invoice and returned to the main wallet. Needs billing:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `limit` | query | no | integer |  |
+| `cursor` | query | no | string | The previous page's next_cursor. |
+
+**Response `200`**: A page of credit notes.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of object | yes |  |
+| `items[].id` | string (uuid) | yes |  |
+| `items[].tenant_id` | string (uuid) | yes |  |
+| `items[].invoice_id` | string (uuid) | yes |  |
+| `items[].invoice_number` | string | yes |  |
+| `items[].number` | string | no | From the credit note series once approved. |
+| `items[].reason` | string | yes |  |
+| `items[].status` | string: `pending_approval`, `issued`, `rejected` | yes |  |
+| `items[].net_minor` | integer (int64) | yes |  |
+| `items[].tax_minor` | integer (int64) | yes |  |
+| `items[].receivable_minor` | integer (int64) | yes | Taken off what the invoice still owed. |
+| `items[].wallet_credit_minor` | integer (int64) | yes | Already paid, so back to the main wallet. |
+| `items[].created_by` | string (uuid) | no |  |
+| `items[].approved_by` | string (uuid) | no |  |
+| `items[].rejected_by` | string (uuid) | no |  |
+| `items[].rejection_reason` | string | no |  |
+| `items[].created_at` | string (date-time) | yes |  |
+| `items[].issued_at` | string (date-time) | no |  |
+| `items[].lines` | array of object | yes |  |
+| `items[].lines[].line_no` | integer | yes |  |
+| `items[].lines[].description` | string | yes |  |
+| `items[].lines[].net_minor` | integer (int64) | yes |  |
+| `items[].lines[].tax_minor` | integer (int64) | yes |  |
+| `next_cursor` | string | no |  |
+
+```json
+{
+  "items": [
+    {
+      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "invoice_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "invoice_number": "string",
+      "number": "string",
+      "reason": "Documents checked against the registry",
+      "status": "pending_approval",
+      "net_minor": 1,
+      "tax_minor": 1,
+      "receivable_minor": 1,
+      "wallet_credit_minor": 1,
+      "created_by": "string",
+      "approved_by": "string",
+      "rejected_by": "string",
+      "rejection_reason": "Documents checked against the registry",
+      "created_at": "2026-11-05T09:30:00Z",
+      "issued_at": "2026-11-05T09:30:00Z",
+      "lines": [
+        {
+          "line_no": 1,
+          "description": "string",
+          "net_minor": 1,
+          "tax_minor": 1
+        }
+      ]
+    }
+  ],
+  "next_cursor": "string"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-listinvoices"></a>
+#### The account's invoices
+
+```
+GET /v1/billing/tenants/{tenantId}/invoices
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listInvoices`
+
+Newest first, with what each still owes, optionally by status; a page continues from its cursor. Needs billing:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `status` | query | no | string: `issued`, `partially_paid`, `paid`, `overdue`, `void` |  |
+| `limit` | query | no | integer |  |
+| `cursor` | query | no | string | The previous page's next_cursor. |
+
+**Response `200`**: A page of invoices.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of object | yes |  |
+| `items[].id` | string (uuid) | yes |  |
+| `items[].number` | string | yes |  |
+| `items[].kind` | string: `recurring`, `usage`, `one_off`, `topup_request` | yes |  |
+| `items[].status` | string: `issued`, `partially_paid`, `paid`, `overdue`, `void` | yes |  |
+| `items[].currency` | string | yes |  |
+| `items[].period_start` | string (date) | no |  |
+| `items[].period_end` | string (date) | no | Exclusive. |
+| `items[].subtotal_minor` | integer (int64) | yes |  |
+| `items[].tax_minor` | integer (int64) | yes |  |
+| `items[].total_minor` | integer (int64) | yes |  |
+| `items[].paid_minor` | integer (int64) | yes |  |
+| `items[].credited_minor` | integer (int64) | yes |  |
+| `items[].outstanding_minor` | integer (int64) | yes |  |
+| `items[].issued_at` | string (date-time) | yes |  |
+| `items[].due_at` | string (date-time) | no |  |
+| `items[].paid_at` | string (date-time) | no |  |
+| `items[].voided_at` | string (date-time) | no |  |
+| `items[].lines` | array of object | no |  |
+| `items[].lines[].line_no` | integer | yes | The line's number, which a credit note names. |
+| `items[].lines[].description` | string | yes |  |
+| `items[].lines[].quantity` | string | yes | A decimal, e.g. 1, or 480 tokens. |
+| `items[].lines[].net_minor` | integer (int64) | yes |  |
+| `items[].lines[].tax_minor` | integer (int64) | yes |  |
+| `items[].lines[].tax_code` | string | no |  |
+| `items[].lines[].period_start` | string (date) | no |  |
+| `items[].lines[].period_end` | string (date) | no |  |
+| `items[].payments` | array of object | no |  |
+| `items[].payments[].source` | string: `auto_pay_wallet`, `auto_pay_card`, `pay_now`, `wallet`, `manual` | yes |  |
+| `items[].payments[].amount_minor` | integer (int64) | yes |  |
+| `items[].payments[].paid_at` | string (date-time) | yes |  |
+| `items[].credit_notes` | array of object | no | Its issued credit notes (in a single invoice's read). |
+| `items[].credit_notes[].id` | string (uuid) | yes |  |
+| `items[].credit_notes[].tenant_id` | string (uuid) | yes |  |
+| `items[].credit_notes[].invoice_id` | string (uuid) | yes |  |
+| `items[].credit_notes[].invoice_number` | string | yes |  |
+| `items[].credit_notes[].number` | string | no | From the credit note series once approved. |
+| `items[].credit_notes[].reason` | string | yes |  |
+| `items[].credit_notes[].status` | string: `pending_approval`, `issued`, `rejected` | yes |  |
+| `items[].credit_notes[].net_minor` | integer (int64) | yes |  |
+| `items[].credit_notes[].tax_minor` | integer (int64) | yes |  |
+| `items[].credit_notes[].receivable_minor` | integer (int64) | yes | Taken off what the invoice still owed. |
+| `items[].credit_notes[].wallet_credit_minor` | integer (int64) | yes | Already paid, so back to the main wallet. |
+| `items[].credit_notes[].created_by` | string (uuid) | no |  |
+| `items[].credit_notes[].approved_by` | string (uuid) | no |  |
+| `items[].credit_notes[].rejected_by` | string (uuid) | no |  |
+| `items[].credit_notes[].rejection_reason` | string | no |  |
+| `items[].credit_notes[].created_at` | string (date-time) | yes |  |
+| `items[].credit_notes[].issued_at` | string (date-time) | no |  |
+| `items[].credit_notes[].lines` | array of object | yes |  |
+| `items[].credit_notes[].lines[].line_no` | integer | yes |  |
+| `items[].credit_notes[].lines[].description` | string | yes |  |
+| `items[].credit_notes[].lines[].net_minor` | integer (int64) | yes |  |
+| `items[].credit_notes[].lines[].tax_minor` | integer (int64) | yes |  |
+| `next_cursor` | string | no |  |
+
+```json
+{
+  "items": [
+    {
+      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "number": "string",
+      "kind": "recurring",
+      "status": "issued",
+      "currency": "KES",
+      "period_start": "2026-11-05",
+      "period_end": "2026-11-05",
+      "subtotal_minor": 1,
+      "tax_minor": 1,
+      "total_minor": 1,
+      "paid_minor": 1,
+      "credited_minor": 1,
+      "outstanding_minor": 1,
+      "issued_at": "2026-11-05T09:30:00Z",
+      "due_at": "2026-11-05T09:30:00Z",
+      "paid_at": "2026-11-05T09:30:00Z",
+      "voided_at": "2026-11-05T09:30:00Z",
+      "lines": [
+        {
+          "line_no": 1,
+          "description": "string",
+          "quantity": "string",
+          "net_minor": 1,
+          "tax_minor": 1,
+          "tax_code": "string",
+          "period_start": "2026-11-05",
+          "period_end": "2026-11-05"
+        }
+      ],
+      "payments": [
+        {
+          "source": "auto_pay_wallet",
+          "amount_minor": 1,
+          "paid_at": "2026-11-05T09:30:00Z"
+        }
+      ],
+      "credit_notes": [
+        {
+          "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+          "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+          "invoice_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+          "invoice_number": "string",
+          "number": "string",
+          "reason": "Documents checked against the registry",
+          "status": "pending_approval",
+          "net_minor": 1,
+          "tax_minor": 1,
+          "receivable_minor": 1,
+          "wallet_credit_minor": 1,
+          "created_by": "string",
+          "approved_by": "string",
+          "rejected_by": "string",
+          "rejection_reason": "Documents checked against the registry",
+          "created_at": "2026-11-05T09:30:00Z",
+          "issued_at": "2026-11-05T09:30:00Z",
+          "lines": [
+            {
+              "line_no": null,
+              "description": null,
+              "net_minor": null,
+              "tax_minor": null
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "next_cursor": "string"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-getinvoice"></a>
+#### One invoice, with its lines and payments
+
+```
+GET /v1/billing/tenants/{tenantId}/invoices/{invoiceId}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getInvoice`
+
+Needs billing:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `invoiceId` | path | yes | string |  |
+
+**Response `200`**: The invoice.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `number` | string | yes |  |
+| `kind` | string: `recurring`, `usage`, `one_off`, `topup_request` | yes |  |
+| `status` | string: `issued`, `partially_paid`, `paid`, `overdue`, `void` | yes |  |
+| `currency` | string | yes |  |
+| `period_start` | string (date) | no |  |
+| `period_end` | string (date) | no | Exclusive. |
+| `subtotal_minor` | integer (int64) | yes |  |
+| `tax_minor` | integer (int64) | yes |  |
+| `total_minor` | integer (int64) | yes |  |
+| `paid_minor` | integer (int64) | yes |  |
+| `credited_minor` | integer (int64) | yes |  |
+| `outstanding_minor` | integer (int64) | yes |  |
+| `issued_at` | string (date-time) | yes |  |
+| `due_at` | string (date-time) | no |  |
+| `paid_at` | string (date-time) | no |  |
+| `voided_at` | string (date-time) | no |  |
+| `lines` | array of object | no |  |
+| `lines[].line_no` | integer | yes | The line's number, which a credit note names. |
+| `lines[].description` | string | yes |  |
+| `lines[].quantity` | string | yes | A decimal, e.g. 1, or 480 tokens. |
+| `lines[].net_minor` | integer (int64) | yes |  |
+| `lines[].tax_minor` | integer (int64) | yes |  |
+| `lines[].tax_code` | string | no |  |
+| `lines[].period_start` | string (date) | no |  |
+| `lines[].period_end` | string (date) | no |  |
+| `payments` | array of object | no |  |
+| `payments[].source` | string: `auto_pay_wallet`, `auto_pay_card`, `pay_now`, `wallet`, `manual` | yes |  |
+| `payments[].amount_minor` | integer (int64) | yes |  |
+| `payments[].paid_at` | string (date-time) | yes |  |
+| `credit_notes` | array of object | no | Its issued credit notes (in a single invoice's read). |
+| `credit_notes[].id` | string (uuid) | yes |  |
+| `credit_notes[].tenant_id` | string (uuid) | yes |  |
+| `credit_notes[].invoice_id` | string (uuid) | yes |  |
+| `credit_notes[].invoice_number` | string | yes |  |
+| `credit_notes[].number` | string | no | From the credit note series once approved. |
+| `credit_notes[].reason` | string | yes |  |
+| `credit_notes[].status` | string: `pending_approval`, `issued`, `rejected` | yes |  |
+| `credit_notes[].net_minor` | integer (int64) | yes |  |
+| `credit_notes[].tax_minor` | integer (int64) | yes |  |
+| `credit_notes[].receivable_minor` | integer (int64) | yes | Taken off what the invoice still owed. |
+| `credit_notes[].wallet_credit_minor` | integer (int64) | yes | Already paid, so back to the main wallet. |
+| `credit_notes[].created_by` | string (uuid) | no |  |
+| `credit_notes[].approved_by` | string (uuid) | no |  |
+| `credit_notes[].rejected_by` | string (uuid) | no |  |
+| `credit_notes[].rejection_reason` | string | no |  |
+| `credit_notes[].created_at` | string (date-time) | yes |  |
+| `credit_notes[].issued_at` | string (date-time) | no |  |
+| `credit_notes[].lines` | array of object | yes |  |
+| `credit_notes[].lines[].line_no` | integer | yes |  |
+| `credit_notes[].lines[].description` | string | yes |  |
+| `credit_notes[].lines[].net_minor` | integer (int64) | yes |  |
+| `credit_notes[].lines[].tax_minor` | integer (int64) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "number": "string",
+  "kind": "recurring",
+  "status": "issued",
+  "currency": "KES",
+  "period_start": "2026-11-05",
+  "period_end": "2026-11-05",
+  "subtotal_minor": 1,
+  "tax_minor": 1,
+  "total_minor": 1,
+  "paid_minor": 1,
+  "credited_minor": 1,
+  "outstanding_minor": 1,
+  "issued_at": "2026-11-05T09:30:00Z",
+  "due_at": "2026-11-05T09:30:00Z",
+  "paid_at": "2026-11-05T09:30:00Z",
+  "voided_at": "2026-11-05T09:30:00Z",
+  "lines": [
+    {
+      "line_no": 1,
+      "description": "string",
+      "quantity": "string",
+      "net_minor": 1,
+      "tax_minor": 1,
+      "tax_code": "string",
+      "period_start": "2026-11-05",
+      "period_end": "2026-11-05"
+    }
+  ],
+  "payments": [
+    {
+      "source": "auto_pay_wallet",
+      "amount_minor": 1,
+      "paid_at": "2026-11-05T09:30:00Z"
+    }
+  ],
+  "credit_notes": [
+    {
+      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "invoice_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "invoice_number": "string",
+      "number": "string",
+      "reason": "Documents checked against the registry",
+      "status": "pending_approval",
+      "net_minor": 1,
+      "tax_minor": 1,
+      "receivable_minor": 1,
+      "wallet_credit_minor": 1,
+      "created_by": "string",
+      "approved_by": "string",
+      "rejected_by": "string",
+      "rejection_reason": "Documents checked against the registry",
+      "created_at": "2026-11-05T09:30:00Z",
+      "issued_at": "2026-11-05T09:30:00Z",
+      "lines": [
+        {
+          "line_no": 1,
+          "description": "string",
+          "net_minor": 1,
+          "tax_minor": 1
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-getinvoicepdf"></a>
+#### An invoice's PDF
+
+```
+GET /v1/billing/tenants/{tenantId}/invoices/{invoiceId}/pdf
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getInvoicePdf`
+
+The PDF emailed to the billing email: with KRA's number, signature and QR code where eTIMS applies. Needs billing:read. Not found (VAL-4003) until the invoice has been delivered.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `invoiceId` | path | yes | string |  |
+
+**Response `200`**: The PDF.
+
+Body: the raw file (`application/pdf`).
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-getcreditnotepdf"></a>
+#### A credit note's PDF
+
+```
+GET /v1/billing/tenants/{tenantId}/credit-notes/{creditNoteId}/pdf
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getCreditNotePdf`
+
+The PDF emailed to the billing email. Needs billing:read. Not found (VAL-4003) until the credit note has been delivered.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `creditNoteId` | path | yes | string |  |
+
+**Response `200`**: The PDF.
+
+Body: the raw file (`application/pdf`).
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-payinvoicefromwallet"></a>
+#### Pay an invoice from the main wallet
+
+```
+POST /v1/billing/tenants/{tenantId}/invoices/{invoiceId}/wallet-payment
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `payInvoiceFromWallet`
+
+Pays all the invoice still owes, or nothing: a main wallet that can't pay it all is BAL-4001. A paid or void invoice, or a top-up request (a request to put money into that wallet), is VAL-4014. Needs billing:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `invoiceId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The invoice as paid.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `number` | string | yes |  |
+| `kind` | string: `recurring`, `usage`, `one_off`, `topup_request` | yes |  |
+| `status` | string: `issued`, `partially_paid`, `paid`, `overdue`, `void` | yes |  |
+| `currency` | string | yes |  |
+| `period_start` | string (date) | no |  |
+| `period_end` | string (date) | no | Exclusive. |
+| `subtotal_minor` | integer (int64) | yes |  |
+| `tax_minor` | integer (int64) | yes |  |
+| `total_minor` | integer (int64) | yes |  |
+| `paid_minor` | integer (int64) | yes |  |
+| `credited_minor` | integer (int64) | yes |  |
+| `outstanding_minor` | integer (int64) | yes |  |
+| `issued_at` | string (date-time) | yes |  |
+| `due_at` | string (date-time) | no |  |
+| `paid_at` | string (date-time) | no |  |
+| `voided_at` | string (date-time) | no |  |
+| `lines` | array of object | no |  |
+| `lines[].line_no` | integer | yes | The line's number, which a credit note names. |
+| `lines[].description` | string | yes |  |
+| `lines[].quantity` | string | yes | A decimal, e.g. 1, or 480 tokens. |
+| `lines[].net_minor` | integer (int64) | yes |  |
+| `lines[].tax_minor` | integer (int64) | yes |  |
+| `lines[].tax_code` | string | no |  |
+| `lines[].period_start` | string (date) | no |  |
+| `lines[].period_end` | string (date) | no |  |
+| `payments` | array of object | no |  |
+| `payments[].source` | string: `auto_pay_wallet`, `auto_pay_card`, `pay_now`, `wallet`, `manual` | yes |  |
+| `payments[].amount_minor` | integer (int64) | yes |  |
+| `payments[].paid_at` | string (date-time) | yes |  |
+| `credit_notes` | array of object | no | Its issued credit notes (in a single invoice's read). |
+| `credit_notes[].id` | string (uuid) | yes |  |
+| `credit_notes[].tenant_id` | string (uuid) | yes |  |
+| `credit_notes[].invoice_id` | string (uuid) | yes |  |
+| `credit_notes[].invoice_number` | string | yes |  |
+| `credit_notes[].number` | string | no | From the credit note series once approved. |
+| `credit_notes[].reason` | string | yes |  |
+| `credit_notes[].status` | string: `pending_approval`, `issued`, `rejected` | yes |  |
+| `credit_notes[].net_minor` | integer (int64) | yes |  |
+| `credit_notes[].tax_minor` | integer (int64) | yes |  |
+| `credit_notes[].receivable_minor` | integer (int64) | yes | Taken off what the invoice still owed. |
+| `credit_notes[].wallet_credit_minor` | integer (int64) | yes | Already paid, so back to the main wallet. |
+| `credit_notes[].created_by` | string (uuid) | no |  |
+| `credit_notes[].approved_by` | string (uuid) | no |  |
+| `credit_notes[].rejected_by` | string (uuid) | no |  |
+| `credit_notes[].rejection_reason` | string | no |  |
+| `credit_notes[].created_at` | string (date-time) | yes |  |
+| `credit_notes[].issued_at` | string (date-time) | no |  |
+| `credit_notes[].lines` | array of object | yes |  |
+| `credit_notes[].lines[].line_no` | integer | yes |  |
+| `credit_notes[].lines[].description` | string | yes |  |
+| `credit_notes[].lines[].net_minor` | integer (int64) | yes |  |
+| `credit_notes[].lines[].tax_minor` | integer (int64) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "number": "string",
+  "kind": "recurring",
+  "status": "issued",
+  "currency": "KES",
+  "period_start": "2026-11-05",
+  "period_end": "2026-11-05",
+  "subtotal_minor": 1,
+  "tax_minor": 1,
+  "total_minor": 1,
+  "paid_minor": 1,
+  "credited_minor": 1,
+  "outstanding_minor": 1,
+  "issued_at": "2026-11-05T09:30:00Z",
+  "due_at": "2026-11-05T09:30:00Z",
+  "paid_at": "2026-11-05T09:30:00Z",
+  "voided_at": "2026-11-05T09:30:00Z",
+  "lines": [
+    {
+      "line_no": 1,
+      "description": "string",
+      "quantity": "string",
+      "net_minor": 1,
+      "tax_minor": 1,
+      "tax_code": "string",
+      "period_start": "2026-11-05",
+      "period_end": "2026-11-05"
+    }
+  ],
+  "payments": [
+    {
+      "source": "auto_pay_wallet",
+      "amount_minor": 1,
+      "paid_at": "2026-11-05T09:30:00Z"
+    }
+  ],
+  "credit_notes": [
+    {
+      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "invoice_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "invoice_number": "string",
+      "number": "string",
+      "reason": "Documents checked against the registry",
+      "status": "pending_approval",
+      "net_minor": 1,
+      "tax_minor": 1,
+      "receivable_minor": 1,
+      "wallet_credit_minor": 1,
+      "created_by": "string",
+      "approved_by": "string",
+      "rejected_by": "string",
+      "rejection_reason": "Documents checked against the registry",
+      "created_at": "2026-11-05T09:30:00Z",
+      "issued_at": "2026-11-05T09:30:00Z",
+      "lines": [
+        {
+          "line_no": 1,
+          "description": "string",
+          "net_minor": 1,
+          "tax_minor": 1
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `BAL-4001` | 402 | Insufficient balance | The wallet's available money doesn't cover the request (a token purchase from the main wallet, or a money hold). |
+| `VAL-4014` | 409 | Price already decided | The token price was already approved or withdrawn, so it can't be approved again. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-createinvoicepaylink"></a>
+#### A Pay now link for an invoice
+
+```
+POST /v1/billing/tenants/{tenantId}/invoices/{invoiceId}/pay-links
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `createInvoicePayLink`
+
+A link to a checkout that needs no login, showing the invoice and taking what it owes by M-Pesa. The link is shown once (only its hash is kept), replaces any earlier link to the invoice, and stops working once the invoice is paid or voided, or after 30 days. An invoice that owes nothing is VAL-4014. Needs billing:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `invoiceId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `201`**: The link.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `url` | string \| null | yes | The link, shown once; null when a request is replayed with the same Idempotency-Key. |
+| `expires_at` | string (date-time) | yes |  |
+
+```json
+{
+  "url": "https://example.com/path",
+  "expires_at": "2026-11-05T09:30:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4014` | 409 | Price already decided | The token price was already approved or withdrawn, so it can't be approved again. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+### Staff tools
+
+<a id="op-createstaffasset"></a>
+#### Add an asset to the register by hand (staff only)
+
+```
+POST /v1/billing/staff/assets
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up + VASPRO staff only  
+**Operation ID:** `createStaffAsset`
+
+Until Applications and USSD add them on activation. A fresh step-up is needed (AUTH-4012). The asset is billed from billing_starts_on, in the account's currency; its fee is fixed: a new fee is a release and a new asset. The account must have a billing profile (VAL-4003).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `tenant_id` | string | yes |  |
+| `kind` | string: `ussd_code`, `ussd_shared_channel`, `ussd_extension_range`, `shortcode`, `sender_id` | yes |  |
+| `label` | string | yes |  |
+| `operator_code` | string | no |  |
+| `revenue_code` | string: `ussd`, `shortcode`, `sender_id` | yes |  |
+| `fee_minor` | integer (int64) | yes |  |
+| `prices_include_tax` | boolean | yes |  |
+| `interval` | string: `month`, `year` | yes |  |
+| `billing_starts_on` | string (date) | yes |  |
+
+Example:
+
+```json
+{
+  "tenant_id": "0192c3a1-7f00-7000-8000-000000000001",
+  "kind": "ussd_code",
+  "label": "*384*12#",
+  "operator_code": "SAFARICOM",
+  "revenue_code": "ussd",
+  "fee_minor": 1000000,
+  "prices_include_tax": true,
+  "interval": "month",
+  "billing_starts_on": "2026-12-10"
+}
+```
+
+**Response `201`**: The asset.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `kind` | string: `ussd_code`, `ussd_shared_channel`, `ussd_extension_range`, `shortcode`, `sender_id` | yes |  |
+| `label` | string | yes |  |
+| `country_code` | string | yes |  |
+| `operator_code` | string \| null | yes |  |
+| `revenue_code` | string: `ussd`, `shortcode`, `sender_id` | yes |  |
+| `source_type` | string | yes | What added it, e.g. application, ussd_code, or staff. |
+| `fee_minor` | integer (int64) | yes |  |
+| `currency` | string | yes |  |
+| `prices_include_tax` | boolean | yes |  |
+| `interval` | string: `month`, `year` | yes |  |
+| `status` | string: `active`, `suspended`, `released` | yes |  |
+| `billing_starts_on` | string (date) | yes |  |
+| `next_bill_on` | string (date) | yes |  |
+| `released_on` | string \| null (date) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "kind": "ussd_code",
+  "label": "string",
+  "country_code": "KE",
+  "operator_code": "string",
+  "revenue_code": "ussd",
+  "source_type": "string",
+  "fee_minor": 1,
+  "currency": "KES",
+  "prices_include_tax": true,
+  "interval": "month",
+  "status": "active",
+  "billing_starts_on": "2026-11-05",
+  "next_bill_on": "2026-11-05",
+  "released_on": "2026-11-05"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-releasestaffasset"></a>
+#### Release an asset (staff only)
+
+```
+POST /v1/billing/staff/assets/{assetId}/release
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `releaseStaffAsset`
+
+It's billed up to released_on and never after; a period already billed isn't credited automatically (a credit note is). A fresh step-up is needed. Releasing again changes nothing.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `assetId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `released_on` | string (date) | yes |  |
+
+Example:
+
+```json
+{
+  "released_on": "2027-01-20"
+}
+```
+
+**Response `200`**: The released asset.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `kind` | string: `ussd_code`, `ussd_shared_channel`, `ussd_extension_range`, `shortcode`, `sender_id` | yes |  |
+| `label` | string | yes |  |
+| `country_code` | string | yes |  |
+| `operator_code` | string \| null | yes |  |
+| `revenue_code` | string: `ussd`, `shortcode`, `sender_id` | yes |  |
+| `source_type` | string | yes | What added it, e.g. application, ussd_code, or staff. |
+| `fee_minor` | integer (int64) | yes |  |
+| `currency` | string | yes |  |
+| `prices_include_tax` | boolean | yes |  |
+| `interval` | string: `month`, `year` | yes |  |
+| `status` | string: `active`, `suspended`, `released` | yes |  |
+| `billing_starts_on` | string (date) | yes |  |
+| `next_bill_on` | string (date) | yes |  |
+| `released_on` | string \| null (date) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "kind": "ussd_code",
+  "label": "string",
+  "country_code": "KE",
+  "operator_code": "string",
+  "revenue_code": "ussd",
+  "source_type": "string",
+  "fee_minor": 1,
+  "currency": "KES",
+  "prices_include_tax": true,
+  "interval": "month",
+  "status": "active",
+  "billing_starts_on": "2026-11-05",
+  "next_bill_on": "2026-11-05",
+  "released_on": "2026-11-05"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-liststaffcreditnotes"></a>
+#### Credit notes across clients (staff only)
+
+```
+GET /v1/billing/staff/credit-notes
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `listStaffCreditNotes`
+
+Oldest first, by status; pending_approval is the approval queue.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `status` | query | yes | string: `pending_approval`, `issued`, `rejected` |  |
+| `limit` | query | no | integer |  |
+| `cursor` | query | no | string | The previous page's next_cursor. |
+
+**Response `200`**: A page of credit notes.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of object | yes |  |
+| `items[].id` | string (uuid) | yes |  |
+| `items[].tenant_id` | string (uuid) | yes |  |
+| `items[].invoice_id` | string (uuid) | yes |  |
+| `items[].invoice_number` | string | yes |  |
+| `items[].number` | string | no | From the credit note series once approved. |
+| `items[].reason` | string | yes |  |
+| `items[].status` | string: `pending_approval`, `issued`, `rejected` | yes |  |
+| `items[].net_minor` | integer (int64) | yes |  |
+| `items[].tax_minor` | integer (int64) | yes |  |
+| `items[].receivable_minor` | integer (int64) | yes | Taken off what the invoice still owed. |
+| `items[].wallet_credit_minor` | integer (int64) | yes | Already paid, so back to the main wallet. |
+| `items[].created_by` | string (uuid) | no |  |
+| `items[].approved_by` | string (uuid) | no |  |
+| `items[].rejected_by` | string (uuid) | no |  |
+| `items[].rejection_reason` | string | no |  |
+| `items[].created_at` | string (date-time) | yes |  |
+| `items[].issued_at` | string (date-time) | no |  |
+| `items[].lines` | array of object | yes |  |
+| `items[].lines[].line_no` | integer | yes |  |
+| `items[].lines[].description` | string | yes |  |
+| `items[].lines[].net_minor` | integer (int64) | yes |  |
+| `items[].lines[].tax_minor` | integer (int64) | yes |  |
+| `next_cursor` | string | no |  |
+
+```json
+{
+  "items": [
+    {
+      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "invoice_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "invoice_number": "string",
+      "number": "string",
+      "reason": "Documents checked against the registry",
+      "status": "pending_approval",
+      "net_minor": 1,
+      "tax_minor": 1,
+      "receivable_minor": 1,
+      "wallet_credit_minor": 1,
+      "created_by": "string",
+      "approved_by": "string",
+      "rejected_by": "string",
+      "rejection_reason": "Documents checked against the registry",
+      "created_at": "2026-11-05T09:30:00Z",
+      "issued_at": "2026-11-05T09:30:00Z",
+      "lines": [
+        {
+          "line_no": 1,
+          "description": "string",
+          "net_minor": 1,
+          "tax_minor": 1
+        }
+      ]
+    }
+  ],
+  "next_cursor": "string"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-createcreditnote"></a>
+#### Raise a credit note (staff only)
+
+```
+POST /v1/billing/staff/credit-notes
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `createCreditNote`
+
+By invoice line: each line's net amount, its VAT the line's own share. Never more than is left of a line once issued and pending credit notes are counted (VAL-4034). A rental, one-off or usage invoice, issued and not void; never a top-up request (VAL-4014). A fresh step-up and a reason are needed. Another staff member approves it.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `invoice_id` | string (uuid) | yes |  |
+| `reason` | string | yes |  |
+| `lines` | array of object | yes |  |
+| `lines[].line_no` | integer | yes |  |
+| `lines[].net_minor` | integer (int64) | yes | The net amount credited of the line; its VAT follows as the line's share. |
+
+Example:
+
+```json
+{
+  "invoice_id": "0193f2a0-1111-7000-8000-000000000001",
+  "reason": "The setup fee was billed twice.",
+  "lines": [
+    {
+      "line_no": 1,
+      "net_minor": 10000
+    }
+  ]
+}
+```
+
+**Response `201`**: The credit note, pending approval.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `invoice_id` | string (uuid) | yes |  |
+| `invoice_number` | string | yes |  |
+| `number` | string | no | From the credit note series once approved. |
+| `reason` | string | yes |  |
+| `status` | string: `pending_approval`, `issued`, `rejected` | yes |  |
+| `net_minor` | integer (int64) | yes |  |
+| `tax_minor` | integer (int64) | yes |  |
+| `receivable_minor` | integer (int64) | yes | Taken off what the invoice still owed. |
+| `wallet_credit_minor` | integer (int64) | yes | Already paid, so back to the main wallet. |
+| `created_by` | string (uuid) | no |  |
+| `approved_by` | string (uuid) | no |  |
+| `rejected_by` | string (uuid) | no |  |
+| `rejection_reason` | string | no |  |
+| `created_at` | string (date-time) | yes |  |
+| `issued_at` | string (date-time) | no |  |
+| `lines` | array of object | yes |  |
+| `lines[].line_no` | integer | yes |  |
+| `lines[].description` | string | yes |  |
+| `lines[].net_minor` | integer (int64) | yes |  |
+| `lines[].tax_minor` | integer (int64) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "invoice_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "invoice_number": "string",
+  "number": "string",
+  "reason": "Documents checked against the registry",
+  "status": "pending_approval",
+  "net_minor": 1,
+  "tax_minor": 1,
+  "receivable_minor": 1,
+  "wallet_credit_minor": 1,
+  "created_by": "string",
+  "approved_by": "string",
+  "rejected_by": "string",
+  "rejection_reason": "Documents checked against the registry",
+  "created_at": "2026-11-05T09:30:00Z",
+  "issued_at": "2026-11-05T09:30:00Z",
+  "lines": [
+    {
+      "line_no": 1,
+      "description": "string",
+      "net_minor": 1,
+      "tax_minor": 1
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4034` | 409 | More than is left to credit | A credit note line credits nothing, or more of an invoice line than its issued and pending credit notes have left (task 9.9). |
+| `VAL-4014` | 409 | Price already decided | The token price was already approved or withdrawn, so it can't be approved again. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-approvecreditnote"></a>
+#### Approve a credit note (staff only)
+
+```
+POST /v1/billing/staff/credit-notes/{creditNoteId}/approval
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `approveCreditNote`
+
+Not by its maker (VAL-4013); at or above the country's finance-lead threshold only a finance lead (AUTH-4026). A fresh step-up is needed. It's numbered, credits what the invoice still owes first and returns the rest to the main wallet, and is posted to the ledger. Deciding again is VAL-4014.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `creditNoteId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The credit note.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `invoice_id` | string (uuid) | yes |  |
+| `invoice_number` | string | yes |  |
+| `number` | string | no | From the credit note series once approved. |
+| `reason` | string | yes |  |
+| `status` | string: `pending_approval`, `issued`, `rejected` | yes |  |
+| `net_minor` | integer (int64) | yes |  |
+| `tax_minor` | integer (int64) | yes |  |
+| `receivable_minor` | integer (int64) | yes | Taken off what the invoice still owed. |
+| `wallet_credit_minor` | integer (int64) | yes | Already paid, so back to the main wallet. |
+| `created_by` | string (uuid) | no |  |
+| `approved_by` | string (uuid) | no |  |
+| `rejected_by` | string (uuid) | no |  |
+| `rejection_reason` | string | no |  |
+| `created_at` | string (date-time) | yes |  |
+| `issued_at` | string (date-time) | no |  |
+| `lines` | array of object | yes |  |
+| `lines[].line_no` | integer | yes |  |
+| `lines[].description` | string | yes |  |
+| `lines[].net_minor` | integer (int64) | yes |  |
+| `lines[].tax_minor` | integer (int64) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "invoice_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "invoice_number": "string",
+  "number": "string",
+  "reason": "Documents checked against the registry",
+  "status": "pending_approval",
+  "net_minor": 1,
+  "tax_minor": 1,
+  "receivable_minor": 1,
+  "wallet_credit_minor": 1,
+  "created_by": "string",
+  "approved_by": "string",
+  "rejected_by": "string",
+  "rejection_reason": "Documents checked against the registry",
+  "created_at": "2026-11-05T09:30:00Z",
+  "issued_at": "2026-11-05T09:30:00Z",
+  "lines": [
+    {
+      "line_no": 1,
+      "description": "string",
+      "net_minor": 1,
+      "tax_minor": 1
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4013` | 403 | A price's maker can't approve it | Every token price needs a second staff member to approve it (maker-checker), and the approver entered this price. |
+| `AUTH-4026` | 403 | Finance lead approval required | The reversal or credit note is at or above the country pack's finance-lead threshold, and the approver isn't a finance lead (system design §4.3). |
+| `VAL-4014` | 409 | Price already decided | The token price was already approved or withdrawn, so it can't be approved again. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-rejectcreditnote"></a>
+#### Reject a credit note (staff only)
+
+```
+POST /v1/billing/staff/credit-notes/{creditNoteId}/rejection
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `rejectCreditNote`
+
+Not by its maker (VAL-4013); a fresh step-up and a reason. Deciding again is VAL-4014.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `creditNoteId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reason` | string | yes |  |
+
+Example:
+
+```json
+{
+  "reason": "No evidence the fee was billed twice."
+}
+```
+
+**Response `200`**: The credit note.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `invoice_id` | string (uuid) | yes |  |
+| `invoice_number` | string | yes |  |
+| `number` | string | no | From the credit note series once approved. |
+| `reason` | string | yes |  |
+| `status` | string: `pending_approval`, `issued`, `rejected` | yes |  |
+| `net_minor` | integer (int64) | yes |  |
+| `tax_minor` | integer (int64) | yes |  |
+| `receivable_minor` | integer (int64) | yes | Taken off what the invoice still owed. |
+| `wallet_credit_minor` | integer (int64) | yes | Already paid, so back to the main wallet. |
+| `created_by` | string (uuid) | no |  |
+| `approved_by` | string (uuid) | no |  |
+| `rejected_by` | string (uuid) | no |  |
+| `rejection_reason` | string | no |  |
+| `created_at` | string (date-time) | yes |  |
+| `issued_at` | string (date-time) | no |  |
+| `lines` | array of object | yes |  |
+| `lines[].line_no` | integer | yes |  |
+| `lines[].description` | string | yes |  |
+| `lines[].net_minor` | integer (int64) | yes |  |
+| `lines[].tax_minor` | integer (int64) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "invoice_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "invoice_number": "string",
+  "number": "string",
+  "reason": "Documents checked against the registry",
+  "status": "pending_approval",
+  "net_minor": 1,
+  "tax_minor": 1,
+  "receivable_minor": 1,
+  "wallet_credit_minor": 1,
+  "created_by": "string",
+  "approved_by": "string",
+  "rejected_by": "string",
+  "rejection_reason": "Documents checked against the registry",
+  "created_at": "2026-11-05T09:30:00Z",
+  "issued_at": "2026-11-05T09:30:00Z",
+  "lines": [
+    {
+      "line_no": 1,
+      "description": "string",
+      "net_minor": 1,
+      "tax_minor": 1
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4013` | 403 | A price's maker can't approve it | Every token price needs a second staff member to approve it (maker-checker), and the approver entered this price. |
+| `VAL-4014` | 409 | Price already decided | The token price was already approved or withdrawn, so it can't be approved again. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-listetimsfailures"></a>
+#### Documents KRA's eTIMS refused or never answered (staff only)
+
+```
+GET /v1/billing/staff/etims-failures
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `listEtimsFailures`
+
+Invoices and credit notes whose eTIMS submission failed: KRA refused it, an item code is missing from the country's pack, or KRA didn't answer for 24 hours. Each with its attempts and KRA's last answer.
+
+**Response `200`**: The failures.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of object | yes |  |
+| `items[].document_type` | string: `invoice`, `credit_note` | yes |  |
+| `items[].id` | string (uuid) | yes |  |
+| `items[].tenant_id` | string (uuid) | yes |  |
+| `items[].number` | string | yes |  |
+| `items[].country_code` | string | yes |  |
+| `items[].attempts` | integer | yes |  |
+| `items[].last_response` | object | no | KRA's last answer as it came, when there was one. |
+
+```json
+{
+  "items": [
+    {
+      "document_type": "invoice",
+      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "number": "string",
+      "country_code": "KE",
+      "attempts": 1,
+      "last_response": {}
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+
+
+<a id="op-resubmitetims"></a>
+#### Submit a failed document to eTIMS again (staff only)
+
+```
+POST /v1/billing/staff/etims/{documentType}/{documentId}/resubmission
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `resubmitEtims`
+
+Puts it back in the queue under its number on the device; the next sweep submits it. A fresh step-up is needed. A document that hasn't failed is VAL-4014.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `documentType` | path | yes | string: `invoice`, `credit_note` |  |
+| `documentId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `204`**: Queued again.
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4014` | 409 | Price already decided | The token price was already approved or withdrawn, so it can't be approved again. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-listsuspensionqueue"></a>
+#### Assets due for suspension (staff only)
+
+```
+GET /v1/billing/staff/suspension-queue
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `listSuspensionQueue`
+
+Dunning's queue: each unpaid invoice's assets at its suspension step, where the country doesn't suspend automatically. Oldest first, across clients, with the invoice's number and what it still owes. Paying or voiding the invoice takes its assets out of the queue at once.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `limit` | query | no | integer |  |
+| `cursor` | query | no | string | The previous page's next_cursor. |
+
+**Response `200`**: A page of the queue.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of object | yes |  |
+| `items[].asset` | object | yes |  |
+| `items[].asset.id` | string | yes |  |
+| `items[].asset.kind` | string: `ussd_code`, `ussd_shared_channel`, `ussd_extension_range`, `shortcode`, `sender_id` | yes |  |
+| `items[].asset.label` | string | yes |  |
+| `items[].asset.country_code` | string | yes |  |
+| `items[].asset.operator_code` | string \| null | yes |  |
+| `items[].asset.revenue_code` | string: `ussd`, `shortcode`, `sender_id` | yes |  |
+| `items[].asset.source_type` | string | yes | What added it, e.g. application, ussd_code, or staff. |
+| `items[].asset.fee_minor` | integer (int64) | yes |  |
+| `items[].asset.currency` | string | yes |  |
+| `items[].asset.prices_include_tax` | boolean | yes |  |
+| `items[].asset.interval` | string: `month`, `year` | yes |  |
+| `items[].asset.status` | string: `active`, `suspended`, `released` | yes |  |
+| `items[].asset.billing_starts_on` | string (date) | yes |  |
+| `items[].asset.next_bill_on` | string (date) | yes |  |
+| `items[].asset.released_on` | string \| null (date) | yes |  |
+| `items[].tenant_id` | string (uuid) | yes |  |
+| `items[].invoice_id` | string (uuid) | yes |  |
+| `items[].invoice_number` | string | yes |  |
+| `items[].currency` | string | yes |  |
+| `items[].owed_minor` | integer (int64) | yes | What the invoice still owes, in minor units. |
+| `items[].since` | string (date-time) | yes | When it was queued. |
+| `next_cursor` | string | no |  |
+
+```json
+{
+  "items": [
+    {
+      "asset": {
+        "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+        "kind": "ussd_code",
+        "label": "string",
+        "country_code": "KE",
+        "operator_code": "string",
+        "revenue_code": "ussd",
+        "source_type": "string",
+        "fee_minor": 1,
+        "currency": "KES",
+        "prices_include_tax": true,
+        "interval": "month",
+        "status": "active",
+        "billing_starts_on": "2026-11-05",
+        "next_bill_on": "2026-11-05",
+        "released_on": "2026-11-05"
+      },
+      "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "invoice_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "invoice_number": "string",
+      "currency": "KES",
+      "owed_minor": 1,
+      "since": "2026-11-05T09:30:00Z"
+    }
+  ],
+  "next_cursor": "string"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-confirmsuspension"></a>
+#### Suspend a queued asset (staff only)
+
+```
+POST /v1/billing/staff/assets/{assetId}/suspension
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `confirmSuspension`
+
+The client gets asset.suspended, and USSD and messaging stop serving it. A fresh step-up and a reason are needed. Paying the invoice reactivates it at once. An asset not in the queue is VAL-4033.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `assetId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reason` | string | yes |  |
+
+Example:
+
+```json
+{
+  "reason": "Unpaid since 15 Dec; reminders and the final notice sent."
+}
+```
+
+**Response `200`**: The suspended asset.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `kind` | string: `ussd_code`, `ussd_shared_channel`, `ussd_extension_range`, `shortcode`, `sender_id` | yes |  |
+| `label` | string | yes |  |
+| `country_code` | string | yes |  |
+| `operator_code` | string \| null | yes |  |
+| `revenue_code` | string: `ussd`, `shortcode`, `sender_id` | yes |  |
+| `source_type` | string | yes | What added it, e.g. application, ussd_code, or staff. |
+| `fee_minor` | integer (int64) | yes |  |
+| `currency` | string | yes |  |
+| `prices_include_tax` | boolean | yes |  |
+| `interval` | string: `month`, `year` | yes |  |
+| `status` | string: `active`, `suspended`, `released` | yes |  |
+| `billing_starts_on` | string (date) | yes |  |
+| `next_bill_on` | string (date) | yes |  |
+| `released_on` | string \| null (date) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "kind": "ussd_code",
+  "label": "string",
+  "country_code": "KE",
+  "operator_code": "string",
+  "revenue_code": "ussd",
+  "source_type": "string",
+  "fee_minor": 1,
+  "currency": "KES",
+  "prices_include_tax": true,
+  "interval": "month",
+  "status": "active",
+  "billing_starts_on": "2026-11-05",
+  "next_bill_on": "2026-11-05",
+  "released_on": "2026-11-05"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4033` | 409 | Asset isn't due for suspension | The asset isn't in the due-for-suspension queue (task 9.8). It was suspended or dismissed already, its invoice was paid or voided, or it was released. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-dismisssuspension"></a>
+#### Keep a queued asset running (staff only)
+
+```
+POST /v1/billing/staff/assets/{assetId}/suspension-dismissal
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `dismissSuspension`
+
+Takes it out of the queue; it isn't queued again for that invoice. A fresh step-up and a reason are needed. An asset not in the queue is VAL-4033.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `assetId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reason` | string | yes |  |
+
+Example:
+
+```json
+{
+  "reason": "The client is paying by bank transfer this week."
+}
+```
+
+**Response `200`**: The asset, still active.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `kind` | string: `ussd_code`, `ussd_shared_channel`, `ussd_extension_range`, `shortcode`, `sender_id` | yes |  |
+| `label` | string | yes |  |
+| `country_code` | string | yes |  |
+| `operator_code` | string \| null | yes |  |
+| `revenue_code` | string: `ussd`, `shortcode`, `sender_id` | yes |  |
+| `source_type` | string | yes | What added it, e.g. application, ussd_code, or staff. |
+| `fee_minor` | integer (int64) | yes |  |
+| `currency` | string | yes |  |
+| `prices_include_tax` | boolean | yes |  |
+| `interval` | string: `month`, `year` | yes |  |
+| `status` | string: `active`, `suspended`, `released` | yes |  |
+| `billing_starts_on` | string (date) | yes |  |
+| `next_bill_on` | string (date) | yes |  |
+| `released_on` | string \| null (date) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "kind": "ussd_code",
+  "label": "string",
+  "country_code": "KE",
+  "operator_code": "string",
+  "revenue_code": "ussd",
+  "source_type": "string",
+  "fee_minor": 1,
+  "currency": "KES",
+  "prices_include_tax": true,
+  "interval": "month",
+  "status": "active",
+  "billing_starts_on": "2026-11-05",
+  "next_bill_on": "2026-11-05",
+  "released_on": "2026-11-05"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4033` | 409 | Asset isn't due for suspension | The asset isn't in the due-for-suspension queue (task 9.8). It was suspended or dismissed already, its invoice was paid or voided, or it was released. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-voidinvoice"></a>
+#### Void an invoice (staff only)
+
+```
+POST /v1/billing/staff/invoices/{invoiceId}/void
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `voidInvoice`
+
+Only while nothing is paid or credited and before KRA has accepted it; after that a credit note corrects it (VAL-4014). A fresh step-up and a reason are needed. The client gets invoice.voided, and the ledger the issue posting's mirror. Voiding again is VAL-4014.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `invoiceId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reason` | string | yes |  |
+
+Example:
+
+```json
+{
+  "reason": "Billed for a code released before the cycle"
+}
+```
+
+**Response `200`**: The voided invoice.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `number` | string | yes |  |
+| `status` | string: `void` | yes |  |
+| `void_reason` | string | yes |  |
+| `voided_by` | string (uuid) | yes |  |
+| `voided_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "0193a6c2-6f1e-7c2a-9b1d-2f3e4a5b6c7d",
+  "tenant_id": "0193a6c2-6f1e-7c2a-9b1d-2f3e4a5b6c00",
+  "number": "VKE-INV-000042",
+  "status": "void",
+  "void_reason": "Billed for a code released before the cycle",
+  "voided_by": "0193a6c2-6f1e-7c2a-9b1d-2f3e4a5b6c11",
+  "voided_at": "2026-12-07T09:30:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4014` | 409 | Price already decided | The token price was already approved or withdrawn, so it can't be approved again. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-liststaffplans"></a>
+#### Plan versions (staff only)
+
+```
+GET /v1/billing/staff/plans
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `listStaffPlans`
+
+Every version, newest first, optionally by status and country.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `status` | query | no | string: `pending`, `active`, `rejected` |  |
+| `country_code` | query | no | string |  |
+
+**Response `200`**: The versions.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of object | yes |  |
+| `items[].id` | string | yes |  |
+| `items[].code` | string | yes |  |
+| `items[].name` | string | yes |  |
+| `items[].country_code` | string | yes |  |
+| `items[].currency` | string | yes |  |
+| `items[].interval` | string: `month`, `year` | yes |  |
+| `items[].price_minor` | integer (int64) | yes |  |
+| `items[].prices_include_tax` | boolean | yes |  |
+| `items[].effective_from` | string (date-time) | yes |  |
+| `items[].effective_to` | string \| null (date-time) | yes |  |
+| `items[].status` | string: `pending`, `active`, `rejected` | yes |  |
+| `items[].created_by` | string | yes |  |
+| `items[].decided_by` | string \| null | yes |  |
+| `items[].decided_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "items": [
+    {
+      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "code": "string",
+      "name": "Ada Lovelace",
+      "country_code": "KE",
+      "currency": "KES",
+      "interval": "month",
+      "price_minor": 1,
+      "prices_include_tax": true,
+      "effective_from": "2026-11-05T09:30:00Z",
+      "effective_to": "2026-11-05T09:30:00Z",
+      "status": "pending",
+      "created_by": "string",
+      "decided_by": "string",
+      "decided_at": "2026-11-05T09:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-createplan"></a>
+#### Enter a plan version (staff only)
+
+```
+POST /v1/billing/staff/plans
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `createPlan`
+
+A new plan, or a new price for an existing code from a date. It starts pending and isn't sold until a different staff member approves it (maker-checker, as token prices). Existing subscriptions keep the version they took. A plan that includes tokens is VAL-4000: none is sold until granting them exists.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `code` | string | yes |  |
+| `name` | string | yes |  |
+| `country_code` | string | yes |  |
+| `interval` | string: `month`, `year` | yes |  |
+| `price_minor` | integer (int64) | yes |  |
+| `prices_include_tax` | boolean | yes |  |
+| `includes` | object | no | Included tokens, such as {"sms_tokens": 5000}. Refused until granting them exists. |
+| `effective_from` | string (date-time) | yes |  |
+| `effective_to` | string (date-time) | no |  |
+
+Example:
+
+```json
+{
+  "code": "support-gold",
+  "name": "Gold support",
+  "country_code": "KE",
+  "interval": "month",
+  "price_minor": 500000,
+  "prices_include_tax": true,
+  "effective_from": "2027-01-01T00:00:00Z"
+}
+```
+
+**Response `201`**: The pending version.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `code` | string | yes |  |
+| `name` | string | yes |  |
+| `country_code` | string | yes |  |
+| `currency` | string | yes |  |
+| `interval` | string: `month`, `year` | yes |  |
+| `price_minor` | integer (int64) | yes |  |
+| `prices_include_tax` | boolean | yes |  |
+| `effective_from` | string (date-time) | yes |  |
+| `effective_to` | string \| null (date-time) | yes |  |
+| `status` | string: `pending`, `active`, `rejected` | yes |  |
+| `created_by` | string | yes |  |
+| `decided_by` | string \| null | yes |  |
+| `decided_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "code": "string",
+  "name": "Ada Lovelace",
+  "country_code": "KE",
+  "currency": "KES",
+  "interval": "month",
+  "price_minor": 1,
+  "prices_include_tax": true,
+  "effective_from": "2026-11-05T09:30:00Z",
+  "effective_to": "2026-11-05T09:30:00Z",
+  "status": "pending",
+  "created_by": "string",
+  "decided_by": "string",
+  "decided_at": "2026-11-05T09:30:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-approveplan"></a>
+#### Approve a plan version (staff only)
+
+```
+POST /v1/billing/staff/plans/{planId}/approval
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up + VASPRO staff only  
+**Operation ID:** `approvePlan`
+
+By a staff member other than its maker (VAL-4013), with a fresh step-up (AUTH-4012). A pending version only (VAL-4014). One that would overlap an active version of its code is VAL-4012: end the old one first.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `planId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The active version.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `code` | string | yes |  |
+| `name` | string | yes |  |
+| `country_code` | string | yes |  |
+| `currency` | string | yes |  |
+| `interval` | string: `month`, `year` | yes |  |
+| `price_minor` | integer (int64) | yes |  |
+| `prices_include_tax` | boolean | yes |  |
+| `effective_from` | string (date-time) | yes |  |
+| `effective_to` | string \| null (date-time) | yes |  |
+| `status` | string: `pending`, `active`, `rejected` | yes |  |
+| `created_by` | string | yes |  |
+| `decided_by` | string \| null | yes |  |
+| `decided_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "code": "string",
+  "name": "Ada Lovelace",
+  "country_code": "KE",
+  "currency": "KES",
+  "interval": "month",
+  "price_minor": 1,
+  "prices_include_tax": true,
+  "effective_from": "2026-11-05T09:30:00Z",
+  "effective_to": "2026-11-05T09:30:00Z",
+  "status": "pending",
+  "created_by": "string",
+  "decided_by": "string",
+  "decided_at": "2026-11-05T09:30:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4013` | 403 | A price's maker can't approve it | Every token price needs a second staff member to approve it (maker-checker), and the approver entered this price. |
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `VAL-4014` | 409 | Price already decided | The token price was already approved or withdrawn, so it can't be approved again. |
+| `VAL-4012` | 409 | Price would overlap an active one | Approving this token price would leave two active prices for the same client, service, currency and volume tier at the same time. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-rejectplan"></a>
+#### Reject a plan version (staff only)
+
+```
+POST /v1/billing/staff/plans/{planId}/rejection
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `rejectPlan`
+
+By a staff member other than its maker, with a fresh step-up. A pending version only.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `planId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The rejected version.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `code` | string | yes |  |
+| `name` | string | yes |  |
+| `country_code` | string | yes |  |
+| `currency` | string | yes |  |
+| `interval` | string: `month`, `year` | yes |  |
+| `price_minor` | integer (int64) | yes |  |
+| `prices_include_tax` | boolean | yes |  |
+| `effective_from` | string (date-time) | yes |  |
+| `effective_to` | string \| null (date-time) | yes |  |
+| `status` | string: `pending`, `active`, `rejected` | yes |  |
+| `created_by` | string | yes |  |
+| `decided_by` | string \| null | yes |  |
+| `decided_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "code": "string",
+  "name": "Ada Lovelace",
+  "country_code": "KE",
+  "currency": "KES",
+  "interval": "month",
+  "price_minor": 1,
+  "prices_include_tax": true,
+  "effective_from": "2026-11-05T09:30:00Z",
+  "effective_to": "2026-11-05T09:30:00Z",
+  "status": "pending",
+  "created_by": "string",
+  "decided_by": "string",
+  "decided_at": "2026-11-05T09:30:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-endplan"></a>
+#### End an active plan version (staff only)
+
+```
+POST /v1/billing/staff/plans/{planId}/end
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `endPlan`
+
+From a date after it starts; it isn't sold after that, and existing subscriptions keep it until staff move them. Needs a fresh step-up.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `planId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `effective_to` | string (date-time) | yes |  |
+
+Example:
+
+```json
+{
+  "effective_to": "2027-06-01T00:00:00Z"
+}
+```
+
+**Response `200`**: The ended version.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `code` | string | yes |  |
+| `name` | string | yes |  |
+| `country_code` | string | yes |  |
+| `currency` | string | yes |  |
+| `interval` | string: `month`, `year` | yes |  |
+| `price_minor` | integer (int64) | yes |  |
+| `prices_include_tax` | boolean | yes |  |
+| `effective_from` | string (date-time) | yes |  |
+| `effective_to` | string \| null (date-time) | yes |  |
+| `status` | string: `pending`, `active`, `rejected` | yes |  |
+| `created_by` | string | yes |  |
+| `decided_by` | string \| null | yes |  |
+| `decided_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "code": "string",
+  "name": "Ada Lovelace",
+  "country_code": "KE",
+  "currency": "KES",
+  "interval": "month",
+  "price_minor": 1,
+  "prices_include_tax": true,
+  "effective_from": "2026-11-05T09:30:00Z",
+  "effective_to": "2026-11-05T09:30:00Z",
+  "status": "pending",
+  "created_by": "string",
+  "decided_by": "string",
+  "decided_at": "2026-11-05T09:30:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+---
+
 ## Gateway API
 
 ### Other
@@ -12559,7 +15729,7 @@ Every code the platform defines. Codes from families that aren't live yet (messa
 | `AUTH-4023` | 403 | Select an account you belong to | API clients and SMPP accounts belong to a client account. This session has no account selected, or you are no longer a member of the one it selected. | Select an account you belong to (PUT /v1/auth/sessions/current/tenant), then retry. |
 | `AUTH-4024` | 403 | Your role doesn't allow this | You are a member of this account, but your role doesn't include the permission this action needs. | Ask an Admin of the account for a role that allows it. |
 | `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. | Ask VASPRO operations if you believe you should have staff access. |
-| `AUTH-4026` | 403 | Finance lead approval required | The reversal is at or above the country pack's finance-lead threshold, and the approver isn't a finance lead. | Ask a finance lead to approve the reversal. |
+| `AUTH-4026` | 403 | Finance lead approval required | The reversal or credit note is at or above the country pack's finance-lead threshold, and the approver isn't a finance lead. | Ask a finance lead to approve the reversal. |
 | `AUTH-4027` | 403 | Go-live checklist not complete | Live API credentials need the account's go-live checklist complete, and an item is still missing; the detail names it. | Finish the go-live checklist in the portal (the tier, a first top-up, a verified live webhook endpoint), then create the live credentials. |
 | `KYC-4020` | 403 | Account tier too low for this service | The tenant hasn't completed the KYC tier this service requires in this country. | Complete the next tier's verification, then retry. |
 | `KYC-4021` | 403 | Not an active reseller account | Only an active reseller account can create sub-accounts; this account is direct or a sub-account, or it is suspended or archived. | Ask VASPRO staff to make the account a reseller (it needs the Financial tier), or reactivate it. |
@@ -12595,6 +15765,9 @@ Every code the platform defines. Codes from families that aren't live yet (messa
 | `VAL-4029` | 422 | Sandbox number not reserved | A sandbox credential sends only to the country's reserved test numbers (KE +254700000001 to +254700000099; packs/<cc>/sandbox.yaml), each of which scripts an outcome. | Use a reserved test number, or a live credential for real numbers. |
 | `VAL-4030` | 422 | Payer not on the account's payer allowlist | A live API top-up may prompt only a number registered on the account's payer allowlist. | Add the number to the payer allowlist in the dashboard (billing:manage and a fresh step-up), or top up from the dashboard. |
 | `VAL-4031` | 409 | Payer allowlist full | An account's payer allowlist holds at most 20 numbers. | Remove a number you no longer use, then add the new one. |
+| `VAL-4032` | 409 | Subscription can't change this way | The subscription is already cancelled, already paused or not paused, or is a plan, which can't be paused. | Read the subscription's status. Cancel a plan you no longer want; pause and resume only recurring top-ups. |
+| `VAL-4033` | 409 | Asset isn't due for suspension | The asset isn't in the due-for-suspension queue. It was suspended or dismissed already, its invoice was paid or voided, or it was released. | Read the queue again; only an asset listed there can be suspended or dismissed. |
+| `VAL-4034` | 409 | More than is left to credit | A credit note line credits nothing, or more of an invoice line than its issued and pending credit notes have left. | Read the invoice's credit notes and credit at most what's left of each line. |
 | `BAL-4001` | 402 | Insufficient balance | The wallet's available money doesn't cover the request (a token purchase from the main wallet, or a money hold). | Top up the wallet, or reduce the request. |
 | `BAL-4002` | 402 | No tokens left for this service | The service's token wallet doesn't have enough tokens left (beyond those already held) for this request. | Buy tokens for the service, or turn on auto-buy. |
 | `BAL-4003` | 409 | Hold can't change this way | The hold was already captured, released or expired, or the capture is larger than the hold. | Read the hold's status; capture at most its amount, and only while it's active. |

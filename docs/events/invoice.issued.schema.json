@@ -1,0 +1,101 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/invoice.issued.schema.json",
+  "title": "invoice.issued",
+  "x-vaspro-webhook": true,
+  "description": "Published by billing when an invoice reaches the client (task 9.0, OQ-45): numbered, accepted by eTIMS where the country requires it, stored as PDF and emailed. due_at runs from delivery. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "environment",
+    "invoice_id",
+    "number",
+    "kind",
+    "currency",
+    "subtotal_minor",
+    "tax_minor",
+    "total_minor",
+    "period_start",
+    "period_end",
+    "issued_at",
+    "due_at",
+    "etims_number"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "live"
+      ],
+      "description": "Always live: sandbox money is never billed (OQ-45)."
+    },
+    "invoice_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "number": {
+      "type": "string",
+      "pattern": "^[A-Z0-9-]{1,16}[0-9]{6,}$",
+      "description": "VASPRO's document number, e.g. VKE-INV-000001."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "recurring",
+        "usage",
+        "one_off",
+        "topup_request"
+      ]
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "subtotal_minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "tax_minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "total_minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "period_start": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "period_end": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "issued_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "due_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "etims_number": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "KRA's eTIMS number; null where eTIMS isn't required."
+    }
+  },
+  "additionalProperties": false
+}

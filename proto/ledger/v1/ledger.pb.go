@@ -330,6 +330,7 @@ type Line struct {
 	Account       *AccountRef            `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
 	Direction     string                 `protobuf:"bytes,2,opt,name=direction,proto3" json:"direction,omitempty"` // D or C
 	AmountMinor   int64                  `protobuf:"varint,3,opt,name=amount_minor,json=amountMinor,proto3" json:"amount_minor,omitempty"`
+	TaxCode       string                 `protobuf:"bytes,4,opt,name=tax_code,json=taxCode,proto3" json:"tax_code,omitempty"` // optional, tax payable lines only, e.g. VAT (task 9.6)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -385,12 +386,20 @@ func (x *Line) GetAmountMinor() int64 {
 	return 0
 }
 
+func (x *Line) GetTaxCode() string {
+	if x != nil {
+		return x.TaxCode
+	}
+	return ""
+}
+
 type PostedLine struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	Account       *AccountRef            `protobuf:"bytes,2,opt,name=account,proto3" json:"account,omitempty"`
 	Direction     string                 `protobuf:"bytes,3,opt,name=direction,proto3" json:"direction,omitempty"`
 	AmountMinor   int64                  `protobuf:"varint,4,opt,name=amount_minor,json=amountMinor,proto3" json:"amount_minor,omitempty"`
+	TaxCode       string                 `protobuf:"bytes,5,opt,name=tax_code,json=taxCode,proto3" json:"tax_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -453,6 +462,13 @@ func (x *PostedLine) GetAmountMinor() int64 {
 	return 0
 }
 
+func (x *PostedLine) GetTaxCode() string {
+	if x != nil {
+		return x.TaxCode
+	}
+	return ""
+}
+
 type Posting struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	IdempotencyKey string                 `protobuf:"bytes,1,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
@@ -462,8 +478,11 @@ type Posting struct {
 	ReferenceId    string                 `protobuf:"bytes,5,opt,name=reference_id,json=referenceId,proto3" json:"reference_id,omitempty"`       // optional UUID
 	CreatedBy      string                 `protobuf:"bytes,6,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`             // optional UUID; empty for system postings
 	Lines          []*Line                `protobuf:"bytes,7,rep,name=lines,proto3" json:"lines,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Optional (task 9.6): the client's invoice posting this voids. Only
+	// on type reversal, the exact mirror of that posting, once.
+	ReversesTransactionId string `protobuf:"bytes,8,opt,name=reverses_transaction_id,json=reversesTransactionId,proto3" json:"reverses_transaction_id,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *Posting) Reset() {
@@ -543,6 +562,13 @@ func (x *Posting) GetLines() []*Line {
 		return x.Lines
 	}
 	return nil
+}
+
+func (x *Posting) GetReversesTransactionId() string {
+	if x != nil {
+		return x.ReversesTransactionId
+	}
+	return ""
 }
 
 type PostTransactionRequest struct {
@@ -2325,18 +2351,20 @@ const file_ledger_v1_ledger_proto_rawDesc = "" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12!\n" +
 	"\fservice_code\x18\x02 \x01(\tR\vserviceCode\x12\x12\n" +
 	"\x04rail\x18\x03 \x01(\tR\x04rail\x12\x1a\n" +
-	"\bcurrency\x18\x04 \x01(\tR\bcurrency\"x\n" +
+	"\bcurrency\x18\x04 \x01(\tR\bcurrency\"\x93\x01\n" +
 	"\x04Line\x12/\n" +
 	"\aaccount\x18\x01 \x01(\v2\x15.ledger.v1.AccountRefR\aaccount\x12\x1c\n" +
 	"\tdirection\x18\x02 \x01(\tR\tdirection\x12!\n" +
-	"\famount_minor\x18\x03 \x01(\x03R\vamountMinor\"\x9d\x01\n" +
+	"\famount_minor\x18\x03 \x01(\x03R\vamountMinor\x12\x19\n" +
+	"\btax_code\x18\x04 \x01(\tR\ataxCode\"\xb8\x01\n" +
 	"\n" +
 	"PostedLine\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12/\n" +
 	"\aaccount\x18\x02 \x01(\v2\x15.ledger.v1.AccountRefR\aaccount\x12\x1c\n" +
 	"\tdirection\x18\x03 \x01(\tR\tdirection\x12!\n" +
-	"\famount_minor\x18\x04 \x01(\x03R\vamountMinor\"\xf8\x01\n" +
+	"\famount_minor\x18\x04 \x01(\x03R\vamountMinor\x12\x19\n" +
+	"\btax_code\x18\x05 \x01(\tR\ataxCode\"\xb0\x02\n" +
 	"\aPosting\x12'\n" +
 	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12 \n" +
@@ -2345,7 +2373,8 @@ const file_ledger_v1_ledger_proto_rawDesc = "" +
 	"\freference_id\x18\x05 \x01(\tR\vreferenceId\x12\x1d\n" +
 	"\n" +
 	"created_by\x18\x06 \x01(\tR\tcreatedBy\x12%\n" +
-	"\x05lines\x18\a \x03(\v2\x0f.ledger.v1.LineR\x05lines\"c\n" +
+	"\x05lines\x18\a \x03(\v2\x0f.ledger.v1.LineR\x05lines\x126\n" +
+	"\x17reverses_transaction_id\x18\b \x01(\tR\x15reversesTransactionId\"c\n" +
 	"\x16PostTransactionRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12,\n" +
 	"\aposting\x18\x02 \x01(\v2\x12.ledger.v1.PostingR\aposting\"\x89\x01\n" +

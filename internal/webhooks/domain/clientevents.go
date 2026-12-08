@@ -6,11 +6,21 @@ import "slices"
 // docs/events/ marked "x-vaspro-webhook": true (OQ-23, data model §8).
 // A contract test keeps this list equal to the markers.
 var ClientEventTypes = []string{
+	"asset.billing_started", // task 9.0
+	"asset.reactivated",
+	"asset.released",
+	"asset.suspended",
 	"autobuy.triggered",
 	"campaign.completed",
 	"collection_notice.matched",
 	"consent.withdrawn",
 	"contact_import.finished",
+	"credit_note.issued", // task 9.0
+	"invoice.issued",     // task 9.0
+	"invoice.overdue",
+	"invoice.paid",
+	"invoice.partially_paid",
+	"invoice.voided",
 	"kyc.check_decided",
 	"membership.invited",
 	"membership.joined",

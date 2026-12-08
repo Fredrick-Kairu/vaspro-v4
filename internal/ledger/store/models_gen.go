@@ -80,6 +80,7 @@ const (
 	LedgerTxnTypeRevenueShare   LedgerTxnType = "revenue_share"
 	LedgerTxnTypeMigration      LedgerTxnType = "migration"
 	LedgerTxnTypeSandboxCredit  LedgerTxnType = "sandbox_credit"
+	LedgerTxnTypeInvoice        LedgerTxnType = "invoice"
 )
 
 func (e *LedgerTxnType) Scan(src interface{}) error {

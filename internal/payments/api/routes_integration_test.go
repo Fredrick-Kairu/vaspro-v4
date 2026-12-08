@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	vascrypto "github.com/Fredrick-Kairu/vaspro-v4/internal/platform/crypto"
 	"io"
 	"log/slog"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments/adapters"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments/api"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments/app"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments/domain"
@@ -26,16 +28,20 @@ import (
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/idempotency"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/packs"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/testkit"
+	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/cardprovider"
 	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/ledgerposter"
+	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/paylinks"
 	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/staffdirectory"
 	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/tenantinfo"
 )
 
 type harness struct {
-	srv    *httptest.Server
-	super  *vasdb.Pool
-	access *tenantinfo.Fake
-	staff  *staffdirectory.Fake
+	srv     *httptest.Server
+	super   *vasdb.Pool
+	access  *tenantinfo.Fake
+	staff   *staffdirectory.Fake
+	billing *paylinks.Fake
+	card    *cardprovider.Fake
 }
 
 var (
@@ -64,19 +70,29 @@ func newHarness(t *testing.T) harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	access, staff := tenantinfo.New(), staffdirectory.New()
+	access, staff, billing := tenantinfo.New(), staffdirectory.New(), paylinks.New()
+	card := cardprovider.New("paystack")
+	kms, err := vascrypto.NewLocalKMS(map[string][]byte{app.CardTokensKMSKeyID: bytes.Repeat([]byte{8}, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
 	svc := app.New(app.Deps{
 		Pool: pool, Accounts: access, Identity: staff, Packs: map[string]*packs.Pack{"KE": ke}, Ledger: ledgerposter.New(),
 		CheckoutSecret: checkoutSecret, CheckoutBaseURL: "https://pay.example.test",
 		CallbackSecret: callbackSecret, CallbackCIDRs: []netip.Prefix{netip.MustParsePrefix("196.201.214.0/24")},
-		Limiter: fullLimiter{},
+		Limiter: fullLimiter{}, Billing: billing,
+		CardProviders: map[string]adapters.CardProvider{"paystack": card}, LiveCardProvider: "paystack", KMS: kms,
 	})
 	if err := svc.SyncRails(ctx); err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(api.Routes(api.NewHandlers(svc), slog.New(slog.NewTextHandler(io.Discard, nil)), nil, idempotency.NewPostgresStore(pool)))
 	t.Cleanup(srv.Close)
-	return harness{srv: srv, super: super, access: access, staff: staff}
+	if _, err := super.Exec(ctx, `INSERT INTO rail_accounts (id, rail_code, account_type, number, display_name, uses, status, verified_at)
+		VALUES (gen_random_uuid(), 'card_paystack', 'merchant', 'M-1', 'VASPRO', '{vaspro_topups}', 'active', now())`); err != nil {
+		t.Fatal(err)
+	}
+	return harness{srv: srv, super: super, access: access, staff: staff, billing: billing, card: card}
 }
 
 func (h harness) seedPaybill(t *testing.T, status string) {
@@ -159,11 +175,13 @@ func TestTenantOperations_NeedBillingPermissions(t *testing.T) {
 	h.access.Grant(reader, tenant, "KE", "KES", app.PermBillingRead)
 	topup := h.seedTopup(t, tenant)
 
-	writes := map[string]bool{"createTopup": true, "createCheckoutLink": true, "addPayer": true, "removePayer": true}
+	writes := map[string]bool{"createTopup": true, "createCheckoutLink": true, "addPayer": true, "removePayer": true,
+		"createCardTopup": true, "removeCard": true}
 	bodies := map[string]any{
 		"createTopup":        map[string]any{"amount_minor": 150000, "payer_phone": "+254708374149"},
 		"createCheckoutLink": map[string]any{"amount_minor": 150000},
 		"addPayer":           map[string]any{"phone": "+254700000001"},
+		"createCardTopup":    map[string]any{"amount_minor": 150000},
 	}
 	var ops []string
 	for path, item := range spec.Paths.Map() {
@@ -172,7 +190,7 @@ func TestTenantOperations_NeedBillingPermissions(t *testing.T) {
 		}
 		for method, op := range item.Operations() {
 			ops = append(ops, op.OperationID)
-			concrete := strings.NewReplacer("{tenantId}", tenant.String(), "{topupId}", topup.String(), "{payerId}", uuid.NewString()).Replace(path)
+			concrete := strings.NewReplacer("{tenantId}", tenant.String(), "{topupId}", topup.String(), "{payerId}", uuid.NewString(), "{cardId}", uuid.NewString()).Replace(path)
 			body := bodies[op.OperationID]
 			t.Run(op.OperationID, func(t *testing.T) {
 				status, got := h.do(t, method, concrete, uuid.Nil, body, nil)
@@ -191,7 +209,7 @@ func TestTenantOperations_NeedBillingPermissions(t *testing.T) {
 		}
 	}
 	sort.Strings(ops)
-	if want := "addPayer,createCheckoutLink,createTopup,getTopup,getTopupDetails,listPayers,removePayer"; strings.Join(ops, ",") != want {
+	if want := "addPayer,createCardTopup,createCheckoutLink,createTopup,getTopup,getTopupDetails,listCards,listPayers,removeCard,removePayer"; strings.Join(ops, ",") != want {
 		t.Fatalf("tenant operations in the spec %v, cases written for %s: add the new one's case", ops, want)
 	}
 }
@@ -470,6 +488,75 @@ func TestCheckout_PublicAPIAndPage(t *testing.T) {
 	})
 }
 
+// TestInvoiceCheckout_PublicAPIAndPage: Pay now's public API and page
+// (task 9.7-2), with no session or user: the invoice and its rounded
+// prompt, then a paid, void and expired link's own pages, and one that
+// isn't valid.
+func TestInvoiceCheckout_PublicAPIAndPage(t *testing.T) {
+	h := newHarness(t)
+	h.seedPaybill(t, "active")
+	tenant := uuid.New()
+	h.access.Grant(uuid.New(), tenant, "KE", "KES", app.PermBillingRead)
+	token := strings.Repeat("Ab", 21) + "c"
+	h.billing.Set(token, adapters.PayLink{State: "live", LinkID: uuid.New(), LinkCreatedAt: time.Now(), TenantID: tenant, InvoiceID: uuid.New(),
+		Number: "VKE-INV-000042", Kind: "usage", Credits: "receivable", CountryCode: "KE", Currency: "KES", BillToName: "Example <Ltd>",
+		SubtotalMinor: 30400, TaxMinor: 4864, TotalMinor: 35264, OutstandingMinor: 35264, IssuedAt: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC),
+		Lines: []adapters.PayLinkLine{{Description: "SMS usage, November 2026", Quantity: "380", NetMinor: 30400, TaxMinor: 4864}}})
+
+	status, got := h.get(t, "/v1/payments/invoice-checkout/"+token, uuid.Nil)
+	if status != http.StatusOK || got["status"] != "open" || got["number"] != "VKE-INV-000042" || got["outstanding_minor"] != float64(35264) ||
+		got["pay_minor"] != float64(35300) || got["payee"] != "VASPRO" || len(got["lines"].([]any)) != 1 {
+		t.Fatalf("public view: %d %v", status, got)
+	}
+	status, got = h.get(t, "/v1/payments/invoice-checkout/"+strings.Repeat("Z", 43), uuid.Nil)
+	wantProblem(t, status, got, http.StatusNotFound, "VAL-4003")
+	status, got = h.do(t, http.MethodPost, "/v1/payments/invoice-checkout/"+token+"/payments", uuid.Nil, map[string]any{"payer_phone": "0708374149"}, nil)
+	wantProblem(t, status, got, http.StatusBadRequest, "VAL-4000")
+	status, got = h.get(t, "/v1/payments/invoice-checkout/"+token+"/payments/"+uuid.NewString(), uuid.Nil)
+	wantProblem(t, status, got, http.StatusNotFound, "VAL-4003")
+
+	t.Run("the page", func(t *testing.T) {
+		resp, body := h.rawGet(t, "/pay/i/"+token)
+		if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src 'none'") ||
+			resp.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("page: %d %v", resp.StatusCode, resp.Header)
+		}
+		for _, want := range []string{"Invoice VKE-INV-000042", "SMS usage, November 2026", "352.64 KES", "Pay <strong>353.00 KES</strong>",
+			"rounded up", `data-api="invoice"`, `<form id="pay">`, "Example &lt;Ltd&gt;"} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("the page lacks %q: %s", want, body)
+			}
+		}
+		for _, chunk := range strings.Split(body, "<script")[1:] {
+			if !strings.HasPrefix(chunk, ` src="/pay/static/checkout.js"></script>`) {
+				t.Fatalf("an inline or foreign script: <script%s", chunk[:min(len(chunk), 80)])
+			}
+		}
+	})
+	t.Run("paid, void and expired links show only that", func(t *testing.T) {
+		for state, want := range map[string]string{"paid": "This invoice is paid.", "void": "This invoice was cancelled.", "expired": "This link has expired."} {
+			h.billing.SetState(token, state)
+			resp, body := h.rawGet(t, "/pay/i/"+token)
+			if resp.StatusCode != http.StatusOK || !strings.Contains(body, want) || strings.Contains(body, "VKE-INV-000042") || strings.Contains(body, "<form") {
+				t.Fatalf("%s: %d %s", state, resp.StatusCode, body)
+			}
+		}
+		h.billing.SetState(token, "paid")
+		status, got := h.do(t, http.MethodPost, "/v1/payments/invoice-checkout/"+token+"/payments", uuid.Nil, map[string]any{"payer_phone": "+254708374149"}, nil)
+		wantProblem(t, status, got, http.StatusConflict, "VAL-4014")
+	})
+	t.Run("a link that isn't valid", func(t *testing.T) {
+		resp, body := h.rawGet(t, "/pay/i/"+strings.Repeat("Z", 43))
+		if resp.StatusCode != http.StatusNotFound || !strings.Contains(body, "isn&#39;t valid") || strings.Contains(body, "<form") {
+			t.Fatalf("unknown: %d %s", resp.StatusCode, body)
+		}
+		resp, body = h.rawGet(t, `/pay/i/%3Cscript%3Ealert(1)%3C%2Fscript%3E`)
+		if resp.StatusCode != http.StatusNotFound || strings.Contains(body, "<script>alert") {
+			t.Fatalf("markup in the token was rendered: %s", body)
+		}
+	})
+}
+
 // fullLimiter has no room: every live API top-up is past the hour's
 // limit, with 90 seconds to wait.
 type fullLimiter struct{}
@@ -575,4 +662,102 @@ func (h harness) doWithHeaders(t *testing.T, method, path string, body any, head
 	var got map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&got)
 	return resp.StatusCode, got, resp.Header
+}
+
+// TestCardsAPI: card payments over HTTP (task 9.7b-1): a top-up's
+// redirect, the provider's notification through its route (bad path
+// token and bad signature AUTH-4013), the return page, the saved card
+// listed and removed with step-up, and Pay now by card.
+func TestCardsAPI(t *testing.T) {
+	h := newHarness(t)
+	user, tenant := uuid.New(), uuid.New()
+	h.access.Grant(user, tenant, "KE", "KES", app.PermBillingRead, app.PermBillingManage)
+	base := "/v1/payments/tenants/" + tenant.String()
+
+	session := uuid.New()
+	withSession := map[string]string{api.HeaderSessionID: session.String()}
+	status, body := h.do(t, http.MethodPost, base+"/card-topups", user, map[string]any{"amount_minor": 500000, "save_card": true}, withSession)
+	wantProblem(t, status, body, http.StatusUnauthorized, "AUTH-4012")
+	h.staff.StepUp(user, session)
+	status, top := h.do(t, http.MethodPost, base+"/card-topups", user, map[string]any{"amount_minor": 500000, "save_card": true}, withSession)
+	if status != http.StatusCreated || top["status"] != "pending" || top["fee_minor"] != float64(0) || top["provider"] != "paystack" ||
+		!strings.HasPrefix(top["redirect_url"].(string), "https://") {
+		t.Fatalf("card top-up: %d %v", status, top)
+	}
+	var providerRef string
+	if err := h.super.QueryRow(context.Background(), `SELECT provider_reference FROM payment_intents WHERE id = $1`, top["payment_id"]).Scan(&providerRef); err != nil {
+		t.Fatal(err)
+	}
+	h.card.Pay(providerRef)
+	note := h.card.Webhook(providerRef)
+	hdr, payload := note.Header, note.Body
+	path := "/v1/payments/callbacks/cards/paystack/" + app.CardCallbackToken(callbackSecret, "paystack")
+	send := func(path string, hdr http.Header, payload []byte) int {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodPost, h.srv.URL+path, bytes.NewReader(payload))
+		for k, v := range hdr {
+			req.Header[k] = v
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	if got := send("/v1/payments/callbacks/cards/paystack/"+strings.Repeat("0", 64), hdr, payload); got != http.StatusUnauthorized {
+		t.Fatalf("a wrong path token: %d", got)
+	}
+	bad := append([]byte(nil), payload...)
+	bad[3] ^= 1
+	if got := send(path, hdr, bad); got != http.StatusUnauthorized {
+		t.Fatalf("a bad signature: %d", got)
+	}
+	if got := send(path, hdr, payload); got != http.StatusOK {
+		t.Fatalf("the notification: %d", got)
+	}
+	// A provider that expects its own answer gets it (task 9.7b-2).
+	h.card.WithAck(adapters.CardAck{ContentType: "application/xml", Body: []byte("<API3G><Response>OK</Response></API3G>")})
+	defer h.card.WithAck(adapters.CardAck{})
+	req, _ := http.NewRequest(http.MethodPost, h.srv.URL+path, bytes.NewReader(payload))
+	for k, v := range hdr {
+		req.Header[k] = v
+	}
+	ackResp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ackBody, _ := io.ReadAll(ackResp.Body)
+	_ = ackResp.Body.Close()
+	if ackResp.StatusCode != http.StatusOK || ackResp.Header.Get("Content-Type") != "application/xml" || string(ackBody) != "<API3G><Response>OK</Response></API3G>" {
+		t.Fatalf("the provider's answer: %d %q %s", ackResp.StatusCode, ackResp.Header.Get("Content-Type"), ackBody)
+	}
+	resp, page := h.rawGet(t, "/pay/card/return/"+top["payment_id"].(string))
+	if resp.StatusCode != http.StatusOK || !strings.Contains(page, "Paid. Thank you.") || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src 'none'") {
+		t.Fatalf("the return page: %d %s", resp.StatusCode, page)
+	}
+	if resp, page := h.rawGet(t, "/pay/card/return/"+uuid.NewString()); resp.StatusCode != http.StatusNotFound || !strings.Contains(page, "isn't a payment we know") {
+		t.Fatalf("an unknown payment's page: %d %s", resp.StatusCode, page)
+	}
+
+	status, cards := h.get(t, base+"/cards", user)
+	items, _ := cards["items"].([]any)
+	if status != http.StatusOK || len(items) != 1 || items[0].(map[string]any)["last4"] != "4242" || items[0].(map[string]any)["token"] != nil {
+		t.Fatalf("cards: %d %v", status, cards)
+	}
+	cardID := items[0].(map[string]any)["id"].(string)
+	if status, _ := h.do(t, http.MethodDelete, base+"/cards/"+cardID, user, nil, withSession); status != http.StatusNoContent {
+		t.Fatalf("remove: %d", status)
+	}
+	status, body = h.do(t, http.MethodDelete, base+"/cards/"+cardID, user, nil, withSession)
+	wantProblem(t, status, body, http.StatusNotFound, "VAL-4003")
+
+	token := strings.Repeat("Cd", 21) + "e"
+	h.billing.Set(token, adapters.PayLink{State: "live", LinkID: uuid.New(), LinkCreatedAt: time.Now(), TenantID: tenant, InvoiceID: uuid.New(),
+		Number: "VKE-INV-000042", Kind: "recurring", Credits: "receivable", CountryCode: "KE", Currency: "KES", BillToName: "Example Ltd",
+		TotalMinor: 116000, OutstandingMinor: 116000, IssuedAt: time.Now()})
+	status, pay := h.do(t, http.MethodPost, "/v1/payments/invoice-checkout/"+token+"/card-payments", uuid.Nil, nil, nil)
+	if status != http.StatusCreated || pay["status"] != "pending" || pay["redirect_url"] == nil {
+		t.Fatalf("Pay now by card: %d %v", status, pay)
+	}
 }

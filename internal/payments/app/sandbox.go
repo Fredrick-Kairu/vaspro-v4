@@ -82,7 +82,7 @@ func (s *Service) StartClientTopup(ctx context.Context, c Client, tenant uuid.UU
 			return Topup{}, err
 		}
 	}
-	top, err := s.startTopup(ctx, tenant, info.CountryCode, info.Currency, c.Environment, idempotencyKey, amountMinor, phone, nil)
+	top, err := s.startTopup(ctx, tenant, info.CountryCode, info.Currency, c.Environment, idempotencyKey, amountMinor, phone, nil, nil)
 	if err != nil { // refused before a push: it doesn't count
 		s.giveBack(ctx, tenant, token)
 	}

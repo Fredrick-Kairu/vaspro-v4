@@ -1,5 +1,5 @@
 # Dev environment: identity, accounts, the ledger, payments, webhooks,
-# contacts and messaging behind the gateway, on a private network, for testers and the
+# contacts, messaging and billing behind the gateway, on a private network, for testers and the
 # frontend team. Only three ports are published, on loopback: the gateway,
 # Mailpit's web UI, and object storage for browsers' signed uploads
 # (contacts' imports). The host's own nginx serves them on the API and
@@ -162,6 +162,18 @@ services:
       timeout: 5s
       retries: 10
 
+  # Renders billing's invoices and credit notes as PDFs (task 9.10b). Not
+  # published: only billing calls it.
+  gotenberg:
+    <<: *service
+    image: gotenberg/gotenberg:8.40.0
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
   # --- Database set-up (one-shot) -----------------------------------------
 
   db-setup:
@@ -185,6 +197,8 @@ services:
       CONTACTS_DB_PASSWORD: ${CONTACTS_DB_PASSWORD:?run deploy/compose/dev-secrets.sh}
       MESSAGING_OWNER_PASSWORD: ${MESSAGING_OWNER_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}
       MESSAGING_DB_PASSWORD: ${MESSAGING_DB_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}
+      BILLING_OWNER_PASSWORD: ${BILLING_OWNER_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}
+      BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}
       CLICKHOUSE_URL: clickhouse://${CLICKHOUSE_USER:-vaspro}:${CLICKHOUSE_PASSWORD:-vaspro}@clickhouse:9000/${CLICKHOUSE_DB:-vaspro}
     depends_on:
       postgres: { condition: service_healthy }
@@ -303,6 +317,8 @@ services:
       PAYMENTS_STK_GIVE_UP: ${PAYMENTS_STK_GIVE_UP:-10m}
       PAYMENTS_SWEEP_INTERVAL: ${PAYMENTS_SWEEP_INTERVAL:-30s}
       PAYMENTS_STATEMENT_DUE: ${PAYMENTS_STATEMENT_DUE:-12h}
+      # Pay now on invoices (task 9.7-2): billing's gRPC.
+      PAYMENTS_BILLING_GRPC_ADDR: ${PAYMENTS_BILLING_GRPC_ADDR:-billing:9095}
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8084/readyz || exit 1"]
       <<: *readyz-timing
@@ -396,6 +412,49 @@ services:
       nats: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
+  billing:
+    <<: *service
+    image: vaspro-dev/billing
+    build: { context: ../.., dockerfile: deploy/docker/billing.Dockerfile }
+    environment:
+      BILLING_DATABASE_URL: postgres://billing_app:${BILLING_DB_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}@postgres:5432/${POSTGRES_DB:-vaspro}?sslmode=disable&search_path=billing,public
+      BILLING_HTTP_ADDR: ${BILLING_HTTP_ADDR:-:8088}
+      BILLING_GRPC_ADDR: ${BILLING_GRPC_ADDR:-:9095}
+      BILLING_NATS_URL: ${BILLING_NATS_URL:-nats://nats:4222}
+      BILLING_ACCOUNTS_GRPC_ADDR: ${BILLING_ACCOUNTS_GRPC_ADDR:-accounts:9091}
+      BILLING_IDENTITY_GRPC_ADDR: ${BILLING_IDENTITY_GRPC_ADDR:-identity:9090}
+      BILLING_LEDGER_GRPC_ADDR: ${BILLING_LEDGER_GRPC_ADDR:-ledger:9092}
+      BILLING_PACKS_DIR: ${BILLING_PACKS_DIR:-packs}
+      # Pay now links come back through the gateway's public URL.
+      BILLING_PAY_BASE_URL: ${BILLING_PAY_BASE_URL:-${PAYMENTS_CALLBACK_BASE_URL:?set it to https://<API_DOMAIN> in deploy/compose/.env}}
+      BILLING_SMTP_ADDR: ${BILLING_SMTP_ADDR:-mailpit:1025}
+      BILLING_EMAIL_FROM: ${BILLING_EMAIL_FROM:-billing@vaspro.io}
+      BILLING_SELLER_NAME: ${BILLING_SELLER_NAME:-VASPRO}
+      # KRA's eTIMS sandbox: empty until its credentials exist (env.example).
+      BILLING_ETIMS_BASE_URL: ${BILLING_ETIMS_BASE_URL:-}
+      BILLING_ETIMS_KMS_KEY: ${BILLING_ETIMS_KMS_KEY:?run deploy/compose/dev-secrets.sh --add-missing}
+      BILLING_GOTENBERG_URL: ${BILLING_GOTENBERG_URL:-http://gotenberg:3000}
+      BILLING_OBJECT_STORAGE_ENDPOINT: ${BILLING_OBJECT_STORAGE_ENDPOINT:-object-storage:8333}
+      BILLING_OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-vaspro-local}
+      BILLING_OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-vaspro-local-secret}
+      BILLING_OBJECT_STORAGE_BUCKET: ${BILLING_OBJECT_STORAGE_BUCKET:-billing-documents}
+      BILLING_DOCUMENTS_KMS_KEY: ${BILLING_DOCUMENTS_KMS_KEY:?run deploy/compose/dev-secrets.sh --add-missing}
+      # Applications' and USSD's streams don't exist until Phases 10-11;
+      # billing retries them, once a minute here rather than every 5s.
+      BILLING_STREAM_RETRY: ${BILLING_STREAM_RETRY:-1m}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8088/readyz || exit 1"]
+      <<: *readyz-timing
+    depends_on:
+      db-setup: { condition: service_completed_successfully }
+      nats: { condition: service_healthy }
+      object-storage: { condition: service_healthy }
+      mailpit: { condition: service_healthy }
+      gotenberg: { condition: service_healthy }
+      identity: { condition: service_healthy }
+      accounts: { condition: service_healthy }
+      ledger: { condition: service_healthy }
+
   gateway:
     <<: *service
     image: vaspro-dev/gateway
@@ -410,6 +469,7 @@ services:
       GATEWAY_WEBHOOKS_BASE_URL: ${GATEWAY_WEBHOOKS_BASE_URL:-http://webhooks:8085}
       GATEWAY_CONTACTS_BASE_URL: ${GATEWAY_CONTACTS_BASE_URL:-http://contacts:8086}
       GATEWAY_MESSAGING_BASE_URL: ${GATEWAY_MESSAGING_BASE_URL:-http://messaging:8087}
+      GATEWAY_BILLING_BASE_URL: ${GATEWAY_BILLING_BASE_URL:-http://billing:8088}
       GATEWAY_NATS_URL: ${GATEWAY_NATS_URL:-nats://nats:4222}
       GATEWAY_REDIS_URL: ${GATEWAY_REDIS_URL:-redis://redis:6379/1}
       # The .env keeps its name from before Phase 8; the gateway reads it as GATEWAY_CORS_ORIGINS.
@@ -430,6 +490,7 @@ services:
       webhooks: { condition: service_healthy }
       contacts: { condition: service_healthy }
       messaging: { condition: service_healthy }
+      billing: { condition: service_healthy }
 
   # --- Fakes and tools -------------------------------------------------------
 
@@ -467,6 +528,13 @@ services:
       PAYMENTS_CALLBACK_BASE_URL: ${PAYMENTS_CALLBACK_BASE_URL:?set it to https://<API_DOMAIN> in deploy/compose/.env}
       PAYMENTS_CALLBACK_SECRET: ${PAYMENTS_CALLBACK_SECRET:?run deploy/compose/dev-secrets.sh}
       DARAJA_BASE_URL: ${DARAJA_BASE_URL:-https://sandbox.safaricom.co.ke}
+      # billing etims-init: VASPRO's eTIMS device, once KRA's sandbox
+      # credentials exist (env.example).
+      BILLING_DATABASE_URL: postgres://billing_app:${BILLING_DB_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}@postgres:5432/${POSTGRES_DB:-vaspro}?sslmode=disable&search_path=billing,public
+      BILLING_IDENTITY_GRPC_ADDR: ${BILLING_IDENTITY_GRPC_ADDR:-identity:9090}
+      BILLING_ETIMS_BASE_URL: ${BILLING_ETIMS_BASE_URL:-}
+      BILLING_ETIMS_KMS_KEY: ${BILLING_ETIMS_KMS_KEY:?run deploy/compose/dev-secrets.sh --add-missing}
+      BILLING_PACKS_DIR: ${BILLING_PACKS_DIR:-packs}
 
 volumes:
   postgres-data:

@@ -1,0 +1,86 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/credit_note.issued.schema.json",
+  "title": "credit_note.issued",
+  "x-vaspro-webhook": true,
+  "description": "Published by billing when an approved credit note reaches the client, accepted by eTIMS where required (task 9.0, OQ-45). receivable_minor came off the unpaid part; wallet_credit_minor went back to the main wallet. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "environment",
+    "credit_note_id",
+    "number",
+    "invoice_id",
+    "invoice_number",
+    "currency",
+    "net_minor",
+    "tax_minor",
+    "receivable_minor",
+    "wallet_credit_minor",
+    "issued_at",
+    "etims_number"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "live"
+      ],
+      "description": "Always live: sandbox money is never billed (OQ-45)."
+    },
+    "credit_note_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "number": {
+      "type": "string",
+      "pattern": "^[A-Z0-9-]{1,16}[0-9]{6,}$",
+      "description": "VASPRO's document number, e.g. VKE-INV-000001."
+    },
+    "invoice_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "invoice_number": {
+      "type": "string",
+      "pattern": "^[A-Z0-9-]{1,16}[0-9]{6,}$",
+      "description": "VASPRO's document number, e.g. VKE-INV-000001."
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "net_minor": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "tax_minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "receivable_minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "wallet_credit_minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "issued_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "etims_number": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "KRA's eTIMS number; null where eTIMS isn't required."
+    }
+  },
+  "additionalProperties": false
+}

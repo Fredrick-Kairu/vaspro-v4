@@ -19,6 +19,7 @@ var specs = []specFile{
 	{Path: "docs/api/webhooks.yaml", Title: "Webhooks API"},
 	{Path: "docs/api/contacts.yaml", Title: "Contacts API"},
 	{Path: "docs/api/messaging.yaml", Title: "Messaging API"},
+	{Path: "docs/api/billing.yaml", Title: "Billing API"},
 	{Path: "docs/api/gateway.yaml", Title: "Gateway API"},
 }
 

@@ -137,3 +137,13 @@ func (s *Store) PresignUpload(_ context.Context, key string, maxBytes int64, exp
 	}, nil
 }
 
+
+// Get reads a whole object, as the real store's Get does.
+func (s *Store) Get(ctx context.Context, key string) ([]byte, error) {
+	rc, err := s.GetStream(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rc.Close() }()
+	return io.ReadAll(rc)
+}

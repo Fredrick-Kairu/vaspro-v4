@@ -6,7 +6,7 @@ COMPOSE := docker compose -f deploy/compose/docker-compose.yml
 COMPOSE_DEV := docker compose -f deploy/compose/docker-compose.dev.yml --env-file deploy/compose/.env
 GO_PKGS := $(shell go list ./... 2>/dev/null)
 
-.PHONY: up down reset gen gen-check migrate lint test test-int test-contract test-contract-provisional test-perf test-e2e check load run new-service docs sdks gen-ts postman images staging-env staging-check test-staging dev-up dev-down dev-reset dev-logs dev-kyc dev-staff
+.PHONY: up down reset gen gen-check migrate lint test test-int test-contract test-contract-provisional test-perf test-e2e check check-fast load run new-service docs sdks gen-ts postman images staging-env staging-check test-staging dev-up dev-down dev-reset dev-logs dev-kyc dev-staff
 
 up:
 	$(COMPOSE) up -d --wait
@@ -181,12 +181,24 @@ test-contract-provisional:
 	go test -tags=contract_provisional ./internal/... ./test/contract/...
 	go test -tags=contract_provisional,integration -run '^TestContract_' -p $(INTEGRATION_PARALLELISM) -timeout $(INTEGRATION_TIMEOUT) ./internal/...
 
-# Timing checks (build tag perf, with integration for their harnesses)
-# run alone, one package at a time, so they measure the code rather than
-# the machine's other load; never part of check (decided 24 Nov). CI runs
-# them nightly; run them before a milestone.
+# Timing and load checks (build tag perf, with integration for their
+# harnesses) run alone, one package at a time, so they measure the code
+# rather than the machine's other load; never part of check (decided 24
+# Nov; the million-recipient load test joined them 3 Dec). CI runs them
+# nightly; run them before a phase's commit.
 test-perf:
-	go test -tags=integration,perf -run 'Latency|Perf' -p 1 -count=1 -timeout $(INTEGRATION_TIMEOUT) ./internal/...
+	go test -tags=integration,perf -run 'Latency|Perf|MillionRecipients' -p 1 -count=1 -timeout $(INTEGRATION_TIMEOUT) ./internal/...
+
+# check-fast is a task's check (CLAUDE.md): everything but the whole
+# integration suite, then the integration tests of PKGS, the packages the
+# task changed and those importing them, e.g.
+#   make check-fast PKGS="./internal/billing/... ./internal/ledger/..."
+# Without PKGS it skips integration tests and says so. A phase still needs
+# the full check and test-perf.
+PKGS ?=
+check-fast: gen-check lint test test-contract
+	@if [ -z "$(PKGS)" ]; then echo "check-fast: no PKGS given, skipping integration tests"; \
+	else go test -tags=integration -p $(INTEGRATION_PARALLELISM) -timeout $(INTEGRATION_TIMEOUT) $(PKGS); fi
 
 test-e2e:
 	@if [ -z "$$(go list ./test/e2e/... 2>/dev/null)" ]; then echo "test-e2e: no packages under test/e2e yet, skipping"; \

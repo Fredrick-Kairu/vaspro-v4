@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -110,6 +111,14 @@ type Deps struct {
 	// Limiter counts live API top-ups per account (task 8.2c-2); nil
 	// refuses them (AUTH-4016).
 	Limiter adapters.TopupLimiter
+	// Billing answers Pay now links on VASPRO's invoices (task 9.7-2);
+	// nil turns the invoice checkout off (not found).
+	Billing adapters.Billing
+	// CardProviders are the configured card providers by code (task
+	// 9.7b); LiveCardProvider is the one new card payments use (OQ-51).
+	// A saved card is always charged through the provider that saved it.
+	CardProviders    map[string]adapters.CardProvider
+	LiveCardProvider string
 }
 
 // Service holds payments' use cases.
@@ -136,6 +145,10 @@ type Service struct {
 	// sandboxes: see Deps.Sandboxes.
 	sandboxes map[string]*packs.Sandbox
 	limiter   adapters.TopupLimiter
+	billing   adapters.Billing
+	cards     map[string]adapters.CardProvider
+	cardMu    sync.RWMutex
+	liveCard  string
 }
 
 // Defaults for Deps' STK timings.
@@ -170,5 +183,6 @@ func New(d Deps) *Service {
 		cbBase: strings.TrimRight(d.CallbackBaseURL, "/"), cbSecret: d.CallbackSecret, cbCIDRs: d.CallbackCIDRs,
 		expiry: d.STKExpiry, giveUp: d.STKGiveUp, stmtDue: d.StatementDue, rand: d.Rand,
 		coSecret: d.CheckoutSecret, coBase: strings.TrimRight(d.CheckoutBaseURL, "/"), sandboxes: d.Sandboxes, limiter: d.Limiter,
+		billing: d.Billing, cards: d.CardProviders, liveCard: d.LiveCardProvider,
 	}
 }

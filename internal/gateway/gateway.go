@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/go-chi/chi/v5"
 	"github.com/redis/go-redis/v9"
@@ -65,6 +66,13 @@ type Config struct {
 	// prices, task 3.4b), after the gateway has checked the session.
 	LedgerBaseURL     string `env:"GATEWAY_LEDGER_BASE_URL,required"`
 	LedgerOpenAPIPath string `env:"GATEWAY_LEDGER_OPENAPI_PATH" envDefault:"docs/api/ledger.yaml"`
+
+	// BillingBaseURL receives everything under /v1/billing/ (profiles,
+	// plans and subscriptions, task 9.2), after the gateway has checked
+	// the session. Optional until billing is deployed everywhere: without
+	// it, /v1/billing isn't routed.
+	BillingBaseURL     string `env:"GATEWAY_BILLING_BASE_URL"`
+	BillingOpenAPIPath string `env:"GATEWAY_BILLING_OPENAPI_PATH" envDefault:"docs/api/billing.yaml"`
 
 	// PaymentsBaseURL receives everything under /v1/payments/ (top-ups,
 	// task 4.3), after the gateway has checked the session.
@@ -226,7 +234,15 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 	// Deprecation (ADR 0015): headers from the specs, and each call
 	// recorded with its caller once authentication has named it.
 	allRoutes := []routers.Router{identityRoutes, accountsRoutes, ledgerRoutes, paymentsRoutes, webhooksRoutes, contactsRoutes, messagingRoutes}
-	notices, err := noticesFrom(identitySpec, accountsSpec, ledgerSpec, paymentsSpec, webhooksSpec, contactsSpec, messagingSpec)
+	specs := []*openapi3.T{identitySpec, accountsSpec, ledgerSpec, paymentsSpec, webhooksSpec, contactsSpec, messagingSpec}
+	var billing *backend
+	if cfg.BillingBaseURL != "" {
+		if billing, err = loadBackend(cfg.BillingBaseURL, cfg.BillingOpenAPIPath, "GATEWAY_BILLING_BASE_URL"); err != nil {
+			return nil, err
+		}
+		allRoutes, specs = append(allRoutes, billing.routes), append(specs, billing.spec)
+	}
+	notices, err := noticesFrom(specs...)
 	if err != nil {
 		return nil, err
 	}
@@ -277,6 +293,17 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 		r.Use(requireValidRequestShape(ledgerSpec))
 		r.Handle("/*", ledgerProxy)
 	})
+
+	// billing: the same, against billing's spec (task 9.2), when it's
+	// configured.
+	if billing != nil {
+		billingProxy := dep(newReverseProxy(billing.target))
+		proxied.Route("/v1/billing", func(r chi.Router) {
+			r.Use(requireSessionUnlessPublic(sessions, billing.routes))
+			r.Use(requireValidRequestShape(billing.spec))
+			r.Handle("/*", billingProxy)
+		})
+	}
 
 	// payments' hosted checkout page (task 4.8): HTML for anyone with a
 	// link, no session, and not API, so no spec validation. The link's
@@ -405,4 +432,23 @@ func (p *streamPublisher) Publish(ctx context.Context, subject string, data []by
 		p.ready = true
 	}
 	return p.b.Publish(ctx, subject, data)
+}
+
+// backend is an optional backend's target, spec and routes.
+type backend struct {
+	target *url.URL
+	spec   *openapi3.T
+	routes routers.Router
+}
+
+func loadBackend(baseURL, specPath, setting string) (*backend, error) {
+	target, err := url.Parse(baseURL)
+	if err != nil {
+		return nil, fmt.Errorf("gateway: parsing %s: %w", setting, err)
+	}
+	spec, routes, err := loadSpecAndRoutes(specPath)
+	if err != nil {
+		return nil, err
+	}
+	return &backend{target: target, spec: spec, routes: routes}, nil
 }

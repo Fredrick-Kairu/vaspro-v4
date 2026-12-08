@@ -59,7 +59,7 @@ func (s *Server) DescribeTenant(ctx context.Context, req *accountsv1.DescribeTen
 	}
 	out := &accountsv1.DescribeTenantResponse{
 		CountryCode: p.CountryCode, Currency: p.Currency, Timezone: p.Timezone,
-		Status: p.Status, Tier: string(p.Tier), Services: p.Services,
+		Status: p.Status, Tier: string(p.Tier), Services: p.Services, BillingEmail: p.BillingEmail,
 	}
 	for _, c := range p.TierCaps {
 		out.TierCaps = append(out.TierCaps, &accountsv1.TierCap{Metric: c.Metric, Period: c.Period, Value: c.Value})

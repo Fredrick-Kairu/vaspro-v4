@@ -351,7 +351,7 @@ If a decision isn't made by its **needed by** phase, the build uses the default 
 | OD-16 | Accept old v3 API tokens through a compatibility route, and for how long                                                                                                                                | Phase 1 (design); Phase 18 (enable)      | Yes, for 90 days after a client's migration                                                                                                                                             |
 | OD-17 | On-call tool and independent paging provider                                                                                                                                                            | Phase 16                                 | Any provider outside VASPRO's SMS routes                                                                                                                                                |
 | OD-18 | Holds in PostgreSQL or Redis at peak                                                                                                                                                                    | After the Phase 7 load test              | PostgreSQL                                                                                                                                                                              |
-| OD-19 | Card and aggregator provider                                                                                                                                                                            | Phase 4 (optional), Phase 13             | M-Pesa only until chosen                                                                                                                                                                |
+| OD-19 | Card and aggregator provider                                                                                                                                                                            | Phase 4 (optional), Phase 13             | **Decided 3 Dec (OQ-45): DPO and Pesapal (VASPRO holds accounts), Paystack as a third option**, behind one card port (task 9.7b)                                                        |
 | OD-20 | Frontend stack                                                                                                                                                                                          | Track F0                                 | Vue 3 + TypeScript + Vite                                                                                                                                                               |
 | OD-21 | VAT on payout fees (v3 records 1.6%)                                                                                                                                                                    | Phase 13                                 | 16%, as the pack's VAT rate                                                                                                                                                             |
 | OD-22 | v3 collection and payout history depth to import                                                                                                                                                        | Phase 18                                 | 24 months                                                                                                                                                                               |
@@ -785,8 +785,8 @@ Each phase lists its goal, what to read first, the tasks, the tests specific to 
 - [x] 2.5 Tier state machine with `tier_changes` written in the same transaction as the tier.
 - [x] 2.6 KYC adapter interface, fake vendor and webhook handling; the real vendor when OD-03 is decided. _Done 2026-11-02 (OQ-07, ADR 0008): `KYCProvider` with the fake vendor until OD-03 is decided; signed webhooks through the gateway; a decided check is final (`TestKYCWebhook_PassPromotesToStarter`'s out-of-order case)._
 - [x] 2.7 KYB: business profile, directors and beneficial owners, registry lookup adapter. _Done 2026-11-03 (OQ-08) except the registry lookup adapter, deferred until registry access exists: profile and owners entered by the client, KYB submitted from Starter goes to staff review, a duplicate registration number is flagged (`TestSubmitKYB`)._
-- [x] 2.8 Documents: upload to object storage, hash, type and size checks, virus-scan hook, reuse across applications. _Done 2026-11-03 (OQ-09): envelope-encrypted in SeaweedFS (`platform/objectstore`), PDF/JPEG/PNG from the bytes, 10 MB, scanned by ClamAV, the same file stored once per account, KYB needs the pack's documents and records their IDs (`TestUploadDocument\__`, `TestDocumentsAPI`).\*
-- [x] 2.9 Staff review queue for KYC and KYB decisions marked "review". _Done 2026-11-03 in two commits (OQ-10). 2.9a: staff are users in `identity.staff_members`, granted only by the ops CLI (`vaspro identity grant-staff`); unlock by staff (`TestUnlockByStaff`). 2.9b: the cross-account queue, staff decisions that promote or reject, staff tier changes, making a reseller and opening documents, all staff-only (`TestStaffAPI_EveryStaffOperationIsStaffOnly`, `TestDecideKYCReview\__`); the onboarding e2e continues through staff review to Business, Financial, a reseller and its first sub-account.\*
+- [x] 2.8 Documents: upload to object storage, hash, type and size checks, virus-scan hook, reuse across applications. \_Done 2026-11-03 (OQ-09): envelope-encrypted in SeaweedFS (`platform/objectstore`), PDF/JPEG/PNG from the bytes, 10 MB, scanned by ClamAV, the same file stored once per account, KYB needs the pack's documents and records their IDs (`TestUploadDocument\__`, `TestDocumentsAPI`).\*
+- [x] 2.9 Staff review queue for KYC and KYB decisions marked "review". \_Done 2026-11-03 in two commits (OQ-10). 2.9a: staff are users in `identity.staff_members`, granted only by the ops CLI (`vaspro identity grant-staff`); unlock by staff (`TestUnlockByStaff`). 2.9b: the cross-account queue, staff decisions that promote or reject, staff tier changes, making a reseller and opening documents, all staff-only (`TestStaffAPI_EveryStaffOperationIsStaffOnly`, `TestDecideKYCReview\__`); the onboarding e2e continues through staff review to Business, Financial, a reseller and its first sub-account.\*
 - [x] 2.10 Data residency tag per tenant. _Done 2026-11-04 (OQ-11): the tag comes from the pack, is fixed for the account's life and a sub-account shares its reseller's, both enforced by the database (`TestTenantRegion_FixedAndSharedWithTheParent`); packs may only name a hosted region (`TestParse_DataRegion_OnlyAHostedRegion`); `tenant.created` carries it. Moving an account's data stays with 21.4 (OD-02)._
 - [>] 2.11 v3 importers: clients, user-client links, permissions to roles, resellers to parent tenants. **Designed, not built** (2026-11-04, OQ-12): ADR 0009 is the design; it is built when a v3 export or anonymised copy exists, since none is available here (OQ-02).
 
@@ -818,7 +818,7 @@ Each phase lists its goal, what to read first, the tasks, the tests specific to 
 
 **Tasks**
 
-- [x] 3.1 `ledger` migrations: currencies, accounts, balances, token prices, rate cards, tax rates, transactions, entries, token lots, lot consumptions, holds, usage batches, auto-buy rules, reversals. _Done 2026-11-04 (OQ-13): `migrations/ledger/20261106090000_init.sql`, RLS for shared VASPRO rows through `ledger_system`, the `ledger_service` grant role; `TestRowLevelSecurity\__`, `TestTokenPrices_Constraints`, `TestAccountTypes_MatchDomain`.\*
+- [x] 3.1 `ledger` migrations: currencies, accounts, balances, token prices, rate cards, tax rates, transactions, entries, token lots, lot consumptions, holds, usage batches, auto-buy rules, reversals. \_Done 2026-11-04 (OQ-13): `migrations/ledger/20261106090000_init.sql`, RLS for shared VASPRO rows through `ledger_system`, the `ledger_service` grant role; `TestRowLevelSecurity\__`, `TestTokenPrices_Constraints`, `TestAccountTypes_MatchDomain`.\*
 - [x] 3.2 Database guards: a deferred trigger that rejects unbalanced transactions; a trigger and grants that block updates and deletes on transactions and entries; a trigger that stops client wallets going below zero. _Done 2026-11-04 (OQ-13, ADR 0010): `migrations/ledger/20261106100000_guards.sql`; `TestBalanceGuard_CheckedAtCommit`, `TestJournal_AppendOnly`, `TestBalanceSync`, `TestWalletGuard`._
 - [x] 3.3 Posting API over gRPC: post a transaction, place a hold, capture, release, query balances. Every call is idempotent. _Done 2026-11-04 (OQ-14): `proto/ledger/v1`, `internal/ledger/{app,grpc}`, `cmd/ledger`; `TestHolds_200ConcurrentHoldsNeverOverspend`, `TestLedger_RandomOperationsKeepInvariants`, `TestHolds_WorkedExample`, `TestService_RunsAndRelaysWalletCredited`; benchmark baseline in STATUS._
 - [x] 3.4 Token purchase from the main wallet into a service wallet, creating a lot at the client's price (negotiated deal if one is in force, otherwise the list price and its volume tier); FIFO use of lots. Staff console screen for entering and approving deals (maker-checker). _Done 2026-11-04 (OQ-15): `PurchaseTokens`, lots with cumulative-rounding FIFO draws, token holds, and the staff price API with maker-checker through the gateway (`/v1/ledger/staff/token-prices`; the console screen itself is frontend track F4); `TestPurchaseTokens_WorkedExample`, `TestDrawLots_WorkedExample`, `TestTokenPrices_MakerChecker`, `TestDrawFIFO_DrawsSumToTheLotsCost`._
@@ -901,7 +901,7 @@ Each phase lists its goal, what to read first, the tasks, the tests specific to 
 
 - [x] 5.1 `webhooks` migrations: endpoints, subscriptions, deliveries, attempts. _(2026-11-12: `migrations/webhooks/20261112090000_init.sql`, roles, RLS and sqlc.)_
 - [x] 5.2 Endpoint registration with a verification challenge; secret rotation. _(2026-11-16: `internal/webhooks/app/endpoints.go`; URLs checked again at every connection by `adapters.Sender`; the HTTP API comes with 5.5.)_
-- [x] 5.3 Signing: HMAC-SHA256 over the timestamp and body, sent in headers. _(2026-11-13: `internal/webhooks/domain/signature.go`; the key is the whole `whsec_…` string, OQ-23.)_
+- [x] 5.3 Signing: HMAC-SHA256 over the timestamp and body, sent in headers. _(2026-11-13: `internal/webhooks/domain/signature.go`; the key is the whole `whsec_…` string, OQ-23.)\_
 - [x] 5.4 Delivery worker: exponential backoff, maximum attempts, dead letter, automatic disabling after repeated failures (with a client alert), manual replay. _(2026-11-16: `internal/webhooks/app/{fanout,worker,replay}.go`; 11 attempts over about 71h, disabled after 72h failing with `webhook_endpoint.disabled`; the alert by email or SMS is Phase 16's.)_
 - [x] 5.5 Delivery log API for the dashboard and the portal's webhook inspector. _(2026-11-16: `docs/api/webhooks.yaml`, `internal/webhooks/api`, gateway `/v1/webhooks`; one-time secrets kept out of idempotency records here and in identity, OQ-24.)_
 - [x] 5.6 ClickHouse sink: every event into an events table, de-duplicated on event ID; first report queries. _(2026-11-16: `migrations/clickhouse`, `bus.ConsumeBatch`, `internal/webhooks/adapters/clickhouse.go`, `app/reports.go`, `getDailyActivity`; `wallet.credited` gains `rail`.)_
@@ -1024,23 +1024,23 @@ Each phase lists its goal, what to read first, the tasks, the tests specific to 
 
 **Tasks**
 
-- [x] 8.1 API reference rendered from OpenAPI; guides per use case; changelog and versioning policy. *(2 Dec, OQ-39: the public spec from `x-vaspro-public` (`tools/publicspec`), the site (`make docs`: `tools/docsite` and Redocly), the guides in `docs/portal/guides/`, the changelog, ADR 0015 with the gateway's Deprecation and Sunset headers and `GET /v1/notices`.)*
-- [x] 8.2 Sandbox credentials; simulators backed by `tools/fakes` with the reserved test numbers; free sandbox credit. *(1–2 Dec, OQ-35 to OQ-38: 8.2a the isolation test, 8.2b sandbox wallets in XTS with the monthly credit, 8.2c the payments simulator and live API top-ups' guardrails, 8.2d webhook endpoints by environment.)*
-- [x] 8.3 API explorer that runs calls with the user's sandbox key. *(2 Dec, OQ-40: the API: `createExplorerToken`, an hour and tied to the session, checked by the gateway on every call; CORS for the portal's origins; messages record `explorer_user_id`. The screen is the frontend team's.)*
-- [x] 8.4 Webhook inspector on top of Phase 5's delivery log. *(2 Dec, OQ-41: the API: by environment, the latest attempt, a change feed polled with `changed_since`, retention. The screen is the frontend team's.)*
-- [x] 8.5 Go-live checklist: KYC tier, first top-up, sender ID, verified callback URL; then live credentials. *(2 Dec, OQ-42: the API: accounts' `getGoLiveChecklist` and `CheckGoLive`, worked out from the tier, the ledger's `HasLiveTopup` and webhooks' new `HasVerifiedEndpoint`; identity refuses a new live API client with AUTH-4027 until it's complete. The screen is the frontend team's.)*
-- [x] 8.6 SDKs generated from OpenAPI for Go, PHP, Node, Python and Java, plus a Postman collection. *(3 Dec, OQ-43: OpenAPI Generator from the API-key operations, a token helper each, smoke tests against Prism in each language's image; `make gen-ts` (openapi-typescript and openapi-fetch) for the portal; built into dist/, uploaded by CI; publishing waits for package names.)*
-- [x] 8.7 First staging environment (OD-02). *(3 Dec, OQ-44, ADR 0016: an image per command on distroless, scanned by trivy and pushed to GHCR from main; `vaspro-migrate` with a login role per service; Kustomize base and staging overlay, validated against Kubernetes 1.31; a compose staging profile started by `make test-staging`; `docs/runbooks/staging.md`. Deploying it to a cluster waits for one.)*
+- [x] 8.1 API reference rendered from OpenAPI; guides per use case; changelog and versioning policy. _(2 Dec, OQ-39: the public spec from `x-vaspro-public` (`tools/publicspec`), the site (`make docs`: `tools/docsite` and Redocly), the guides in `docs/portal/guides/`, the changelog, ADR 0015 with the gateway's Deprecation and Sunset headers and `GET /v1/notices`.)_
+- [x] 8.2 Sandbox credentials; simulators backed by `tools/fakes` with the reserved test numbers; free sandbox credit. _(1–2 Dec, OQ-35 to OQ-38: 8.2a the isolation test, 8.2b sandbox wallets in XTS with the monthly credit, 8.2c the payments simulator and live API top-ups' guardrails, 8.2d webhook endpoints by environment.)_
+- [x] 8.3 API explorer that runs calls with the user's sandbox key. _(2 Dec, OQ-40: the API: `createExplorerToken`, an hour and tied to the session, checked by the gateway on every call; CORS for the portal's origins; messages record `explorer_user_id`. The screen is the frontend team's.)_
+- [x] 8.4 Webhook inspector on top of Phase 5's delivery log. _(2 Dec, OQ-41: the API: by environment, the latest attempt, a change feed polled with `changed_since`, retention. The screen is the frontend team's.)_
+- [x] 8.5 Go-live checklist: KYC tier, first top-up, sender ID, verified callback URL; then live credentials. _(2 Dec, OQ-42: the API: accounts' `getGoLiveChecklist` and `CheckGoLive`, worked out from the tier, the ledger's `HasLiveTopup` and webhooks' new `HasVerifiedEndpoint`; identity refuses a new live API client with AUTH-4027 until it's complete. The screen is the frontend team's.)_
+- [x] 8.6 SDKs generated from OpenAPI for Go, PHP, Node, Python and Java, plus a Postman collection. _(3 Dec, OQ-43: OpenAPI Generator from the API-key operations, a token helper each, smoke tests against Prism in each language's image; `make gen-ts` (openapi-typescript and openapi-fetch) for the portal; built into dist/, uploaded by CI; publishing waits for package names.)_
+- [x] 8.7 First staging environment (OD-02). _(3 Dec, OQ-44, ADR 0016: an image per command on distroless, scanned by trivy and pushed to GHCR from main; `vaspro-migrate` with a login role per service; Kustomize base and staging overlay, validated against Kubernetes 1.31; a compose staging profile started by `make test-staging`; `docs/runbooks/staging.md`. Deploying it to a cluster waits for one.)_
 
 **Tests specific to this phase**
 
-- Every OpenAPI operation's example runs green against the sandbox in CI (the docs are tests). *(8.1: every example in all specs matches its schema, `TestExamples_MatchTheirSchemas`; every public operation runs its example against a sandbox stack, `TestGateway_DocsExamples_RunInTheSandbox`.)*
-- SDK smoke tests in each language run in CI. *(8.6: `TestSDKs_SmokeAgainstTheSpec`, the five SDKs and the portal's TypeScript client in their languages' images against Prism serving the public spec, in `make test-contract` and CI's integration job.)*
-- Isolation: a sandbox credential can never reach the real engine or a real rail; the adapter registry refuses it, and a test proves it. *(8.2a: `TestSandboxIsolation_EveryAdapterIsAccountedFor` walks every adapter and every API-key operation; the engine, Daraja and their simulators each refuse the other environment, `TestEngine_RefusesSandboxMessages`, `TestSimulator_RefusesLiveMessages`, `TestDaraja_RefusesSandboxPushes`, `TestSTKSimulator_Refusals`.)*
+- Every OpenAPI operation's example runs green against the sandbox in CI (the docs are tests). _(8.1: every example in all specs matches its schema, `TestExamples_MatchTheirSchemas`; every public operation runs its example against a sandbox stack, `TestGateway_DocsExamples_RunInTheSandbox`.)_
+- SDK smoke tests in each language run in CI. _(8.6: `TestSDKs_SmokeAgainstTheSpec`, the five SDKs and the portal's TypeScript client in their languages' images against Prism serving the public spec, in `make test-contract` and CI's integration job.)_
+- Isolation: a sandbox credential can never reach the real engine or a real rail; the adapter registry refuses it, and a test proves it. _(8.2a: `TestSandboxIsolation_EveryAdapterIsAccountedFor` walks every adapter and every API-key operation; the engine, Daraja and their simulators each refuse the other environment, `TestEngine_RefusesSandboxMessages`, `TestSimulator_RefusesLiveMessages`, `TestDaraja_RefusesSandboxPushes`, `TestSTKSimulator_Refusals`.)_
 
 **Exit gate**
 
-- [ ] A developer who hasn't seen the system completes "send an SMS and receive the DLR webhook" in the sandbox using only the portal. *(Backend complete: the same flow runs through the API in `TestGateway_DocsExamples_RunInTheSandbox` (the quickstart's SMS comes back as `message.delivered` at a sandbox endpoint, verified by the Go snippet), and `docs/frontend/portal-handoff.md` gives the frontend team every screen. **Waits for the portal's screens** (OQ-34) and a developer to try it.)*
+- [ ] A developer who hasn't seen the system completes "send an SMS and receive the DLR webhook" in the sandbox using only the portal. _(Backend complete: the same flow runs through the API in `TestGateway_DocsExamples_RunInTheSandbox` (the quickstart's SMS comes back as `message.delivered` at a sandbox endpoint, verified by the Go snippet), and `docs/frontend/portal-handoff.md` gives the frontend team every screen. **Waits for the portal's screens** (OQ-34) and a developer to try it.)_
 
 **Kickoff prompt**
 
@@ -1056,17 +1056,18 @@ Each phase lists its goal, what to read first, the tasks, the tests specific to 
 
 **Tasks**
 
-- [ ] 9.1 `billing` migrations from data model §6.
-- [ ] 9.2 Billing profiles; plans and subscriptions (including recurring top-ups).
-- [ ] 9.3 Billable assets register, fed by Applications (Phase 10) and USSD (Phase 11) through events.
-- [ ] 9.4 Daily billing run, safe to repeat; proration; gapless numbering per country.
-- [ ] 9.5 Usage accruals from `usage.posted` events; monthly usage invoice issued as paid.
-- [ ] 9.6 Ledger postings for each invoice kind, as in data model §6.
-- [ ] 9.7 Auto-pay (wallet, then card or standing order); Pay now links and the hosted checkout from Phase 4.
-- [ ] 9.8 Dunning with per-asset suspension and reactivation on payment.
-- [ ] 9.9 Credit notes with maker-checker.
-- [ ] 9.10 eTIMS adapter, fake and retries; PDFs in object storage; invoice emails.
-- [ ] 9.11 v3 importer: open invoices with their balances; paid invoices as history.
+- [x] 9.1 `billing` migrations from data model §6.
+- [x] 9.2 Billing profiles; plans and subscriptions (including recurring top-ups).
+- [x] 9.3 Billable assets register, fed by Applications (Phase 10) and USSD (Phase 11) through events.
+- [x] 9.4 Daily billing run, safe to repeat; proration; gapless numbering per country.
+- [x] 9.5 Usage accruals from `usage.posted` events; monthly usage invoice issued as paid.
+- [x] 9.6 Ledger postings for each invoice kind, as in data model §6.
+- [x] 9.7 Auto-pay (wallet, then card or standing order); Pay now links and the hosted checkout from Phase 4.
+- [x] 9.7b Card payments foundation (OQ-45, OQ-51; done 7 Dec in two parts, the adapters provisional until each provider's sandbox exchange is captured): a `CardProvider` port in payments (hosted checkout, server-side verification, signed webhooks, refunds, saved cards for auto-pay), a fake by the amount's last digit, and adapters for **DPO, Pesapal and Paystack** (OD-19), chosen by configuration. No card data ever reaches VASPRO.
+- [x] 9.8 Dunning with per-asset suspension and reactivation on payment (done 7 Dec; live once 9.10 delivers invoices, which sets their due dates).
+- [x] 9.9 Credit notes with maker-checker (done 7 Dec; `credit_note.issued` and eTIMS with 9.10).
+- [x] 9.10 eTIMS adapter, fake and retries; PDFs in object storage; invoice emails (done 8 Dec: 9.10a eTIMS (OSCU, provisional) with KRA's fake and a nightly sandbox job; 9.10b Gotenberg PDFs with KRA's number, signature and QR, sealed in object storage, emailed with a Pay now link; due from delivery).
+- [>] 9.11 v3 importer: open invoices with their balances; paid invoices as history. Designed, not built, until a v3 export exists (OQ-45): ADR 0017 (8 Dec); the columns to confirm are OQ-52; post-paid clients wait for OQ-46.
 
 **Tests specific to this phase**
 
@@ -1079,6 +1080,7 @@ Each phase lists its goal, what to read first, the tasks, the tests specific to 
 - The ledger postings for each invoice kind match the table in data model §6.
 - Pay now link: works once, then stops when the invoice is paid, voided or expired.
 - PDF snapshot test.
+- Card fake: every outcome; a payment applied only after server-side verification, never on the redirect alone; a webhook with a bad signature changes nothing; no card number, CVV or expiry stored or logged; sandbox and live never mixed.
 
 **Exit gate**
 
@@ -1380,7 +1382,7 @@ Each phase lists its goal, what to read first, the tasks, the tests specific to 
 - [ ] 18.4 For each wave: freeze, import, verify balances, switch traffic, watch, confirm.
 - [ ] 18.5 Rollback procedure tested in staging.
 - [ ] 18.6 Switch v3 off; archive its data under the retention rules.
-- [ ] 18.7 Import v3 sender registrations (CSV files plus the sender_id_network query) into v4 sender-ID data, per operator. _(Backlog, 23 Nov 2026: the CSVs are in `docs/reference/v3/ke-routes/`; the query is in its README; ADR 0014.)_
+- [ ] 18.7 Import v3 sender registrations (CSV files plus the sender*id_network query) into v4 sender-ID data, per operator. *(Backlog, 23 Nov 2026: the CSVs are in `docs/reference/v3/ke-routes/`; the query is in its README; ADR 0014.)\_
 
 **Exit gate (M3)**
 

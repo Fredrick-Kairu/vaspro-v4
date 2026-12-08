@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/asset.released.schema.json",
+  "title": "asset.released",
+  "x-vaspro-webhook": true,
+  "description": "Published by billing when an asset leaves the register; it's billed up to its release (task 9.0). This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "environment",
+    "asset_id",
+    "kind",
+    "label",
+    "released_on"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "live"
+      ],
+      "description": "Always live: sandbox money is never billed (OQ-45)."
+    },
+    "asset_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "ussd_code",
+        "ussd_shared_channel",
+        "ussd_extension_range",
+        "shortcode",
+        "sender_id"
+      ]
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1
+    },
+    "released_on": {
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "additionalProperties": false
+}

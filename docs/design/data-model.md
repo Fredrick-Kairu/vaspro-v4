@@ -813,14 +813,19 @@ CREATE TABLE billing.billing_profiles (          -- one per client account
   mode                text NOT NULL DEFAULT 'prepaid' CHECK (mode IN ('prepaid', 'postpaid')),
   credit_limit_minor  bigint NOT NULL DEFAULT 0,   -- postpaid only
   payment_terms_days  smallint NOT NULL DEFAULT 7,
+  timezone            text NOT NULL,           -- Addition (OQ-45): the client's zone, for usage months and cycles
   auto_pay            boolean NOT NULL DEFAULT false,
-  auto_pay_sources    text[] NOT NULL DEFAULT '{main_wallet}',  -- tried in order: main_wallet, card, standing_order
+  auto_pay_sources    text[] NOT NULL DEFAULT '{main_wallet}',  -- tried in order: main_wallet, card (OQ-45: no standing order)
+  auto_pay_card_id    uuid,                    -- Addition (OQ-45): payments.card_payment_methods, when card is a source
   billing_email       citext NOT NULL,
   billing_name        text NOT NULL,
   tax_pin             text,                    -- KRA PIN in Kenya, TIN elsewhere
   postal_address      text,
   version             bigint NOT NULL DEFAULT 0,
-  updated_at          timestamptz NOT NULL DEFAULT now()
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  -- Additions (OQ-45):
+  CHECK (auto_pay_sources <@ ARRAY['main_wallet', 'card'] AND cardinality(auto_pay_sources) >= 1),
+  CHECK (('card' = ANY (auto_pay_sources)) = (auto_pay_card_id IS NOT NULL))
 );
 
 CREATE TABLE billing.plans (                     -- global catalogue: bundles and support plans
@@ -835,7 +840,20 @@ CREATE TABLE billing.plans (                     -- global catalogue: bundles an
   includes            jsonb NOT NULL DEFAULT '{}',   -- e.g. {"sms_tokens": 5000}
   effective_from      timestamptz NOT NULL,
   effective_to        timestamptz,
-  UNIQUE (code, country_code, effective_from)
+  -- Additions (OQ-49): maker-checker, as token prices (§5). A pending version is never sold.
+  status              text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'rejected')),
+  created_by          uuid NOT NULL,
+  decided_by          uuid,
+  decided_at          timestamptz,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (code, country_code, effective_from),
+  CHECK ((status = 'pending') = (decided_by IS NULL)),
+  CHECK ((decided_by IS NULL) = (decided_at IS NULL)),
+  CHECK (decided_by IS NULL OR decided_by <> created_by),
+  CHECK (effective_to IS NULL OR effective_to > effective_from),
+  -- two active versions of one plan never overlap
+  EXCLUDE USING gist (code WITH =, country_code WITH =, tstzrange(effective_from, effective_to) WITH &&)
+    WHERE (status = 'active')
 );
 
 CREATE TABLE billing.subscriptions (             -- plans and recurring top-ups a client signed up for
@@ -850,7 +868,10 @@ CREATE TABLE billing.subscriptions (             -- plans and recurring top-ups 
   cancelled_at        timestamptz,
   created_by          uuid NOT NULL,
   CHECK (kind <> 'plan' OR plan_id IS NOT NULL),
-  CHECK (kind <> 'recurring_topup' OR topup_minor > 0)
+  CHECK (kind <> 'recurring_topup' OR topup_minor > 0),
+  -- Additions (OQ-45): exactly one of plan and amount; cancelled exactly when cancelled_at is set.
+  CHECK ((plan_id IS NULL) <> (topup_minor IS NULL)),
+  CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL))
 );
 CREATE INDEX subscriptions_due ON billing.subscriptions (next_bill_on) WHERE status = 'active';
 
@@ -864,8 +885,9 @@ CREATE TABLE billing.billable_assets (           -- the register the billing run
   label               text NOT NULL,           -- '*384*12#', '22384', 'ACME'
   country_code        char(2) NOT NULL,
   operator_code       text,                    -- null where one fee covers every network
-  source_type         text NOT NULL,           -- application_item, ussd_code ...
+  source_type         text NOT NULL,           -- billable_asset.activated's asset_type: application, ussd_code ...
   source_id           uuid NOT NULL,           -- the record in Applications or USSD
+  revenue_code        text NOT NULL CHECK (revenue_code IN ('ussd', 'shortcode', 'sender_id')),  -- Addition (OQ-45)
   fee_minor           bigint NOT NULL CHECK (fee_minor >= 0),
   currency            char(3) NOT NULL,
   prices_include_tax  boolean NOT NULL,
@@ -875,10 +897,22 @@ CREATE TABLE billing.billable_assets (           -- the register the billing run
   next_bill_on        date NOT NULL,
   suspended_at        timestamptz,
   released_on         date,
+  suspension_due_at   timestamptz,             -- Addition (OQ-45): in staff's due-for-suspension queue since
+  suspension_invoice_id uuid,                  -- Addition (OQ-45): the unpaid invoice that put it there
   version             bigint NOT NULL DEFAULT 0,
-  UNIQUE (source_type, source_id)
+  UNIQUE (source_type, source_id),
+  -- Additions (OQ-45):
+  -- task 9.8: queued only while active; the invoice named exactly while queued or suspended for it
+  CHECK (suspension_due_at IS NULL OR status = 'active'),
+  CHECK ((suspension_invoice_id IS NULL) = (suspension_due_at IS NULL AND status <> 'suspended')),
+  CHECK ((status = 'suspended') = (suspended_at IS NOT NULL)),
+  CHECK ((status = 'released') = (released_on IS NOT NULL))
 );
 CREATE INDEX billable_assets_due ON billing.billable_assets (next_bill_on) WHERE status <> 'released';
+CREATE INDEX billable_assets_suspension_queue ON billing.billable_assets (suspension_due_at)   -- task 9.8: staff's queue
+  WHERE suspension_due_at IS NOT NULL;
+CREATE INDEX billable_assets_held ON billing.billable_assets (suspension_invoice_id)        -- task 9.8: reactivation on payment
+  WHERE suspension_invoice_id IS NOT NULL;
 
 CREATE TABLE billing.usage_accruals (            -- running monthly totals from ledger usage.posted events
   tenant_id           uuid NOT NULL,
@@ -889,15 +923,23 @@ CREATE TABLE billing.usage_accruals (            -- running monthly totals from 
   net_minor           bigint NOT NULL DEFAULT 0,
   tax_minor           bigint NOT NULL DEFAULT 0,
   batches             int NOT NULL DEFAULT 0,
-  PRIMARY KEY (tenant_id, period_month, service_code, currency)
+  -- Additions (task 9.5): billable events, and the VAT a VAT-exclusive settlement
+  -- left in the receivable, which makes the usage invoice partially paid.
+  events              bigint NOT NULL DEFAULT 0,
+  receivable_minor    bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id, period_month, service_code, currency),
+  CHECK (tokens >= 0 AND net_minor >= 0 AND tax_minor >= 0 AND batches >= 0 AND events >= 0),
+  CHECK (receivable_minor BETWEEN 0 AND tax_minor),
+  CHECK (period_month = date_trunc('month', period_month)::date)
 );
 
 CREATE TABLE billing.number_series (             -- gapless numbers per country and document type
   country_code        char(2) NOT NULL,
-  doc_type            text NOT NULL CHECK (doc_type IN ('invoice', 'credit_note')),
+  doc_type            text NOT NULL CHECK (doc_type IN ('invoice', 'credit_note', 'topup_request')),  -- OQ-48: topup_request
   prefix              text NOT NULL,           -- e.g. 'VKE-INV-'
-  next_value          bigint NOT NULL,
-  PRIMARY KEY (country_code, doc_type)
+  next_value          bigint NOT NULL CHECK (next_value >= 1),   -- OQ-45: CHECK added
+  PRIMARY KEY (country_code, doc_type),
+  CHECK (prefix ~ '^[A-Z0-9-]{1,16}$')                           -- Addition (OQ-45): as the pack's
 );
 -- Locked with SELECT ... FOR UPDATE in the transaction that issues the document, so a rollback leaves no gap.
 
@@ -931,18 +973,46 @@ CREATE TABLE billing.invoices (
   pdf_object_key      text,
   etims_status        text CHECK (etims_status IN ('not_required', 'pending', 'accepted', 'failed')),
   etims_number        text,                    -- the number KRA's control unit returns
+  -- Additions (OQ-45):
+  etims_signature     text,                    -- the control unit's signature, printed with its QR code
+  etims_next_attempt_at timestamptz,           -- the next submission while pending
+  etims_invoice_no    bigint,                  -- task 9.10a: its number on VASPRO's eTIMS device
+  etims_receipt       jsonb,                   -- task 9.10a: KRA's receipt
+  etims_first_attempt_at timestamptz,          -- task 9.10a: 24 hours from here, it fails
+  void_transaction_id uuid,                    -- the posting that reverses the issue, when voided
+  voided_by           uuid,                    -- task 9.6: the staff member who voided it
+  auto_pay_attempted_at timestamptz,          -- task 9.7: auto-pay tries once, paid or refused for funds
+  delivered_at        timestamptz,             -- emailed with its PDF, only once eTIMS accepts it (or isn't needed)
+  pre_v4              boolean NOT NULL DEFAULT false,  -- imported from v3 (no tax lines)
   created_at          timestamptz NOT NULL DEFAULT now(),
   version             bigint NOT NULL DEFAULT 0,
   UNIQUE (tenant_id, source_key),              -- one invoice per client per cycle, even if the run repeats
-  CHECK (paid_minor + credited_minor <= total_minor)
+  CHECK (paid_minor + credited_minor <= total_minor),
+  -- Additions (OQ-45):
+  UNIQUE (id, tenant_id),                      -- children reference (id, tenant_id), as in webhooks (§9)
+  CHECK ((status = 'draft') = (number IS NULL)),
+  CHECK ((status = 'draft') = (issued_at IS NULL)),
+  CHECK (status = 'draft' OR etims_status IS NOT NULL),
+  CHECK ((status = 'void') = (voided_at IS NOT NULL AND void_reason IS NOT NULL)),
+  CHECK ((status = 'void') = (voided_by IS NOT NULL)),  -- task 9.6
+  CHECK (void_transaction_id IS NULL OR (status = 'void' AND ledger_transaction_id IS NOT NULL)),  -- task 9.6: the void reverses a posted issue
+  CHECK (status <> 'void' OR paid_minor = 0),  -- voided only while nothing is paid
+  CHECK (delivered_at IS NULL OR etims_status IN ('not_required', 'accepted')),
+  CHECK ((due_at IS NULL) = (delivered_at IS NULL) OR pre_v4),  -- due from delivery, never before
+  CHECK (subtotal_minor >= 0 AND tax_minor >= 0 AND total_minor = subtotal_minor + tax_minor),
+  CHECK (paid_minor >= 0 AND credited_minor >= 0)
 );
 CREATE INDEX invoices_tenant ON billing.invoices (tenant_id, issued_at DESC);
 CREATE INDEX invoices_open ON billing.invoices (due_at) WHERE status IN ('issued', 'partially_paid', 'overdue');
+CREATE INDEX invoices_to_post ON billing.invoices (issued_at)   -- task 9.6: the posting sweeper's work
+  WHERE kind = 'recurring' AND status <> 'draft'
+    AND (ledger_transaction_id IS NULL OR (status = 'void' AND void_transaction_id IS NULL));
 
 CREATE TABLE billing.invoice_lines (
   id                  uuid PRIMARY KEY,
-  invoice_id          uuid NOT NULL REFERENCES billing.invoices (id),
+  invoice_id          uuid NOT NULL,
   tenant_id           uuid NOT NULL,
+  FOREIGN KEY (invoice_id, tenant_id) REFERENCES billing.invoices (id, tenant_id),  -- OQ-45: was invoice_id alone
   line_no             smallint NOT NULL,
   item_type           text NOT NULL CHECK (item_type IN ('asset', 'subscription', 'usage', 'one_off', 'topup')),
   item_id             uuid,                    -- billable_assets or subscriptions; null for one-off lines
@@ -955,65 +1025,138 @@ CREATE TABLE billing.invoice_lines (
   tax_rate            numeric(6,4),
   tax_minor           bigint NOT NULL DEFAULT 0,
   service_period      daterange,
-  UNIQUE (invoice_id, line_no)
+  revenue_code        text,                    -- Addition (OQ-45): the ledger's revenue service code and the
+                                               -- pack's item code key (sms, sender_id, ussd, shortcode, plan); null on top-up lines
+  UNIQUE (invoice_id, line_no),
+  UNIQUE (id, tenant_id),                                  -- task 9.9: credit note lines reference (id, tenant_id)
+  CHECK ((item_type = 'topup') = (revenue_code IS NULL)),  -- Addition (OQ-45)
+  CHECK ((item_type = 'topup') = (tax_code IS NULL))       -- Addition (OQ-45): no VAT on a top-up request
 );
-CREATE UNIQUE INDEX invoice_lines_once ON billing.invoice_lines (item_type, item_id, service_period)
-  WHERE item_type IN ('asset', 'subscription');   -- never billed twice for the same period
+-- OQ-47: an exclusion constraint rather than a unique index, so an asset, plan or top-up is never billed
+-- twice for any day, even when a billing-day change moves its period boundaries. Needs btree_gist.
+ALTER TABLE billing.invoice_lines ADD CONSTRAINT invoice_lines_once
+  EXCLUDE USING gist (item_type WITH =, item_id WITH =, service_period WITH &&)
+  WHERE (item_type IN ('asset', 'subscription', 'topup'));   -- a top-up line's item is its subscription
 
 CREATE TABLE billing.invoice_payments (          -- how each invoice was paid, in part or in full
   id                  uuid PRIMARY KEY,
-  invoice_id          uuid NOT NULL REFERENCES billing.invoices (id),
+  invoice_id          uuid NOT NULL,
   tenant_id           uuid NOT NULL,
   source              text NOT NULL CHECK (source IN ('auto_pay_wallet', 'auto_pay_card',
-                        'auto_pay_standing_order', 'pay_now', 'wallet', 'manual')),
+                        'pay_now', 'wallet', 'manual')),  -- OQ-45: no standing order
   amount_minor        bigint NOT NULL CHECK (amount_minor > 0),
   payment_intent_id   uuid,                    -- Payments, for Pay now and card
-  ledger_transaction_id uuid NOT NULL,
+  ledger_transaction_id uuid NOT NULL UNIQUE,  -- OQ-45: UNIQUE, so a repeated payment event applies once
   paid_at             timestamptz NOT NULL,
-  created_by          uuid
+  created_by          uuid,
+  FOREIGN KEY (invoice_id, tenant_id) REFERENCES billing.invoices (id, tenant_id),
+  CHECK ((source IN ('pay_now', 'auto_pay_card')) = (payment_intent_id IS NOT NULL))  -- Addition (OQ-45)
 );
 
 CREATE TABLE billing.credit_notes (
   id                  uuid PRIMARY KEY,
   tenant_id           uuid NOT NULL,
-  invoice_id          uuid NOT NULL REFERENCES billing.invoices (id),
+  invoice_id          uuid NOT NULL,
   number              text UNIQUE,
   reason              text NOT NULL,
   net_minor           bigint NOT NULL CHECK (net_minor > 0),
-  tax_minor           bigint NOT NULL DEFAULT 0,
+  tax_minor           bigint NOT NULL DEFAULT 0 CHECK (tax_minor >= 0),
   reversal_id         uuid,                    -- ledger.reversals, when money goes back
-  status              text NOT NULL CHECK (status IN ('draft', 'issued')),
-  etims_status        text,
+  -- OQ-45: maker-checker statuses (was draft and issued)
+  status              text NOT NULL CHECK (status IN ('pending_approval', 'issued', 'rejected')),
+  etims_status        text CHECK (etims_status IN ('not_required', 'pending', 'accepted', 'failed')),
   etims_number        text,
   created_by          uuid NOT NULL,
   approved_by         uuid,
   issued_at           timestamptz,
-  CHECK (approved_by IS NULL OR approved_by <> created_by)
+  -- Additions (OQ-45):
+  receivable_minor    bigint NOT NULL DEFAULT 0 CHECK (receivable_minor >= 0),    -- credited against the unpaid part
+  wallet_credit_minor bigint NOT NULL DEFAULT 0 CHECK (wallet_credit_minor >= 0), -- the part already paid, back to the main wallet
+  ledger_transaction_id uuid,
+  rejected_by         uuid,
+  rejection_reason    text,
+  decided_at          timestamptz,
+  etims_signature     text,
+  etims_next_attempt_at timestamptz,
+  etims_invoice_no    bigint,                  -- task 9.10a: its number on VASPRO's eTIMS device
+  etims_receipt       jsonb,                   -- task 9.10a: KRA's receipt
+  etims_first_attempt_at timestamptz,          -- task 9.10a: 24 hours from here, it fails
+  pdf_object_key      text,                    -- task 9.10b: its PDF, sealed, kept with no expiry
+  delivered_at        timestamptz,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  version             bigint NOT NULL DEFAULT 0,
+  FOREIGN KEY (invoice_id, tenant_id) REFERENCES billing.invoices (id, tenant_id),
+  CHECK (approved_by IS NULL OR approved_by <> created_by),
+  CHECK (rejected_by IS NULL OR rejected_by <> created_by),
+  CHECK (receivable_minor + wallet_credit_minor = net_minor + tax_minor),
+  CHECK ((status = 'issued') = (approved_by IS NOT NULL AND number IS NOT NULL AND issued_at IS NOT NULL
+                                AND etims_status IS NOT NULL)),
+  CHECK ((status = 'rejected') = (rejected_by IS NOT NULL AND rejection_reason IS NOT NULL)),
+  CHECK ((status = 'pending_approval') = (decided_at IS NULL)),
+  CHECK (delivered_at IS NULL OR etims_status IN ('not_required', 'accepted')),
+  UNIQUE (id, tenant_id),                      -- task 9.9: its lines reference (id, tenant_id)
+  CHECK (ledger_transaction_id IS NULL OR status = 'issued')                       -- task 9.9: posted once issued
+);
+CREATE INDEX credit_notes_pending ON billing.credit_notes (created_at) WHERE status = 'pending_approval';  -- task 9.9: staff's queue
+
+CREATE TABLE billing.credit_note_lines (         -- task 9.9: what a credit note credits, line by line (eTIMS reports it by item)
+  id                  uuid PRIMARY KEY,
+  credit_note_id      uuid NOT NULL,
+  tenant_id           uuid NOT NULL,
+  invoice_line_id     uuid NOT NULL,
+  net_minor           bigint NOT NULL CHECK (net_minor > 0),
+  tax_minor           bigint NOT NULL DEFAULT 0 CHECK (tax_minor >= 0),
+  FOREIGN KEY (credit_note_id, tenant_id) REFERENCES billing.credit_notes (id, tenant_id),
+  FOREIGN KEY (invoice_line_id, tenant_id) REFERENCES billing.invoice_lines (id, tenant_id),
+  UNIQUE (credit_note_id, invoice_line_id)
 );
 
 CREATE TABLE billing.pay_links (                 -- the signed Pay now link in invoice emails
   id                  uuid PRIMARY KEY,
-  invoice_id          uuid NOT NULL REFERENCES billing.invoices (id),
+  invoice_id          uuid NOT NULL,
   tenant_id           uuid NOT NULL,
+  FOREIGN KEY (invoice_id, tenant_id) REFERENCES billing.invoices (id, tenant_id),  -- OQ-45
   token_hash          bytea NOT NULL UNIQUE,   -- the link carries the token; only its hash is kept
   status              text NOT NULL CHECK (status IN ('active', 'used', 'revoked', 'expired')),
   expires_at          timestamptz NOT NULL,
   last_opened_at      timestamptz,
   created_at          timestamptz NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX pay_links_one_active ON billing.pay_links (invoice_id) WHERE status = 'active';  -- task 9.7-2: a new link revokes the old
 
 CREATE TABLE billing.dunning_steps (
   id                  uuid PRIMARY KEY,
-  invoice_id          uuid NOT NULL REFERENCES billing.invoices (id),
+  invoice_id          uuid NOT NULL,
   tenant_id           uuid NOT NULL,
-  step                text NOT NULL CHECK (step IN ('reminder_before', 'due', 'reminder_after',
-                        'final_notice', 'suspend_assets')),
+  step                text NOT NULL CHECK (step IN ('reminder_before', 'due', 'overdue', 'reminder_after',
+                        'final_notice', 'suspend_assets')),        -- task 9.8: overdue, the status change
   scheduled_for       timestamptz NOT NULL,
   done_at             timestamptz,
-  outcome             text,                    -- sent, skipped_paid, failed
-  UNIQUE (invoice_id, step)
+  -- OQ-45: queued_for_staff when the pack doesn't suspend automatically. Task 9.8: superseded,
+  -- no_assets, skipped_void.
+  outcome             text CHECK (outcome IN ('sent', 'skipped_paid', 'skipped_void', 'superseded', 'queued_for_staff',
+                        'suspended', 'no_assets', 'failed')),
+  UNIQUE (invoice_id, step),
+  FOREIGN KEY (invoice_id, tenant_id) REFERENCES billing.invoices (id, tenant_id),  -- OQ-45
+  CHECK ((done_at IS NULL) = (outcome IS NULL)),                                   -- OQ-45
+  CHECK (outcome NOT IN ('queued_for_staff', 'suspended', 'no_assets') OR step = 'suspend_assets')  -- task 9.8
 );
 CREATE INDEX dunning_due ON billing.dunning_steps (scheduled_for) WHERE done_at IS NULL;
+
+CREATE TABLE billing.etims_devices (            -- task 9.10a: VASPRO's eTIMS device (OSCU) per country
+  country_code        char(2) PRIMARY KEY,
+  tin                 text NOT NULL CHECK (tin ~ '^[A-Z][0-9]{9}[A-Z]$'),   -- VASPRO's KRA PIN
+  branch_id           text NOT NULL CHECK (branch_id ~ '^[0-9]{2}$'),
+  device_serial       text NOT NULL CHECK (length(device_serial) BETWEEN 1 AND 100),
+  cmc_key_ciphertext  bytea NOT NULL,          -- KRA's communication key, sealed; never logged or returned
+  kms_key_id          text NOT NULL,
+  sdc_id              text,
+  mrc_no              text,
+  next_invoice_no     bigint NOT NULL DEFAULT 1 CHECK (next_invoice_no >= 1),   -- one sequence for invoices and credit notes
+  initialized_by      uuid NOT NULL,
+  initialized_at      timestamptz NOT NULL,
+  version             bigint NOT NULL DEFAULT 0
+);
 
 CREATE TABLE billing.etims_submissions (         -- Kenya: each invoice and credit note sent to KRA
   id                  uuid PRIMARY KEY,
@@ -1052,10 +1195,14 @@ CREATE TABLE billing.processed_events (          -- inbox: each consumed event i
 | One-off: setup fees, approved applications | As recurring | As recurring |
 | Usage (monthly) | No posting: revenue and VAT were posted at each settlement. It is the tax document for tokens already used, so it is issued as paid | None |
 | Top-up request (recurring top-up) | No posting and no VAT: a request to pay, not a tax invoice, because VAT is charged on use | Debit provider clearing; credit main wallet, like any top-up |
+| Void (OQ-45) | Only while nothing is paid: the opposite of the issue posting, type `reversal` with `reverses_id` the issue, key `invoice_void:<invoice>` | None |
+| Credit note (OQ-45) | Debit revenue and VAT payable; credit receivable for the unpaid part (`receivable_minor`), then the main wallet for any part already paid (`wallet_credit_minor`), key `credit_note:<id>` | None; money going back out of the wallet is a ledger reversal (§5) |
+
+The issue posting is a new ledger transaction type, **`invoice`** (OQ-45; Dr receivable, Cr revenue and VAT payable, key `invoice:<invoice>`). Revenue goes to the revenue account of the line's `revenue_code`: `ussd` for USSD codes, shared channels and extension ranges, `shortcode`, `sender_id`, and `plan` for plans (the last three new revenue codes, not accounts' services). A payment is type `invoice_payment`: from the main wallet `invoice_payment:wallet:<invoice>`, by Pay now or card `invoice_payment:<intent>` (payments posts it, Dr provider clearing, Cr receivable). Every posting is made after billing's own transaction commits, with a sweeper retrying what the ledger missed (as payments does, §7).
 
 **Why it is built this way**
 
-- **A rerun cannot double-bill.** Each invoice has a source\_key such as recurring:2026-11 that is unique per client, and the partial unique index on invoice\_lines stops an asset or plan being billed twice for the same period.
+- **A rerun cannot double-bill.** Each invoice has a source\_key such as recurring:2026-11 that is unique per client, and the exclusion constraint on invoice\_lines stops an asset or plan being billed twice for any part of a period (OQ-47).
 - **The register drives billing.** Applications (Part 3) creates the billable\_assets row when the client pays for an approved code and it goes live. Releasing the code ends it. An asset added mid-cycle is prorated on its first invoice (proposal from revision 2).
 - **Suspension is per asset.** The last dunning step suspends only the unpaid assets and emits asset.suspended, so USSD and Messaging stop serving those codes. Payment reactivates them at once.
 - **Issued invoices are never edited.** Corrections are credit notes with maker-checker. An invoice can be voided only before any payment and before KRA has accepted it.
@@ -1063,27 +1210,56 @@ CREATE TABLE billing.processed_events (          -- inbox: each consumed event i
 - **Usage accruals come from events.** Billing consumes the ledger's usage.posted events and records each event ID in processed\_events, so a redelivered event is never counted twice.
 - **Pay now links** carry a random token. Only its hash is stored, and the link stops working once the invoice is paid, voided or expired.
 
+**Phase 9 additions (OQ-45)**
+
+- **Billing profiles** are created from accounts' `tenant.created`: country from the event; currency and time zone from the country's pack; billing name the display name; billing day 1; billing email the account's `billing_email` when set, otherwise the email of the user who created the account (identity). Postpaid mode and credit limits are stored, not acted on (OQ-46).
+- **Live only.** Sandbox money (XTS, §12) is never billed: `usage.posted` events in sandbox are recorded as processed and ignored.
+- **The cycle.** A client is due when its local date reaches `next_bill_on`. Its recurring invoice for a cycle has `source_key` `recurring:<cycle start>` (the cycle's first day, `YYYY-MM-DD`), so a change of billing day starts a new key instead of colliding with the old one; the usage invoice is `usage:<YYYY-MM>` in the client's zone. Proration is daily (OD-09, OQ-48): a part-period is charged price × its days ÷ the days of the cycle it falls in (a yearly item's, the days of its item-year), rounded half up once on the price as quoted, then taxed as a whole line; the line's `proration` is that share to six places, for display. **Billed in advance (OQ-47):** an item is due on a cycle's invoice when its `next_bill_on` is on or before the cycle's start, so one that starts or falls due mid-cycle waits for the next cycle's invoice; a monthly item is billed in periods ending on billing days up to the cycle's end (a part-period first when out of step, then whole ones, missed cycles each their own line); a yearly item a year at a time from its own date; a released item up to `released_on`; suspended assets are still billed. Recurring top-ups go on their own `topup_request` invoice, `topup:<cycle start>`. When the cycle's invoice is no longer a draft, due items wait for the next cycle's invoice; a period already billed is skipped and logged.
+- **The run** claims `billing_runs.run_date` (the UTC date) at `BILLING_RUN_AT`; a run still `running` an hour after it started is taken over. Each client is billed in its own transaction under an advisory lock, and one client's failure is recorded in `errors` without stopping the others; a rerun bills only what's left, since invoices and lines are unique.
+- **Numbers:** `number_series` is seeded from each pack's prefixes (`VKE-INV-`, `VKE-CN-`, and `VKE-TR-` for top-up requests, which aren't tax documents and so have their own series, OQ-48), numbers zero-padded to six digits. A pack's new prefix applies to the next number. **The run issues what it bills at once**, numbered in the client's transaction (OQ-48).
+- **Issued, pending eTIMS.** In a country whose pack says `etims`, an issued invoice or credit note has `etims_status = 'pending'` and goes to the client (email and PDF) only once KRA accepts it, carrying KRA's number, signature and QR code. Submissions retry with backoff (`etims_next_attempt_at`), and staff are alerted after repeated failures. Usage invoices and credit notes go through it too. **An invoice's due date is set when it's delivered** (delivery plus the pack's payment terms), so nobody is chased for an invoice they haven't received. A line whose revenue code has no item code in the pack stops the submission.
+- **Usage invoices** are `paid` for what settled from wallets; any VAT left in the receivable (tax-exclusive pricing, §5) makes the invoice `partially_paid`, and dunning chases that part.
+- **Voiding** is allowed only while nothing is paid and before KRA has accepted it; after any payment, a credit note.
+- **Usage invoices as built (task 9.5, your answers of 7 Dec):** billing consumes `ledger.usage.posted` (durable `billing-usage`, then `billing.dead_letter.usage`). A batch counts in the month of its `window_start` in the client's zone, once (the inbox); its revenue, VAT, tokens, events and the VAT left in the receivable add to `usage_accruals`. Sandbox events are recorded and ignored; no profile yet, or another currency, is retried. **A batch for a month already invoiced goes to the next month not yet invoiced**, logged with its batch ID (the posting, and so the tax point, was at settlement). The daily run issues a month's invoice **from the 2nd of the next month** in the client's zone, under the client's lock: one line per service (`"SMS usage, November 2026"`, the tokens as the quantity, the line's net as its unit price since tokens are priced by lot), from the invoice series, eTIMS as the pack says, `paid_minor` the total less the receivable, so `paid` (with `paid_at`) or `partially_paid`. **No `invoice_payments` rows:** the settlements were the payments; a later payment of the receivable part gets one (9.7). A month with no usage gets no invoice.
+- **Paying from the main wallet as built (task 9.7-1, your answers of 7 Dec):** all or nothing, the invoice's whole balance, key `invoice_payment:wallet:<invoice>` (one per invoice: the wallet never pays one twice), Dr main wallet, Cr receivable; the ledger's BAL-4001 writes nothing. **Auto-pay** tries once (`invoices.auto_pay_attempted_at`), when a rental invoice's issue posting is in (or a usage invoice is issued with VAT still owed), for a profile with `auto_pay` and `main_wallet` among its sources; a wallet that can't pay it all leaves the invoice for Pay now, and dunning (9.8) retries. Never a top-up request. **By hand**, `payInvoiceFromWallet` (billing:manage, no step-up), posting a rental invoice's issue first if the sweeper hasn't. Each payment is an `invoice_payments` row (`auto_pay_wallet` or `wallet`, the ledger's transaction) under the invoice's lock, with `invoice.paid` or `invoice.partially_paid`. Clients read their invoices (`listInvoices`, `getInvoice`): lines, payments and what's still owed.
+- **Pay now as built (task 9.7-2, your answers of 7 Dec):** a link is 32 random bytes (base64url), only its SHA-256 in `pay_links`; **one active link per invoice** (`pay_links_one_active`; a new one revokes the old); it lives 30 days, stops when the invoice is paid (links marked `used`) or voided (`revoked`). Clients make one with `createInvoicePayLink` (billing:manage; the stored idempotency answer holds its URL as null, OQ-24); 9.10's email will too. **Billing's first gRPC API**, `ResolvePayLink` (proto/billing/v1, `BILLING_GRPC_ADDR`), answers payments' page as `billing_system`: the invoice in full while live, only its state otherwise (unknown, paid, void, expired, revoked), and stamps `last_opened_at`. **Payments' page** `/pay/i/{token}` and its public API (`/v1/payments/invoice-checkout/{token}`) push STK for **the balance rounded up to whole shillings** (your answer of 7 Dec; the page says so), 5 attempts a link; the intent has purpose `invoice`, the invoice and what it credits (`payment_intents.credits`). Payments posts it after commit keyed `invoice_payment:<intent>`, referenced by the collection notice: Dr provider clearing, Cr receivable (type `invoice_payment`), or Cr main wallet for a top-up request (type `topup`); once that's recorded it writes **`invoice_payment.posted`** (internal) in the same transaction. Billing consumes it (`billing-payments`, then `billing.dead_letter.payments`) once through its inbox, under the invoice's lock: what was owed is applied as a `pay_now` payment with the intent and the ledger's transaction; **an excess (the rounding, or a payment landing after a void) goes from the receivable to the main wallet**, type `adjustment`, key `invoice_overpayment:<intent>`, logged. **Not handled:** an STK payment whose C2B confirmation arrives first is credited to the main wallet as a top-up (4.5's rule), not to the invoice.
+- **Auto-pay by card as built (task 9.7b-1):** the profile's sources are tried in order; `card` names its saved card (`auto_pay_card_id`, given with the sources, exactly when they include card; checked as the account's own active card by payments when it charges). When the wallet can't pay it all (or isn't a source), billing writes **`card_charge.requested`** (internal) with the balance and what it credits, and marks the invoice tried, in one transaction; payments charges the card, merchant-initiated, **once per invoice** (key `auto_pay_card:<invoice>`), and answers with `invoice_payment.posted` (`source` **`auto_pay_card`**) when it's paid; a declined, removed, expired or foreign card answers nothing, leaving the invoice to Pay now. **A top-up request is auto-paid by card only**, never from the wallet it fills.
+- **Postings as built (task 9.6, your answers of 7 Dec):** the run posts each issued rental invoice once it commits, and a sweeper (`BILLING_POST_INTERVAL`, every replica) posts what the ledger missed, finding invoices as `billing_system` and recording each posting in the client's transaction (`ledger_transaction_id`, then `void_transaction_id`, each once). Revenue lines are summed per revenue code, VAT per tax code (the ledger's `entries.tax_code`). Usage invoices and top-up requests are never posted. **Voiding is staff only**, with step-up and a reason (`voided_by`, a CHECK ties it to the status), no maker-checker; a paid, credited, KRA-accepted or already void invoice is VAL-4014. The void posting names what it reverses (`PostTransaction.reverses_transaction_id`), and **the ledger checks** it is the client's own `invoice` posting, not yet reversed, and that the lines are its exact mirror. An invoice voided before its issue was posted gets both postings, the issue first; `void_transaction_id` needs `ledger_transaction_id` (a CHECK).
+- **Credit notes** are raised by one staff member and approved by another with step-up (§5's reversal rules); never more than the invoice's total less what's already credited.
+- **Delivery as built (task 9.10b, your answers of 7 Dec):** a sweep on every replica (`BILLING_DELIVERY_INTERVAL`) takes each issued invoice (not void) and issued credit note not yet delivered whose eTIMS status is accepted or not required, oldest first, and **under the document's lock** (`FOR UPDATE SKIP LOCKED`, so two sweeps never both send it): renders its page (one self-contained HTML page: VASPRO as seller, its KRA PIN from the eTIMS device; the buyer as billed at issue; the lines with their periods; net, VAT and total; for an invoice, what's paid, credited and owed; **KRA's control-unit number, receipt, internal data and signature, and a QR code of KRA's verification link**, provisional), has **Gotenberg** turn it into a PDF, **stores it sealed** (Envelope, key `billing-documents`) in object storage at `invoices/<tenant>/<id>.pdf` or `credit-notes/<tenant>/<id>.pdf` (`pdf_object_key`; tax records, no expiry), and **emails it** to the billing email, the PDF attached and, for an invoice still owed, **a fresh Pay now link** (the old one revoked). Only then is it **delivered**: an invoice **falls due its client's payment terms on** (the pack's, copied to the profile; KE 7 days) in the client's zone, which is what starts dunning; **`invoice.issued`** or **`credit_note.issued`** goes out in the same transaction. A render, storage or email that fails rolls it all back (no link, due date or event) and the next sweep tries again, with an alert (`billing_delivery_failed`); a commit failing after the email could send it twice (rare). Titles: a tax invoice once KRA accepted it, else an invoice; a credit note; **a top-up request, never a tax document**. Clients download a delivered document's PDF (`getInvoicePdf`, `getCreditNotePdf`, billing:read). **To confirm:** KRA's verification link's form, VASPRO's legal name (`BILLING_SELLER_NAME`), and finance's sign-off of sample PDFs (the exit gate).
+- **eTIMS as built (task 9.10a, your answers of 7 Dec), provisional:** KRA's **OSCU** API, built from KRA's specification and tested against a fake speaking it; a nightly job tries KRA's sandbox once its secrets exist (Phase 9's exit gate). **VASPRO's device per country** (`billing.etims_devices`: its KRA PIN, branch, serial and KRA's communication key, sealed with Envelope under `billing-etims-devices`), initialised by staff with `vaspro billing etims-init` (initialising again keeps its numbers). **Its invoice numbers are one gapless sequence across invoices and credit notes**, taken once per document under the device's lock and kept on the document (`etims_invoice_no`), so a retry resends the same sale. A sweep (`BILLING_ETIMS_INTERVAL`, every replica) submits each rental, one-off and usage invoice and credit note whose `etims_status` is pending and whose next attempt is due: **an invoice as a sale, a credit note as a refund naming its invoice's number** (once the invoice is accepted; until then it waits 5 minutes at a time); items carry the pack's item code per revenue line, KRA's tax type (B 16%, E 8%, C 0%) and the line with its VAT as KRA's taxable amount; the buyer's PIN from the invoice's bill-to when there is one. **Accepted:** KRA's number (`<control unit>/<receipt>`), signature and receipt (`etims_receipt`), kept for the PDF (9.10b). **KRA refusing it, or a line whose revenue code has no item code,** marks it `failed` with an alert (`billing_etims_failed`) for staff. **No answer** (down, a timeout, or KRA's 999) is tried again after 1, 5 and 15 minutes, then hourly, and fails 24 hours after the first attempt. A country with no device waits an hour at a time (`billing_etims_no_device`). Every attempt is in `etims_submissions` (the request without the key, KRA's answer, the outcome). Staff list failures and resubmit one with a fresh step-up. Accepted documents keep KRA's number, signature, receipt and the device number (CHECKs). **To confirm against KRA:** the item classification code (the pack's code is sent as both item and classification code), KRA's answer to a sale number used twice, the payment type (07) and refund reason (06) sent, and how KRA rounds tax per item.
+- **Credit notes as built (task 9.9, your answers of 7 Dec):** raised by staff with a fresh step-up and a reason, **by invoice line** (its number and the net credited; **its VAT the line's own share, rounded half up, and all of what's left of a line's net taking all of what's left of its VAT**), at most what's left of each line once issued and pending notes are counted, under the invoice's lock: a rental, one-off or usage invoice, issued and not void, **never a top-up request** (VAL-4014; over what's left VAL-4034). **Approved** by another staff member with a fresh step-up (the maker VAL-4013), **at or above the pack's `ledger.reversal_finance_lead_minor` only by a finance lead** (none set: always; AUTH-4026); rejected with a reason. At approval, under the invoice's lock: checked again against issued notes; numbered from the credit note series; eTIMS pending as the pack says; **split: what's still owed first (`receivable_minor`), the rest back to the main wallet (`wallet_credit_minor`)**; the invoice's `credited_minor` takes the whole credit and `paid_minor` drops by the wallet's part, so paid and credited never pass the total; **an invoice left owing nothing is `paid`**, its links used and dunning's holds released. **Posted after commit** (and by the posting sweeper), type `refund`, key `credit_note:<id>`: Dr revenue per revenue code and tax payable per tax code, Cr receivable, Cr main wallet; a rental invoice's credit waits for its issue posting. Staff list notes by status across clients; clients read their issued notes and see them on the invoice; `credit_note.issued` goes with delivery (9.10). Money leaving the wallet is a ledger reversal.
+- **Dunning as built (task 9.8, your answers of 7 Dec):** a sweep on every replica (`BILLING_DUNNING_INTERVAL`, 5 minutes) gives each open rental, one-off or usage invoice **with a due date** (set at delivery, 9.10) its steps from its pack's days, **each at 09:00 in the client's zone on its day**, and **`overdue` at the start of the day after the due date** (the status, and `invoice.overdue` to the client). **Top-up requests aren't chased.** Each invoice's due steps run in its client's transaction under its lock, once: a paid or void invoice's steps are `skipped_paid` or `skipped_void`; of reminders due at once only the latest is sent, earlier ones `superseded`. **Reminders** go to the billing email (SMTP, `BILLING_SMTP_ADDR`, `BILLING_EMAIL_FROM`) with what's owed, the due date in the client's zone and **a fresh Pay now link** (revoking the last; only its hash is kept), at most once: the step is claimed in the transaction and a failed email is recorded `failed`, not sent again. **Auto-pay is tried again** at the due date's and the final notice's steps, before the email: the main wallet, then the saved card (`card_charge.requested` gains `attempt`, the step; payments charges once per invoice and attempt, `auto_pay_card:<invoice>:<step>`). **The suspension step** takes the unreleased assets the invoice bills that nothing holds yet; an invoice with none is `no_assets`. **An asset names the invoice holding it** (`suspension_invoice_id`) while queued or suspended. **Paying (any route) or voiding the invoice releases its holds at once:** another open invoice past its suspension step that bills the asset holds it instead; otherwise it leaves the queue, or is reactivated with `asset.reactivated`. **Staff** read the queue across clients (oldest first, with the invoice's number and balance) and confirm (`asset.suspended`, naming them) or dismiss each asset, with a fresh step-up and a reason, in an audit line; an asset not queued is **VAL-4033**.
+- **Suspension queue.** At the `suspend_assets` step, a country whose pack has `auto_suspend` false puts each unpaid asset of the invoice in staff's due-for-suspension queue (`suspension_due_at`, `suspension_invoice_id`, outcome `queued_for_staff`) and emits `asset.due_for_suspension`; a staff member confirms the suspension. With `auto_suspend` true the asset is suspended at once. Paying the invoice clears the queue entry or reactivates the asset at once.
+- **Auto-pay** tries the main wallet, all or nothing, then a saved card (`card` in the profile's sources with `auto_pay_card_id`, task 9.7b); a recurring top-up's request is never paid from the wallet. Anything auto-pay can't pay falls back to the Pay now email.
+- **The asset register** is fed by `billable_asset.activated` and `billable_asset.released` (with `asset_type`), which Applications and USSD will publish on their own streams (`applications.billable_asset.*`, `ussd.billable_asset.*`; billing waits for them), and by a staff route until they exist (step-up, `source_type = staff`, an audit line; OQ-50). Each event applies once; an activation for an account with no billing profile yet, or a fee in another currency, is retried and then dead-lettered (`billing.dead_letter.assets`). A fee is fixed at activation: a new fee is a release and a new activation. A release is on or after billing started; the run never bills after `released_on`, and a period already billed isn't credited automatically (a credit note, 9.9). Clients read their register.
+- **Plans** are billed; granting a plan's included tokens is deferred, and no plan with included tokens is sold until it exists (staff can't enter one).
+- **Plans by maker-checker (OQ-49):** a version is entered pending by one staff member and approved or rejected by another with step-up; two active versions of one code never overlap (an exclusion constraint), so a new price waits for the old version to end. Clients see the active versions in force for their country. **Existing subscriptions keep their version** until staff move them; new ones take the version in force.
+- **Subscriptions (OQ-49):** a plan is billed in advance from the day it's taken (its first invoice carries that part-cycle); a **recurring top-up is billed whole, once per cycle, for the current cycle only**, never prorated, from the next billing day, more than 0 and at most the country's API top-up maximum. Only recurring top-ups pause; a resumed one is requested from the next billing day. Cancelling stops billing; nothing already billed is refunded (a credit note is staff's).
+- **Profiles' changes:** the billing email and auto-pay need a fresh step-up (they redirect invoices or money); the billing day, name, tax PIN and address don't. A new billing day applies from the next cycle.
+
 **Events**
 
 | Event | When |
 | --- | --- |
-| invoice.issued | Numbered, stored as PDF and sent |
+| invoice.issued | Numbered, accepted by eTIMS where required, stored as PDF and sent to the client |
 | invoice.paid, invoice.partially\_paid | A payment is allocated |
 | invoice.overdue | Unpaid after the due date |
 | invoice.voided | Voided before any payment |
 | credit\_note.issued | Issued, and accepted by eTIMS in Kenya |
 | asset.billing\_started, asset.released | An asset enters or leaves the register |
 | asset.suspended, asset.reactivated | Dunning suspension, and payment |
+| asset.due\_for\_suspension | Internal (OQ-45): put in staff's queue; not sent to clients |
 | billing.run\_completed | The daily run finished, with counts and errors |
 
-Billing consumes usage.posted and reversal.posted from the ledger, application.paid from Applications, and payment\_intent.succeeded from Payments.
+Billing consumes `tenant.created` from accounts, `usage.posted` and `reversal.posted` from the ledger, `billable_asset.activated` and `billable_asset.released` from Applications and USSD (OQ-45, replacing `application.paid`), and `payment_intent.succeeded` from Payments.
 
 **From v3**
 
 | v3 table or column | v4 | Notes |
 | --- | --- | --- |
-| invoices (description, amount, balance, quantity, status, service\_id, payment\_id, completed\_on) | invoices plus one invoice\_lines row each | Open v3 invoices come across with their unpaid balance; paid ones as read-only history. v3 invoices carry no tax lines, so imported ones are marked as pre-v4 |
-| invoice\_status | invoice\_payments | One row per v3 payment reference |
+| invoices (description, amount, balance, quantity, status, service\_id, payment\_id, completed\_on) | invoices plus one invoice\_lines row each | Open v3 invoices come across with their unpaid balance; paid ones as read-only history. v3 invoices carry no tax lines, so imported ones are marked as pre-v4. **Task 9.11, designed in ADR 0017** (built with the export; the columns to confirm, OQ-52): kind `one_off`, number `V3-<id>`, source key `v3:<id>`, eTIMS not required, a line of item type `v3` with its revenue code and no tax code; an open balance posted Dr receivable, Cr `migration_clearing`, due at cut-over plus payment terms; delivery and posting skip pre-v4 invoices; voiding refused (credit notes post to `migration_clearing`); post-paid clients refused until OQ-46 |
+| invoice\_status | v3\_invoice\_payments (ADR 0017) | One row per v3 payment reference; not `invoice_payments`, which needs a v4 ledger transaction |
 | client\_billingmode | billing\_profiles.mode | Prepaid or postpaid |
 | Code and sender ID fees charged through transactions (reference types 5 and 6) | billable\_assets | Created during the Applications migration (Part 3) for every live code |
 
@@ -1131,7 +1307,9 @@ CREATE TABLE payments.rail_credentials (         -- KMS envelope-encrypted; neve
   rail_account_id     uuid NOT NULL REFERENCES payments.rail_accounts (id),
   tenant_id           uuid,
   kind                text NOT NULL CHECK (kind IN ('app_key', 'app_secret', 'passkey',
-                        'initiator_name', 'initiator_password', 'api_key', 'certificate')),
+                        'initiator_name', 'initiator_password', 'api_key', 'certificate',
+                        -- task 9.7b-2: the card providers' merchant credentials
+                        'secret_key', 'consumer_key', 'consumer_secret', 'ipn_id', 'company_token', 'service_type')),
   ciphertext          bytea NOT NULL,
   kms_key_id          text NOT NULL,
   fingerprint         bytea NOT NULL,          -- keyed hash, to compare without decrypting
@@ -1434,6 +1612,42 @@ CREATE TABLE payments.provider_floats (          -- VASPRO's prepaid balance wit
 - **Row-level security with VASPRO's paybill.** Notices on VASPRO's paybill have no owner until matched, so their policy also checks matched\_tenant\_id. Staff reach unmatched ones through a separate operations role.
 - **Reconciliation runs daily per rail account.** For client accounts it proves that every payout and collection VASPRO relayed is real. For VASPRO's paybill it also checks provider clearing in the ledger.
 - **Balances on client shortcodes** are polled within the rail's limits, so the dashboard can warn before a payout fails and section 10 of the design doc can alert on a low balance.
+
+**Card payments (task 9.7b, OQ-45)**
+
+Cards are taken only on the provider's hosted page or by redirect: no card number, CVV or expiry ever reaches VASPRO. A payment is applied only after VASPRO asks the provider itself (`VerifyPayment`) or receives its signed webhook, never on the redirect alone. The providers are DPO, Pesapal and Paystack behind one port, chosen by configuration, plus a fake for tests and sandbox (outcomes by the amount's last digit). A saved card is the provider's reusable token, kept sealed, with only what's needed to show it:
+
+```sql
+CREATE TABLE payments.card_payment_methods (     -- a card a client saved for auto-pay
+  id                  uuid PRIMARY KEY,
+  tenant_id           uuid NOT NULL,
+  environment         text NOT NULL CHECK (environment IN ('live', 'sandbox')),
+  provider            text NOT NULL CHECK (provider IN ('dpo', 'pesapal', 'paystack', 'fake')),
+  token_ciphertext    bytea NOT NULL,          -- the provider's reusable token, sealed with Envelope
+  kms_key_id          text NOT NULL,
+  brand               text NOT NULL,           -- visa, mastercard ...
+  last4               char(4) NOT NULL CHECK (last4 ~ '^[0-9]{4}$'),
+  exp_month           smallint NOT NULL CHECK (exp_month BETWEEN 1 AND 12),
+  exp_year            smallint NOT NULL CHECK (exp_year BETWEEN 2000 AND 2100),
+  first_intent_id     uuid NOT NULL,           -- the customer-initiated, 3-D Secure payment that saved it
+  consented_by        uuid NOT NULL,           -- the user who ticked "save card for auto-pay"
+  payer_email         text,                    -- task 9.7b-2: the customer the provider saved it under (Paystack charges by it)
+  consented_at        timestamptz NOT NULL,
+  status              text NOT NULL CHECK (status IN ('active', 'removed', 'expired')),
+  removed_at          timestamptz,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (id, tenant_id),
+  UNIQUE (first_intent_id),                    -- task 9.7b-1: one card from one payment
+  CHECK ((status = 'removed') = (removed_at IS NOT NULL)),
+  CHECK (environment = 'sandbox' OR provider <> 'fake'),   -- the fake never holds a live card
+  CHECK (environment = 'live' OR provider = 'fake')        -- sandbox never reaches a real provider
+);
+CREATE INDEX card_payment_methods_tenant ON payments.card_payment_methods (tenant_id) WHERE status = 'active';
+```
+
+Pay now on VASPRO's invoices (task 9.7-2): an intent of purpose `invoice` names its invoice and `credits` (`receivable`, or `main_wallet` for a top-up request; a CHECK ties it to the purpose), and its key starts with a hash of the link's token, which scopes the link's attempts and payments without asking billing. **Card payments as built (task 9.7b-1, OQ-51):** a card intent has `card_provider`, `provider_reference` (unique per provider), **`fee_minor`** (what the payer pays on top where VASPRO adds the provider's fee, from the pack's `cards` rates; 0 where the provider adds its own, as Paystack does), `save_card` with `requested_by` (the consenting user), or `card_payment_method_id` for auto-pay's charge of a saved card; CHECKs tie each to `method = 'card'`. **Booked as a pass-through:** the payer pays the amount plus the fee; the notice and the ledger carry only the base amount, credited from the provider's card rail (`card_dpo`, `card_pesapal`, `card_paystack`, VASPRO's merchant account on each). A payment is applied only once VASPRO has asked the provider (`VerifyPayment`): on the provider's notification (`/v1/payments/callbacks/cards/{provider}/{token}`, the path token, then the provider's signature where it signs), on the payer's return (`/pay/card/return/{intent}`), or by the sweep after 30 minutes; a different amount than asked opens `amount_mismatch`. One live provider for new payments (`PAYMENTS_CARD_PROVIDER`); a saved card is charged through the provider that saved it. Card intents are `payment_intents` with method `card`, carrying the provider's reference; the first payment is customer-initiated with explicit consent and 3-D Secure, and later auto-pay charges reuse the token (merchant-initiated). Currency is KES now; the table and intents carry a currency code, so USD needs no schema change. Billing's profile names the card by `auto_pay_card_id`.
+
+**The providers' adapters as built (task 9.7b-2, OQ-51), each provisional until a sandbox exchange is captured:** Paystack (REST, amounts in the subunit; webhooks signed with HMAC-SHA512 of the body under the secret key; **with fees passed to the customer, `requested_amount` is what VASPRO receives**; the only provider that saves cards, as an authorization code with the customer's email, `payer_email`, which a merchant-initiated charge names again), Pesapal API 3.0 (a five-minute token; decimal amounts, written from minor units as text; orders name the registered IPN; its unsigned IPN, by GET or POST, is answered with the JSON it expects; refunds by the payment's confirmation code; saves no cards) and DPO (XML API v6; createToken with the final amount, VASPRO's fee in it; its unsigned notification is answered in XML; saves no cards). **Every provider is sent the payer's email:** the signed-in user's (from identity) for a dashboard top-up, the account's billing email (from billing's `ResolvePayLink`, never shown on the page) for Pay now. **Merchant credentials** are `rail_credentials` of the card rail's merchant account (`account_type` merchant), sealed like Daraja's: Paystack `secret_key`; Pesapal `consumer_key`, `consumer_secret` and `ipn_id` (stored by the ops CLI's `register-card-notifications`, never typed in); DPO `company_token` and `service_type`. An account goes active only after a harmless call with them (Paystack's balance, Pesapal's token, DPO's verifyToken of a token that can't exist). A provider is configured by its API's URL (`PAYSTACK_BASE_URL`, `PESAPAL_BASE_URL`, `DPO_BASE_URL`).
 
 **Events**
 

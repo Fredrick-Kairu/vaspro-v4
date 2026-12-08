@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -50,9 +51,52 @@ type Pack struct {
 	SMS *SMS
 	// RateCards are the standard rate cards the ledger syncs (task 7.6).
 	RateCards []RateCard
+	// Cards are the card providers' fee rules (task 9.7b); nil: no cards.
+	Cards *Cards
 	// APITopups are the guardrails on live API top-ups (task 8.2c-2); nil
 	// when the country takes none.
 	APITopups *APITopups
+	// Billing is billing and invoicing here (task 9.0); nil when the
+	// country isn't billed yet.
+	Billing *Billing
+}
+
+// BillingRevenueLines are the revenue lines an invoice line belongs to,
+// each with its own tax authority item code (OQ-45).
+var BillingRevenueLines = []string{"sms", "sender_id", "ussd", "shortcode", "plan"}
+
+// Billing is a country's billing rules (task 9.0, OQ-45).
+type Billing struct {
+	// PaymentTermsDays is the days from issue to due.
+	PaymentTermsDays int
+	Dunning          Dunning
+	// AutoSuspend suspends unpaid assets at the suspension step; false
+	// queues them for staff to confirm.
+	AutoSuspend      bool
+	InvoicePrefix    string
+	CreditNotePrefix string
+	// TopupRequestPrefix numbers recurring top-up requests, which aren't
+	// tax documents (OQ-48).
+	TopupRequestPrefix string
+	// ETIMS: invoices and credit notes go through KRA's eTIMS first.
+	ETIMS bool
+	// ItemCodes holds the revenue lines whose code finance has supplied.
+	ItemCodes map[string]string
+}
+
+// ItemCode is a revenue line's tax authority item code, if supplied.
+func (b *Billing) ItemCode(line string) (string, bool) {
+	c, ok := b.ItemCodes[line]
+	return c, ok
+}
+
+// Dunning is the days around the due date for each step; a reminder also
+// goes on the due date.
+type Dunning struct {
+	ReminderBeforeDays int `json:"reminder_before_days"`
+	ReminderAfterDays  int `json:"reminder_after_days"`
+	FinalNoticeDays    int `json:"final_notice_days"`
+	SuspendAfterDays   int `json:"suspend_after_days"`
 }
 
 // APITopups bounds live top-ups an API client starts (OQ-38): at most
@@ -60,6 +104,53 @@ type Pack struct {
 type APITopups struct {
 	MaxAmountMinor int64
 	PerHour        int
+}
+
+// Cards are a country's card providers (task 9.7b, OQ-51).
+type Cards struct {
+	Providers []CardProvider
+}
+
+// CardProvider is how a card provider's fee reaches the client: the
+// provider adds it at checkout, or VASPRO adds FeeBPS of the base amount
+// (rounded up) plus FeeFixedMinor before creating the payment. A nil
+// rate is one finance hasn't supplied yet.
+type CardProvider struct {
+	Code            string
+	Rail            string
+	ProviderAddsFee bool
+	FeeBPS          *int64
+	FeeFixedMinor   *int64
+}
+
+// Provider is a provider's rules, if the country has it.
+func (c *Cards) Provider(code string) (CardProvider, bool) {
+	if c == nil {
+		return CardProvider{}, false
+	}
+	for _, p := range c.Providers {
+		if p.Code == code {
+			return p, true
+		}
+	}
+	return CardProvider{}, false
+}
+
+// Fee is what VASPRO adds to a card payment of amountMinor through the
+// provider: 0 where the provider adds its own. ok is false for a
+// provider the country doesn't have, one whose rate isn't known yet, or
+// an amount too large to work out exactly.
+func (c *Cards) Fee(code string, amountMinor int64) (fee int64, ok bool) {
+	p, found := c.Provider(code)
+	switch {
+	case !found || amountMinor <= 0:
+		return 0, false
+	case p.ProviderAddsFee:
+		return 0, true
+	case p.FeeBPS == nil || p.FeeFixedMinor == nil || amountMinor > math.MaxInt64/10000:
+		return 0, false
+	}
+	return (amountMinor**p.FeeBPS+9999)/10000 + *p.FeeFixedMinor, true
 }
 
 // RateCard is how many tokens one event of a service uses (task 7.6).
@@ -220,6 +311,25 @@ type jsonPack struct {
 		MaxAmountMinor int64 `json:"max_amount_minor"`
 		PerHour        int   `json:"per_hour"`
 	} `json:"api_topups"`
+	Cards *struct {
+		Providers []struct {
+			Code            string `json:"code"`
+			Rail            string `json:"rail"`
+			ProviderAddsFee bool   `json:"provider_adds_fee"`
+			FeeBPS          *int64 `json:"fee_bps"`
+			FeeFixedMinor   *int64 `json:"fee_fixed_minor"`
+		} `json:"providers"`
+	} `json:"cards"`
+	Billing *struct {
+		PaymentTermsDays   int                `json:"payment_terms_days"`
+		Dunning            Dunning            `json:"dunning"`
+		AutoSuspend        bool               `json:"auto_suspend"`
+		InvoicePrefix      string             `json:"invoice_prefix"`
+		CreditNotePrefix   string             `json:"credit_note_prefix"`
+		TopupRequestPrefix string             `json:"topup_request_prefix"`
+		ETIMS              bool               `json:"etims"`
+		ItemCodes          map[string]*string `json:"item_codes"`
+	} `json:"billing"`
 	RateCards []struct {
 		Service        string `json:"service"`
 		Operator       string `json:"operator"`
@@ -336,7 +446,17 @@ func Parse(schemaJSON, packYAML []byte) (*Pack, error) {
 	if a := jp.APITopups; a != nil {
 		apiTopups = &APITopups{MaxAmountMinor: a.MaxAmountMinor, PerHour: a.PerHour}
 	}
+	billing, err := parseBilling(jp)
+	if err != nil {
+		return nil, err
+	}
+	cards, err := parseCards(jp, rails)
+	if err != nil {
+		return nil, err
+	}
 	return &Pack{
+		Billing:     billing,
+		Cards:       cards,
 		APITopups:   apiTopups,
 		Ledger:      Ledger{ReversalFinanceLeadMinor: jp.Ledger.ReversalFinanceLeadMinor},
 		Rails:       rails,
@@ -501,4 +621,67 @@ func validateYAML(schemaJSON, doc []byte, what string) ([]byte, error) {
 		return nil, fmt.Errorf("packs: %s failed schema validation: %w", what, err)
 	}
 	return docJSON, nil
+}
+
+// parseBilling checks what the schema can't: the steps after the due date
+// in order, and a prefix of its own for each document type.
+func parseBilling(jp jsonPack) (*Billing, error) {
+	b := jp.Billing
+	if b == nil {
+		return nil, nil
+	}
+	d := b.Dunning
+	if d.FinalNoticeDays <= d.ReminderAfterDays || d.SuspendAfterDays <= d.FinalNoticeDays {
+		return nil, fmt.Errorf("packs: billing.dunning steps after the due date must come in order (%d, %d, %d days)",
+			d.ReminderAfterDays, d.FinalNoticeDays, d.SuspendAfterDays)
+	}
+	if b.InvoicePrefix == b.CreditNotePrefix || b.InvoicePrefix == b.TopupRequestPrefix || b.CreditNotePrefix == b.TopupRequestPrefix {
+		return nil, fmt.Errorf("packs: billing's three prefixes must differ (%q, %q, %q)", b.InvoicePrefix, b.CreditNotePrefix, b.TopupRequestPrefix)
+	}
+	codes := make(map[string]string)
+	for line, c := range b.ItemCodes {
+		if c != nil {
+			codes[line] = *c
+		}
+	}
+	return &Billing{
+		PaymentTermsDays: b.PaymentTermsDays, Dunning: d, AutoSuspend: b.AutoSuspend,
+		InvoicePrefix: b.InvoicePrefix, CreditNotePrefix: b.CreditNotePrefix, TopupRequestPrefix: b.TopupRequestPrefix,
+		ETIMS: b.ETIMS, ItemCodes: codes,
+	}, nil
+}
+
+// parseCards checks what the schema can't: each provider once, its rail
+// one of the pack's card rails, and a rate exactly when VASPRO adds the
+// fee (null until finance supplies it, task 9.7b).
+func parseCards(jp jsonPack, rails []Rail) (*Cards, error) {
+	if jp.Cards == nil {
+		return nil, nil
+	}
+	out := &Cards{}
+	seen := map[string]bool{}
+	for _, p := range jp.Cards.Providers {
+		if seen[p.Code] {
+			return nil, fmt.Errorf("packs: card provider %s listed twice", p.Code)
+		}
+		seen[p.Code] = true
+		var rail *Rail
+		for i := range rails {
+			if rails[i].Code == p.Rail {
+				rail = &rails[i]
+			}
+		}
+		if rail == nil || rail.Kind != "card" {
+			return nil, fmt.Errorf("packs: card provider %s's rail %s isn't one of the pack's card rails", p.Code, p.Rail)
+		}
+		if (p.FeeBPS == nil) != (p.FeeFixedMinor == nil) {
+			return nil, fmt.Errorf("packs: card provider %s's fee needs both its rate and its fixed part, or neither", p.Code)
+		}
+		if p.ProviderAddsFee && p.FeeBPS != nil {
+			return nil, fmt.Errorf("packs: card provider %s adds its own fee, so it has no rate here", p.Code)
+		}
+		out.Providers = append(out.Providers, CardProvider{Code: p.Code, Rail: p.Rail, ProviderAddsFee: p.ProviderAddsFee,
+			FeeBPS: p.FeeBPS, FeeFixedMinor: p.FeeFixedMinor})
+	}
+	return out, nil
 }

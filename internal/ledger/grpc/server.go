@@ -63,7 +63,7 @@ func (s *Server) PostTransaction(ctx context.Context, req *ledgerv1.PostTransact
 	for _, l := range res.Lines {
 		out.Lines = append(out.Lines, &ledgerv1.PostedLine{
 			AccountId: l.AccountID.String(), Account: accountRef(l.Line.Account),
-			Direction: string(rune(l.Line.Direction)), AmountMinor: l.Line.AmountMinor,
+			Direction: string(rune(l.Line.Direction)), AmountMinor: l.Line.AmountMinor, TaxCode: l.Line.TaxCode,
 		})
 	}
 	return out, nil
@@ -433,9 +433,14 @@ func postRequest(tenant *uuid.UUID, p *ledgerv1.Posting) (app.PostRequest, error
 	if err != nil {
 		return app.PostRequest{}, err
 	}
+	voids, err := optionalUUID("reverses_transaction_id", p.GetReversesTransactionId())
+	if err != nil {
+		return app.PostRequest{}, err
+	}
 	req := app.PostRequest{
 		TenantID: tenant, IdempotencyKey: p.GetIdempotencyKey(), Type: domain.TxnType(p.GetType()),
 		Description: p.GetDescription(), ReferenceType: p.GetReferenceType(), ReferenceID: refID, CreatedBy: createdBy,
+		Voids: voids,
 	}
 	for i, l := range p.GetLines() {
 		if len(l.GetDirection()) != 1 {
@@ -443,6 +448,7 @@ func postRequest(tenant *uuid.UUID, p *ledgerv1.Posting) (app.PostRequest, error
 		}
 		req.Lines = append(req.Lines, domain.Line{
 			Account: accountKey(l.GetAccount()), Direction: domain.Side(l.GetDirection()[0]), AmountMinor: l.GetAmountMinor(),
+			TaxCode: l.GetTaxCode(),
 		})
 	}
 	return req, nil

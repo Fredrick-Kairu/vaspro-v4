@@ -22,7 +22,7 @@
 # never printed.
 set -eu
 
-SERVICES="identity accounts ledger payments webhooks contacts messaging"
+SERVICES="identity accounts ledger payments webhooks contacts messaging billing"
 MIGRATIONS_DIR="${MIGRATIONS_DIR:-/app/migrations}"
 
 for svc in $SERVICES; do
@@ -106,6 +106,8 @@ GRANT webhooks_service TO webhooks_app;
 GRANT contacts_service TO contacts_app;
 -- Messaging (task 7.1): messaging_service reaches messaging_system itself.
 GRANT messaging_service TO messaging_app;
+-- Billing (task 9.1): billing_service reaches billing_system itself.
+GRANT billing_service TO billing_app;
 SQL
 
 if [ -n "${CLICKHOUSE_URL:-}" ]; then

@@ -25,6 +25,42 @@ import (
 // the consumer key and secret, and the STK passkey.
 var darajaCredentialKinds = []string{"app_key", "app_secret", "passkey"}
 
+// cardCredentialKinds are each card provider's merchant credentials
+// (task 9.7b-2): what staff set, and what the account needs before it
+// can be verified. Pesapal's ipn_id is stored by
+// RegisterCardNotifications, never typed in.
+var cardCredentialKinds = map[string]struct{ set, required []string }{
+	"paystack": {set: []string{"secret_key"}, required: []string{"secret_key"}},
+	"pesapal":  {set: []string{"consumer_key", "consumer_secret"}, required: []string{"consumer_key", "consumer_secret", "ipn_id"}},
+	"dpo":      {set: []string{"company_token", "service_type"}, required: []string{"company_token", "service_type"}},
+}
+
+// cardProviderOfRail is the card provider a rail belongs to, from the
+// packs' card rules (card_paystack is Paystack's in KE).
+func (s *Service) cardProviderOfRail(rail string) (string, bool) {
+	for _, pk := range s.packs {
+		if pk.Cards == nil {
+			continue
+		}
+		for _, p := range pk.Cards.Providers {
+			if p.Rail == rail {
+				return p.Code, true
+			}
+		}
+	}
+	return "", false
+}
+
+// credentialKinds are what staff may set on a rail's account and what
+// it needs to be verified.
+func (s *Service) credentialKinds(rail string) (set, required []string) {
+	if code, ok := s.cardProviderOfRail(rail); ok {
+		k := cardCredentialKinds[code]
+		return k.set, k.required
+	}
+	return darajaCredentialKinds, darajaCredentialKinds
+}
+
 // RailAccount is a rail account as the ops CLI sees it.
 type RailAccount struct {
 	ID          uuid.UUID
@@ -92,8 +128,12 @@ func (s *Service) AddRailAccount(ctx context.Context, req AddRailAccountRequest)
 		if err != nil {
 			return fmt.Errorf("app: loading rail: %w", err)
 		}
+		accountType := "paybill"
+		if rail.Kind == "card" {
+			accountType = "merchant" // a card provider's merchant account (task 9.7b-2)
+		}
 		row, err := q.CreateRailAccount(ctx, store.CreateRailAccountParams{
-			ID: id, RailCode: rail.Code, AccountType: "paybill", Number: number, DisplayName: name,
+			ID: id, RailCode: rail.Code, AccountType: accountType, Number: number, DisplayName: name,
 			Uses: []string{"vaspro_topups"}, Status: "pending_verification",
 			CreatedBy: pgtype.UUID{Bytes: staff, Valid: true},
 		})
@@ -119,40 +159,52 @@ func (s *Service) SetRailCredential(ctx context.Context, req SetRailCredentialRe
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(darajaCredentialKinds, req.Kind) {
-		return fmt.Errorf("%w: kind must be one of %v", ErrValidation, darajaCredentialKinds)
-	}
-	if len(req.Secret) == 0 {
+	return s.storeCredential(ctx, staff, req.RailAccountID, req.Kind, req.Secret, true)
+}
+
+// storeCredential seals and stores one credential, retiring the one it
+// replaces, and returns the account to pending. byStaff: the kind must
+// be one staff set (not a registered ID).
+func (s *Service) storeCredential(ctx context.Context, staff, railAccountID uuid.UUID, kind string, secret []byte, byStaff bool) error {
+	if len(secret) == 0 {
 		return fmt.Errorf("%w: the credential is empty", ErrValidation)
 	}
 	if s.kms == nil || len(s.fpKey) == 0 {
 		return errors.New("app: no KMS or fingerprint key for credentials")
 	}
-	sealed, err := vascrypto.NewEnvelope(s.kms).Seal(ctx, CredentialsKMSKeyID, req.Secret)
+	sealed, err := vascrypto.NewEnvelope(s.kms).Seal(ctx, CredentialsKMSKeyID, secret)
 	if err != nil {
 		return fmt.Errorf("app: sealing the credential: %w", err)
 	}
-	fingerprint := vascrypto.HMACSign(s.fpKey, req.Secret)
+	fingerprint := vascrypto.HMACSign(s.fpKey, secret)
 	id, err := ids.New()
 	if err != nil {
 		return err
 	}
 	return s.pool.WithRoleTx(ctx, systemRole, func(ctx context.Context, tx pgx.Tx) error {
 		q := store.New(tx)
-		acct, err := q.GetRailAccountForUpdate(ctx, req.RailAccountID)
+		acct, err := q.GetRailAccountForUpdate(ctx, railAccountID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("%w: no rail account %s", ErrNotFound, req.RailAccountID)
+			return fmt.Errorf("%w: no rail account %s", ErrNotFound, railAccountID)
 		}
 		if err != nil {
 			return fmt.Errorf("app: loading the rail account: %w", err)
 		}
+		set, required := s.credentialKinds(acct.RailCode)
+		allowed := set
+		if !byStaff {
+			allowed = required
+		}
+		if !slices.Contains(allowed, kind) {
+			return fmt.Errorf("%w: a %s account's credential kind must be one of %v", ErrValidation, acct.RailCode, set)
+		}
 		if _, err := q.RetireActiveRailCredential(ctx, store.RetireActiveRailCredentialParams{
-			RailAccountID: acct.ID, Kind: req.Kind, RetiredAt: pgtype.Timestamptz{Time: s.clk.Now(), Valid: true},
+			RailAccountID: acct.ID, Kind: kind, RetiredAt: pgtype.Timestamptz{Time: s.clk.Now(), Valid: true},
 		}); err != nil {
 			return fmt.Errorf("app: retiring the old credential: %w", err)
 		}
 		if _, err := q.CreateRailCredential(ctx, store.CreateRailCredentialParams{
-			ID: id, RailAccountID: acct.ID, Kind: req.Kind, Ciphertext: sealed,
+			ID: id, RailAccountID: acct.ID, Kind: kind, Ciphertext: sealed,
 			KmsKeyID: CredentialsKMSKeyID, Fingerprint: fingerprint, CreatedBy: staff,
 		}); err != nil {
 			return fmt.Errorf("app: storing the credential: %w", err)
@@ -177,19 +229,15 @@ func (s *Service) VerifyRailAccount(ctx context.Context, staffEmail string, rail
 	if err != nil {
 		return err
 	}
-	rail, ok := s.rails[railCode]
-	if !ok {
-		return fmt.Errorf("app: no client for rail %s to verify with", railCode)
-	}
-	if err := rail.CheckCredentials(ctx, railAccountID); err != nil {
-		return fmt.Errorf("%w: %w", ErrVerificationFailed, err)
+	if err := s.checkRailCredentials(ctx, railCode, railAccountID); err != nil {
+		return err
 	}
 	return s.pool.WithRoleTx(ctx, systemRole, func(ctx context.Context, tx pgx.Tx) error {
 		q := store.New(tx)
 		if _, err := q.GetRailAccountForUpdate(ctx, railAccountID); err != nil {
 			return fmt.Errorf("app: locking the rail account: %w", err)
 		}
-		now, err := activeIDs(ctx, q, railAccountID)
+		now, err := activeIDs(ctx, q, railAccountID, s.required(railCode))
 		if err != nil {
 			return err
 		}
@@ -221,15 +269,89 @@ func (s *Service) activeCredentialIDs(ctx context.Context, railAccountID uuid.UU
 			return fmt.Errorf("app: loading the rail account: %w", err)
 		}
 		rail = acct.RailCode
-		out, err = activeIDs(ctx, q, railAccountID)
+		out, err = activeIDs(ctx, q, railAccountID, s.required(rail))
 		return err
 	})
 	return out, rail, err
 }
 
+func (s *Service) required(rail string) []string {
+	_, required := s.credentialKinds(rail)
+	return required
+}
+
+// checkRailCredentials makes the rail's harmless test call with the
+// account's stored credentials: Daraja's OAuth, or the card provider's
+// own check (task 9.7b-2).
+func (s *Service) checkRailCredentials(ctx context.Context, railCode string, railAccountID uuid.UUID) error {
+	if code, ok := s.cardProviderOfRail(railCode); ok {
+		checker, ok := s.cards[code].(adapters.CardCredentialChecker)
+		if !ok {
+			return fmt.Errorf("app: no %s adapter to verify with", code)
+		}
+		if err := checker.CheckCredentials(ctx, railAccountID); err != nil {
+			return fmt.Errorf("%w: %w", ErrVerificationFailed, err)
+		}
+		return nil
+	}
+	rail, ok := s.rails[railCode]
+	if !ok {
+		return fmt.Errorf("app: no client for rail %s to verify with", railCode)
+	}
+	if err := rail.CheckCredentials(ctx, railAccountID); err != nil {
+		return fmt.Errorf("%w: %w", ErrVerificationFailed, err)
+	}
+	return nil
+}
+
+// RegisterCardNotifications registers VASPRO's notification URL with a
+// card provider that needs it registered (Pesapal's IPN, task 9.7b-2)
+// and stores the ID its orders name, sealed with the account's other
+// credentials. The account stays pending until it's verified.
+func (s *Service) RegisterCardNotifications(ctx context.Context, staffEmail string, railAccountID uuid.UUID) error {
+	staff, err := s.requireStaff(ctx, staffEmail)
+	if err != nil {
+		return err
+	}
+	_, railCode, err := s.railOfAccountForOps(ctx, railAccountID)
+	if err != nil {
+		return err
+	}
+	code, ok := s.cardProviderOfRail(railCode)
+	if !ok {
+		return fmt.Errorf("%w: %s isn't a card provider's rail", ErrValidation, railCode)
+	}
+	reg, ok := s.cards[code].(adapters.CardNotificationRegistrar)
+	if !ok {
+		return fmt.Errorf("%w: %s needs no notification URL registered", ErrValidation, code)
+	}
+	if s.cbBase == "" || len(s.cbSecret) == 0 {
+		return errors.New("app: no callback base URL or secret to register")
+	}
+	id, err := reg.RegisterNotifications(ctx, railAccountID, s.cbBase+"/v1/payments/callbacks/cards/"+code+"/"+CardCallbackToken(s.cbSecret, code))
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrVerificationFailed, err)
+	}
+	return s.storeCredential(ctx, staff, railAccountID, "ipn_id", []byte(id), false)
+}
+
+// railOfAccountForOps loads a rail account as payments_system.
+func (s *Service) railOfAccountForOps(ctx context.Context, railAccountID uuid.UUID) (uuid.UUID, string, error) {
+	var rail string
+	err := s.pool.WithRoleTx(ctx, systemRole, func(ctx context.Context, tx pgx.Tx) error {
+		acct, err := store.New(tx).GetRailAccount(ctx, railAccountID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("%w: no rail account %s", ErrNotFound, railAccountID)
+		}
+		rail = acct.RailCode
+		return err
+	})
+	return railAccountID, rail, err
+}
+
 // activeIDs returns the account's active credential IDs, in kind order,
-// and refuses an account missing any Daraja credential.
-func activeIDs(ctx context.Context, q *store.Queries, railAccountID uuid.UUID) ([]uuid.UUID, error) {
+// and refuses an account missing any it needs.
+func activeIDs(ctx context.Context, q *store.Queries, railAccountID uuid.UUID, required []string) ([]uuid.UUID, error) {
 	creds, err := q.ListActiveRailCredentials(ctx, railAccountID)
 	if err != nil {
 		return nil, fmt.Errorf("app: loading credentials: %w", err)
@@ -240,7 +362,7 @@ func activeIDs(ctx context.Context, q *store.Queries, railAccountID uuid.UUID) (
 		have[c.Kind] = true
 		out[i] = c.ID
 	}
-	for _, k := range darajaCredentialKinds {
+	for _, k := range required {
 		if !have[k] {
 			return nil, fmt.Errorf("%w: the account has no %s yet", ErrValidation, k)
 		}

@@ -162,14 +162,17 @@ func (x *DescribeTenantRequest) GetTenantId() string {
 }
 
 type DescribeTenantResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CountryCode   string                 `protobuf:"bytes,1,opt,name=country_code,json=countryCode,proto3" json:"country_code,omitempty"`
-	Currency      string                 `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
-	Timezone      string                 `protobuf:"bytes,3,opt,name=timezone,proto3" json:"timezone,omitempty"`
-	Status        string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`                                                                               // active, suspended or archived
-	Tier          string                 `protobuf:"bytes,5,opt,name=tier,proto3" json:"tier,omitempty"`                                                                                   // sandbox, starter, business, financial
-	Services      map[string]string      `protobuf:"bytes,6,rep,name=services,proto3" json:"services,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // service code → selected, enabled or suspended
-	TierCaps      []*TierCap             `protobuf:"bytes,7,rep,name=tier_caps,json=tierCaps,proto3" json:"tier_caps,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	CountryCode string                 `protobuf:"bytes,1,opt,name=country_code,json=countryCode,proto3" json:"country_code,omitempty"`
+	Currency    string                 `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
+	Timezone    string                 `protobuf:"bytes,3,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	Status      string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`                                                                               // active, suspended or archived
+	Tier        string                 `protobuf:"bytes,5,opt,name=tier,proto3" json:"tier,omitempty"`                                                                                   // sandbox, starter, business, financial
+	Services    map[string]string      `protobuf:"bytes,6,rep,name=services,proto3" json:"services,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // service code → selected, enabled or suspended
+	TierCaps    []*TierCap             `protobuf:"bytes,7,rep,name=tier_caps,json=tierCaps,proto3" json:"tier_caps,omitempty"`
+	// The account's billing email, as given; empty when none was (billing's
+	// profile then takes its creator's, task 9.2).
+	BillingEmail  string `protobuf:"bytes,8,opt,name=billing_email,json=billingEmail,proto3" json:"billing_email,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -251,6 +254,13 @@ func (x *DescribeTenantResponse) GetTierCaps() []*TierCap {
 		return x.TierCaps
 	}
 	return nil
+}
+
+func (x *DescribeTenantResponse) GetBillingEmail() string {
+	if x != nil {
+		return x.BillingEmail
+	}
+	return ""
 }
 
 type TierCap struct {
@@ -441,7 +451,7 @@ const file_accounts_v1_accounts_proto_rawDesc = "" +
 	"\bcomplete\x18\x01 \x01(\bR\bcomplete\x12\x18\n" +
 	"\amissing\x18\x02 \x03(\tR\amissing\"4\n" +
 	"\x15DescribeTenantRequest\x12\x1b\n" +
-	"\ttenant_id\x18\x01 \x01(\tR\btenantId\"\xde\x02\n" +
+	"\ttenant_id\x18\x01 \x01(\tR\btenantId\"\x83\x03\n" +
 	"\x16DescribeTenantResponse\x12!\n" +
 	"\fcountry_code\x18\x01 \x01(\tR\vcountryCode\x12\x1a\n" +
 	"\bcurrency\x18\x02 \x01(\tR\bcurrency\x12\x1a\n" +
@@ -449,7 +459,8 @@ const file_accounts_v1_accounts_proto_rawDesc = "" +
 	"\x06status\x18\x04 \x01(\tR\x06status\x12\x12\n" +
 	"\x04tier\x18\x05 \x01(\tR\x04tier\x12M\n" +
 	"\bservices\x18\x06 \x03(\v21.accounts.v1.DescribeTenantResponse.ServicesEntryR\bservices\x121\n" +
-	"\ttier_caps\x18\a \x03(\v2\x14.accounts.v1.TierCapR\btierCaps\x1a;\n" +
+	"\ttier_caps\x18\a \x03(\v2\x14.accounts.v1.TierCapR\btierCaps\x12#\n" +
+	"\rbilling_email\x18\b \x01(\tR\fbillingEmail\x1a;\n" +
 	"\rServicesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"O\n" +

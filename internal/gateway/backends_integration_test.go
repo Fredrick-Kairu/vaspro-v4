@@ -473,6 +473,22 @@ func TestGatewayBackends_Checkout(t *testing.T) {
 		map[string]any{"payer_phone": "+254708374149"}); status != http.StatusOK {
 		t.Fatalf("a payment: %d %v", status, body)
 	}
+	// Pay now on VASPRO's invoices (task 9.7-2): its page and public API,
+	// no session, a spoofed user stripped.
+	payNow := "AbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbc"
+	if status, _ := send(t, gw, http.MethodGet, "/pay/i/"+payNow, spoof, nil); status != http.StatusOK {
+		t.Fatalf("the Pay now page: %d", status)
+	}
+	if req := payments.last(t); req.URL.Path != "/pay/i/"+payNow || req.Header.Get(headerUserID) != "" {
+		t.Fatalf("forwarded %s with user %q", req.URL.Path, req.Header.Get(headerUserID))
+	}
+	if status, body := send(t, gw, http.MethodGet, "/v1/payments/invoice-checkout/"+payNow, nil, nil); status != http.StatusOK {
+		t.Fatalf("Pay now's public API: %d %v", status, body)
+	}
+	if status, body := send(t, gw, http.MethodPost, "/v1/payments/invoice-checkout/"+payNow+"/payments", map[string]string{"Idempotency-Key": "c2"},
+		map[string]any{"payer_phone": "+254708374149"}); status != http.StatusOK {
+		t.Fatalf("a Pay now payment: %d %v", status, body)
+	}
 	before := payments.count()
 	if status, _ := send(t, gw, http.MethodGet, "/v1/payments/tenants/"+uuid.NewString()+"/topup-details", nil, nil); status != http.StatusUnauthorized || payments.count() != before {
 		t.Fatalf("a dashboard route still needs a session: %d", status)

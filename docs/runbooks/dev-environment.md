@@ -154,13 +154,15 @@ Nothing else is published. Everything else is reachable only on the `vaspro-dev`
 | webhooks | `webhooks:8085` HTTP, `webhooks:9094` gRPC | Clients' endpoints, deliveries, the delivery log and reports; the go-live checklist's verified-endpoint check |
 | contacts | `contacts:8086` HTTP, `contacts:9093` gRPC | Contacts, groups, segments, imports, consent, preference pages (`/p/`) |
 | messaging | `messaging:8087` HTTP | SMS sends, campaigns, the timeline, delivery reports (`/v1/messaging/dlr/`) |
+| billing | `billing:8088` HTTP, `billing:9095` gRPC | Billing profiles, plans, subscriptions, invoices, credit notes, dunning; Pay now links (payments asks it over gRPC) |
+| gotenberg | `gotenberg:3000` | Renders billing's invoice PDFs |
 | rabbitmq | `rabbitmq:5672` | Messaging's broker stand-in; none of the engine's exchanges (see "Messaging") |
 | clickhouse | `clickhouse:9000` | Every event, for webhooks' reports |
 | kyc-vendor | `kyc-vendor:8090` | The fake KYC vendor |
 | postgres | `postgres:5432` | One database; one schema per service |
 | redis | `redis:6379` | DB 0 identity sessions, DB 1 gateway rate limits, DB 2 payments' Daraja tokens, DB 3 messaging's limits |
 | nats | `nats:4222` | Event bus (JetStream) |
-| object-storage | `object-storage:8333` | SeaweedFS S3: the documents and contacts buckets |
+| object-storage | `object-storage:8333` | SeaweedFS S3: the documents, contacts and billing-documents buckets |
 | clamav | `clamav:3310` | Virus scanning of documents and imports |
 | mailpit | `mailpit:1025` SMTP, `mailpit:8025` UI and API | Catches all email |
 
@@ -185,16 +187,16 @@ Identity still records the gateway's own address for sign-ins and new-IP login a
 
 Compose enforces it with `depends_on`:
 
-1. postgres, redis, nats, rabbitmq, object-storage, clamav, clickhouse, mailpit become healthy;
+1. postgres, redis, nats, rabbitmq, object-storage, clamav, clickhouse, mailpit and gotenberg become healthy;
 2. `db-setup` runs once and must exit 0;
-3. identity, accounts, ledger, payments, webhooks, contacts and messaging start; each waits for its own infrastructure and reports ready;
-4. the gateway starts once all seven are ready, and the kyc-vendor starts alongside it.
+3. identity, accounts, ledger, payments, webhooks, contacts and messaging start; each waits for its own infrastructure and reports ready; billing starts once identity, accounts and the ledger are ready;
+4. the gateway starts once all eight are ready, and the kyc-vendor starts alongside it.
 
 Identity and accounts dial each other's gRPC lazily, so neither waits for the other; payments, webhooks, contacts and messaging dial theirs lazily too, and so does accounts' go-live checklist (the ledger and webhooks). Webhooks waits for each service's event stream to exist, retrying, so start order doesn't matter there. The host's nginx is independent and only needs the two loopback ports.
 
 ## Database
 
-`db-setup` runs as the PostgreSQL superuser and can be run again safely. For each of `identity`, `accounts`, `ledger`, `payments`, `webhooks`, `contacts` and `messaging`, it creates:
+`db-setup` runs as the PostgreSQL superuser and can be run again safely. For each of `identity`, `accounts`, `ledger`, `payments`, `webhooks`, `contacts`, `messaging` and `billing`, it creates:
 
 - `<svc>_owner`: runs the goose migrations, so it owns the schema and its tables. It has `CREATEROLE`, because the migrations create their own narrow roles, and `BYPASSRLS`, because migrations seed rows no tenant may write (accounts' built-in roles). Nothing else connects as it.
 - `<svc>_app`: the service's login role. It owns nothing, so row-level security and the ledger's grants bind it.
@@ -371,6 +373,22 @@ SMS sends, batches, campaigns and each message's timeline are under `/v1/messagi
 - **Live sends** are accepted and held, but stay `accepted`: the dev RabbitMQ has none of the SMS engine's exchanges, so messaging logs `alert=sms_engine_topology_missing` every `MESSAGING_ENGINE_RETRY` and never hands off. They expire at 48 hours and their holds are released. This environment never connects to the real engine.
 - **Delivery reports** come back to `https://<API_DOMAIN>/v1/messaging/dlr/…`. With `MESSAGING_DLR_SOURCE_CIDRS` empty, every live report is refused; sandbox reports don't use that route.
 
+## Billing
+
+Billing (Phase 9) is under `/v1/billing/tenants/{tenantId}/` for clients (a dashboard session) and `/v1/billing/staff/` for staff.
+
+- **Profiles** are made from `tenant.created`, so every account created here gets one (billing day 1, KE's payment terms of 7 days).
+- **The daily run** bills due assets and subscriptions at `BILLING_RUN_AT` (21:30 UTC, 00:30 Nairobi). Assets come from staff for now (`POST /v1/billing/staff/assets`): Applications and USSD, which will announce them, are later phases.
+- **Paying:** auto-pay from the main wallet (a dev top-up funds it), and **Pay now** links, served by payments' checkout through M-Pesa's sandbox (the same Daraja set-up as top-ups, "Payments"). Card payments are off: no card provider is configured here.
+- **Emails** (invoices, credit notes, dunning reminders) go to Mailpit, from `BILLING_EMAIL_FROM`.
+- **eTIMS is off until you have KRA's sandbox credentials.** Kenya's pack requires eTIMS, so until then **every Kenyan rental, one-off and usage invoice stays "issued, pending eTIMS": it is never emailed, never falls due and is never dunned.** Top-up requests don't need eTIMS and are delivered. To turn it on:
+  1. set `BILLING_ETIMS_BASE_URL` to KRA's sandbox URL (`https://etims-api-sbx.kra.go.ke/etims-api`) in `.env`, and run `make dev-up`;
+  2. initialise VASPRO's sandbox device (staff only): `$DC run --rm vaspro billing etims-init -by <staff email> -country KE -tin <sandbox PIN> -branch 00 -serial <sandbox device serial>`;
+  3. **KE's KRA item codes must be real**: they're null in `packs/ke/pack.yaml` until finance supplies them, and an invoice line without one fails eTIMS (`alert=billing_etims_failed`), visible to staff at `GET /v1/billing/staff/etims-failures`.
+  Once KRA accepts an invoice, its PDF (with KRA's number, signature and QR code) is rendered by Gotenberg, stored sealed in the `billing-documents` bucket, and emailed with a Pay now link; it then falls due 7 days on and dunning starts.
+- **Its log** warns once a minute that `APPLICATIONS_EVENTS` and `USSD_EVENTS` don't exist (`can't consume a stream yet`): Applications and USSD, which publish billable assets, are Phases 10 and 11. Harmless; it stops once they exist.
+- **Secrets:** `BILLING_ETIMS_KMS_KEY` (seals KRA's device key) and `BILLING_DOCUMENTS_KMS_KEY` (seals the PDFs), made by `dev-secrets.sh --add-missing`.
+
 ## The developer portal's APIs (Phase 8)
 
 - **Explorer:** `POST /v1/auth/explorer-tokens` gives an hour-long token for a sandbox client, tied to the session.
@@ -388,7 +406,7 @@ SMS sends, batches, campaigns and each message's timeline are under `/v1/messagi
 - **`ACCOUNTS_KYC_WEBHOOK_SECRET`:** change it and run `make dev-up`. The fake vendor picks it up too.
 - **`PAYMENTS_CALLBACK_SECRET` / `PAYMENTS_CHECKOUT_SECRET`:** change it and run `make dev-up`. Pushes in flight lose their callbacks / every checkout link already sent stops working.
 - **`CONTACTS_DOWNLOAD_KEY`:** change it and run `make dev-up`. Download links already handed out (5 minutes) stop working.
-- **LocalKMS keys** (`IDENTITY_TOTP_KMS_KEY`, `IDENTITY_SIGNING_KEYS_KMS_KEY`, `ACCOUNTS_DOCUMENTS_KMS_KEY`, `PAYMENTS_CREDENTIALS_KMS_KEY`, `WEBHOOKS_SECRETS_KMS_KEY`, `CONTACTS_FILES_KMS_KEY`): data sealed under the old key becomes unreadable (TOTP secrets, signing keys, documents, rail credentials, endpoint secrets, imported files), and there's no re-encryption tool. In this environment, rotating one means `make dev-reset`.
+- **LocalKMS keys** (`IDENTITY_TOTP_KMS_KEY`, `IDENTITY_SIGNING_KEYS_KMS_KEY`, `ACCOUNTS_DOCUMENTS_KMS_KEY`, `PAYMENTS_CREDENTIALS_KMS_KEY`, `WEBHOOKS_SECRETS_KMS_KEY`, `CONTACTS_FILES_KMS_KEY`, `BILLING_ETIMS_KMS_KEY`, `BILLING_DOCUMENTS_KMS_KEY`): data sealed under the old key becomes unreadable (TOTP secrets, signing keys, documents, rail credentials, endpoint secrets, imported files, KRA's device key, invoice PDFs), and there's no re-encryption tool. In this environment, rotating one means `make dev-reset`.
 - **TLS certificates:** certbot renews them on its own timer and reloads nginx.
 
 ## Known limits
@@ -398,5 +416,6 @@ SMS sends, batches, campaigns and each message's timeline are under `/v1/messagi
 - **Unused infrastructure.** Grafana isn't in this stack. RabbitMQ is only messaging's stand-in broker (see "Messaging"). ClickHouse is there for webhooks' reports; its events are kept with no limit yet.
 - **One country.** Contacts reads imports, STOP replies and preference pages with the one loaded pack (Kenya), an open point in data model §10.
 - **No live SMS.** Sandbox messages go through the simulator; live ones are never handed off here (see "Messaging").
+- **Kenyan invoices wait for eTIMS** until KRA's sandbox credentials and KE's real item codes exist (see "Billing"). No card payments: no card provider is configured.
 - **No Daraja fake here.** Payments talks to Safaricom's real sandbox, so M-Pesa flows need sandbox credentials and Safaricom's callback ranges. Outcomes can't be scripted the way the tests do with `tools/fakes/daraja`.
 - **UGX wallets don't settle.** Only Kenya has a pack, so the ledger logs a settlement failure for such wallets each window (see STATUS 3.5).
