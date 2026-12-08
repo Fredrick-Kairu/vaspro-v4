@@ -110,6 +110,22 @@ GRANT messaging_service TO messaging_app;
 GRANT billing_service TO billing_app;
 SQL
 
+echo "db-setup: dev-only sandbox SMS"
+psql_super <<'SQL'
+-- Dev only (your call, 8 Dec): sandbox-tier accounts send live SMS
+-- (accounts' dev image sets KE's SMS minimum tier to sandbox), at most 50
+-- a day. Accounts that chose SMS before this are enabled here, without a
+-- service.enabled event.
+INSERT INTO accounts.tier_caps (country_code, tier, metric, period, value)
+VALUES ('KE', 'sandbox', 'sms_messages', 'day', 50)
+ON CONFLICT (country_code, tier, metric, period) DO UPDATE SET value = EXCLUDED.value;
+UPDATE accounts.tenant_services ts
+SET status = 'enabled', enabled_at = now()
+FROM accounts.tenants t
+WHERE t.id = ts.tenant_id AND t.tier = 'sandbox' AND t.status = 'active'
+  AND ts.service_code = 'sms' AND ts.status = 'selected';
+SQL
+
 if [ -n "${CLICKHOUSE_URL:-}" ]; then
 	echo "db-setup: clickhouse migrations"
 	goose -dir "$MIGRATIONS_DIR/clickhouse" clickhouse "$CLICKHOUSE_URL" up
