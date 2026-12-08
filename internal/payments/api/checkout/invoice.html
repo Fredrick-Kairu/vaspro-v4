@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pay invoice {{.Number}}</title>
+<link rel="stylesheet" href="/pay/static/checkout.css">
+</head>
+<body>
+<main id="checkout" data-token="{{.Token}}" data-status="{{.Status}}" data-api="invoice">
+{{if .Problem}}
+  <h1>{{.Problem}}</h1>
+  <p>Sign in to the dashboard to see your invoices, or ask for a new link.</p>
+{{else if eq .Status "open"}}
+  <h1>Invoice {{.Number}}</h1>
+  <p>To <strong>{{.BillToName}}</strong>, issued {{.IssuedText}}{{if .DueText}}, due {{.DueText}}{{end}}.</p>
+  <table>
+    <tbody>
+    {{range .Lines}}
+      <tr><td>{{.Description}}</td><td>{{.AmountText}}</td></tr>
+    {{end}}
+    </tbody>
+    <tfoot>
+      <tr><th>Tax</th><td>{{.TaxText}}</td></tr>
+      <tr><th>Total</th><td>{{.TotalText}}</td></tr>
+      <tr><th>Owed</th><td>{{.OutstandingText}}</td></tr>
+    </tfoot>
+  </table>
+  <p>Pay <strong>{{.PayText}}</strong> to <strong>{{.Payee}}</strong>, account <strong>{{.AccountReference}}</strong>, by M-Pesa.
+  {{if .Rounded}}M-Pesa takes whole shillings, so the prompt is rounded up; the difference goes to your main wallet.{{end}}</p>
+  <form id="pay">
+    <label for="phone">Your M-Pesa number</label>
+    <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+2547XXXXXXXX" required>
+    <button type="submit">Send the payment prompt</button>
+  </form>
+  <p id="status" role="status" aria-live="polite"></p>
+{{else if eq .Status "paid"}}
+  <h1>This invoice is paid.</h1>
+  <p id="status" role="status">Thank you.</p>
+{{else if eq .Status "void"}}
+  <h1>This invoice was cancelled.</h1>
+  <p id="status" role="status">There's nothing to pay.</p>
+{{else}}
+  <h1>This link has expired.</h1>
+  <p id="status" role="status">Sign in to the dashboard to pay, or ask for a new link.</p>
+{{end}}
+</main>
+<script src="/pay/static/checkout.js"></script>
+</body>
+</html>

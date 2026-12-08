@@ -31,3 +31,8 @@ SELECT EXISTS (
       JOIN ledger.accounts ca ON ca.id = c.account_id AND ca.type = 'provider_clearing' AND ca.rail = 'sandbox'
       WHERE c.transaction_id = t.id))
 ) AS has;
+
+-- name: CountReversalsOf :one
+-- How many postings reverse a transaction: an invoice is voided once
+-- (task 9.6). In the client's transaction, under the receivable's lock.
+SELECT count(*) FROM ledger.transactions WHERE reverses_id = $1;

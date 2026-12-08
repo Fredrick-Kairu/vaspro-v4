@@ -1,0 +1,95 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/billable_asset.activated.schema.json",
+  "title": "billable_asset.activated",
+  "x-vaspro-webhook": false,
+  "description": "Published by Applications (Phase 10) and USSD (Phase 11) when a client's code, shortcode or sender ID goes live after payment (task 9.0, OQ-45); billing adds it to its register, once per asset_type and source_id. Internal. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "asset_type",
+    "source_id",
+    "kind",
+    "label",
+    "country_code",
+    "operator_code",
+    "revenue_code",
+    "currency",
+    "fee_minor",
+    "prices_include_tax",
+    "interval",
+    "billing_starts_on"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "asset_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z_]{1,39}$",
+      "description": "The producer's record type: application, ussd_code, shortcode, sender_id ..."
+    },
+    "source_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "ussd_code",
+        "ussd_shared_channel",
+        "ussd_extension_range",
+        "shortcode",
+        "sender_id"
+      ]
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "country_code": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}$"
+    },
+    "operator_code": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "revenue_code": {
+      "type": "string",
+      "enum": [
+        "ussd",
+        "shortcode",
+        "sender_id"
+      ]
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "fee_minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "prices_include_tax": {
+      "type": "boolean"
+    },
+    "interval": {
+      "type": "string",
+      "enum": [
+        "month",
+        "year"
+      ]
+    },
+    "billing_starts_on": {
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "additionalProperties": false
+}

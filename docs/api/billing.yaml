@@ -1,0 +1,1657 @@
+openapi: 3.1.0
+info:
+  title: VASPRO billing API
+  version: "1"
+  description: >
+    Billing's HTTP API (data model §6, system design §11): a client's
+    billing profile, the plans it may subscribe to, its subscriptions,
+    and staff's plans catalogue. Every operation is reached through the
+    gateway, which checks the dashboard session (sessionBearer) before
+    billing sees the request. A client's operations need accounts'
+    billing:read or billing:manage, asked on every call; staff
+    operations need staff (AUTH-4025).
+servers:
+  - url: /
+paths:
+  /v1/billing/tenants/{tenantId}/profile:
+    get:
+      operationId: getBillingProfile
+      summary: The account's billing profile
+      description: Who invoices are addressed to, the billing day and auto-pay. Needs billing:read.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingProfile'
+              example:
+                tenant_id: "0192c3a1-7f00-7000-8000-000000000001"
+                country_code: KE
+                currency: KES
+                timezone: Africa/Nairobi
+                billing_day: 1
+                mode: prepaid
+                payment_terms_days: 7
+                auto_pay: false
+                auto_pay_sources: [main_wallet]
+                billing_email: billing@acme.example
+                billing_name: Acme Ltd
+                tax_pin: P051234567X
+                postal_address: null
+        default:
+          $ref: '#/components/responses/Problem'
+    patch:
+      operationId: updateBillingProfile
+      summary: Change the account's billing profile
+      description: >
+        Only the fields given change. Needs billing:manage. Changing the
+        billing email or auto-pay also needs a fresh step-up (AUTH-4012),
+        since they redirect invoices or money. A new billing day applies
+        from the next cycle. Auto-pay's sources are tried in order: the
+        main wallet, all or nothing, and a saved card (auto_pay_card_id,
+        given with the sources, one of the account's cards in payments),
+        charged for the balance. An empty tax_pin or postal_address clears
+        it.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BillingProfileUpdate'
+            example:
+              billing_day: 15
+              tax_pin: P051234567X
+      responses:
+        "200":
+          description: The profile as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingProfile'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/tenants/{tenantId}/plans:
+    get:
+      operationId: listPlans
+      summary: The plans the account may subscribe to
+      description: Active plan versions in force for the account's country, by code. Needs billing:read.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+      responses:
+        "200":
+          description: The plans.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/tenants/{tenantId}/subscriptions:
+    get:
+      operationId: listSubscriptions
+      summary: The account's subscriptions
+      description: Plans and recurring top-ups, newest first, cancelled ones included. Needs billing:read.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+      responses:
+        "200":
+          description: The subscriptions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionList'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createSubscription
+      summary: Subscribe to a plan or set up a recurring top-up
+      description: >
+        Needs billing:manage. A plan is billed in advance from today: its
+        first invoice, at the next billing day, carries today's share of
+        the cycle and the cycle ahead. A recurring top-up is a request to
+        pay a fixed amount each cycle, from the next billing day; it's
+        more than 0 and at most the country's API top-up maximum
+        (PAY-6509). A plan that isn't active and in force is VAL-4003.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionCreateRequest'
+            example:
+              kind: recurring_topup
+              amount_minor: 1000000
+      responses:
+        "201":
+          description: The subscription.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/tenants/{tenantId}/subscriptions/{subscriptionId}/cancellation:
+    post:
+      operationId: cancelSubscription
+      summary: Cancel a subscription
+      description: >
+        It isn't billed again; a period already billed isn't refunded
+        (a credit note is staff's). Needs billing:manage. Cancelling
+        again is VAL-4032.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - $ref: '#/components/parameters/SubscriptionID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          description: The cancelled subscription.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/tenants/{tenantId}/subscriptions/{subscriptionId}/pause:
+    post:
+      operationId: pauseSubscription
+      summary: Pause a recurring top-up
+      description: Recurring top-ups only; a plan is cancelled instead (VAL-4032). Needs billing:manage.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - $ref: '#/components/parameters/SubscriptionID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          description: The paused subscription.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/tenants/{tenantId}/subscriptions/{subscriptionId}/resumption:
+    post:
+      operationId: resumeSubscription
+      summary: Resume a paused recurring top-up
+      description: It's billed again from the next billing day. Needs billing:manage.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - $ref: '#/components/parameters/SubscriptionID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          description: The resumed subscription.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/tenants/{tenantId}/assets:
+    get:
+      operationId: listAssets
+      summary: The account's billed codes, shortcodes and sender IDs
+      description: >
+        The register: each asset with its fee, status and next billing
+        date, newest first, released ones included. Needs billing:read.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+      responses:
+        "200":
+          description: The assets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/tenants/{tenantId}/credit-notes:
+    get:
+      operationId: listCreditNotes
+      summary: The account's credit notes
+      description: >
+        Issued credit notes, newest first, each with its lines and what it
+        took off the invoice and returned to the main wallet. Needs
+        billing:read.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          description: The previous page's next_cursor.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A page of credit notes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditNotePage'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/tenants/{tenantId}/invoices:
+    get:
+      operationId: listInvoices
+      summary: The account's invoices
+      description: >
+        Newest first, with what each still owes, optionally by status; a
+        page continues from its cursor. Needs billing:read.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [issued, partially_paid, paid, overdue, void]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          description: The previous page's next_cursor.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A page of invoices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoicePage'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/tenants/{tenantId}/invoices/{invoiceId}:
+    get:
+      operationId: getInvoice
+      summary: One invoice, with its lines and payments
+      description: Needs billing:read.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - $ref: '#/components/parameters/InvoiceID'
+      responses:
+        "200":
+          description: The invoice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/tenants/{tenantId}/invoices/{invoiceId}/pdf:
+    get:
+      operationId: getInvoicePdf
+      summary: An invoice's PDF
+      description: >
+        The PDF emailed to the billing email: with KRA's number, signature
+        and QR code where eTIMS applies. Needs billing:read. Not found
+        (VAL-4003) until the invoice has been delivered.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - $ref: '#/components/parameters/InvoiceID'
+      responses:
+        "200":
+          description: The PDF.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/tenants/{tenantId}/credit-notes/{creditNoteId}/pdf:
+    get:
+      operationId: getCreditNotePdf
+      summary: A credit note's PDF
+      description: >
+        The PDF emailed to the billing email. Needs billing:read. Not found
+        (VAL-4003) until the credit note has been delivered.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - $ref: '#/components/parameters/CreditNoteID'
+      responses:
+        "200":
+          description: The PDF.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/tenants/{tenantId}/invoices/{invoiceId}/wallet-payment:
+    post:
+      operationId: payInvoiceFromWallet
+      summary: Pay an invoice from the main wallet
+      description: >
+        Pays all the invoice still owes, or nothing: a main wallet that
+        can't pay it all is BAL-4001. A paid or void invoice, or a top-up
+        request (a request to put money into that wallet), is VAL-4014.
+        Needs billing:manage.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - $ref: '#/components/parameters/InvoiceID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          description: The invoice as paid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/tenants/{tenantId}/invoices/{invoiceId}/pay-links:
+    post:
+      operationId: createInvoicePayLink
+      summary: A Pay now link for an invoice
+      description: >
+        A link to a checkout that needs no login, showing the invoice and
+        taking what it owes by M-Pesa. The link is shown once (only its
+        hash is kept), replaces any earlier link to the invoice, and stops
+        working once the invoice is paid or voided, or after 30 days. An
+        invoice that owes nothing is VAL-4014. Needs billing:manage.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - $ref: '#/components/parameters/InvoiceID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "201":
+          description: The link.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayLink'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/assets:
+    post:
+      operationId: createStaffAsset
+      summary: Add an asset to the register by hand (staff only)
+      description: >
+        Until Applications and USSD add them on activation. A fresh
+        step-up is needed (AUTH-4012). The asset is billed from
+        billing_starts_on, in the account's currency; its fee is fixed:
+        a new fee is a release and a new asset. The account must have a
+        billing profile (VAL-4003).
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffAssetCreateRequest'
+            example:
+              tenant_id: "0192c3a1-7f00-7000-8000-000000000001"
+              kind: ussd_code
+              label: "*384*12#"
+              operator_code: SAFARICOM
+              revenue_code: ussd
+              fee_minor: 1000000
+              prices_include_tax: true
+              interval: month
+              billing_starts_on: "2026-12-10"
+      responses:
+        "201":
+          description: The asset.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/assets/{assetId}/release:
+    post:
+      operationId: releaseStaffAsset
+      summary: Release an asset (staff only)
+      description: >
+        It's billed up to released_on and never after; a period already
+        billed isn't credited automatically (a credit note is). A fresh
+        step-up is needed. Releasing again changes nothing.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/AssetID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetReleaseRequest'
+            example:
+              released_on: "2027-01-20"
+      responses:
+        "200":
+          description: The released asset.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/credit-notes:
+    get:
+      operationId: listStaffCreditNotes
+      summary: Credit notes across clients (staff only)
+      description: Oldest first, by status; pending_approval is the approval queue.
+      security:
+        - sessionBearer: []
+      parameters:
+        - name: status
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [pending_approval, issued, rejected]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          description: The previous page's next_cursor.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A page of credit notes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditNotePage'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createCreditNote
+      summary: Raise a credit note (staff only)
+      description: >
+        By invoice line: each line's net amount, its VAT the line's own share.
+        Never more than is left of a line once issued and pending credit notes
+        are counted (VAL-4034). A rental, one-off or usage invoice, issued and
+        not void; never a top-up request (VAL-4014). A fresh step-up and a
+        reason are needed. Another staff member approves it.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditNoteRequest'
+            example:
+              invoice_id: 0193f2a0-1111-7000-8000-000000000001
+              reason: The setup fee was billed twice.
+              lines:
+                - line_no: 1
+                  net_minor: 10000
+      responses:
+        "201":
+          description: The credit note, pending approval.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditNote'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/credit-notes/{creditNoteId}/approval:
+    post:
+      operationId: approveCreditNote
+      summary: Approve a credit note (staff only)
+      description: >
+        Not by its maker (VAL-4013); at or above the country's finance-lead
+        threshold only a finance lead (AUTH-4026). A fresh step-up is needed.
+        It's numbered, credits what the invoice still owes first and returns
+        the rest to the main wallet, and is posted to the ledger. Deciding
+        again is VAL-4014.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/CreditNoteID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          description: The credit note.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditNote'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/credit-notes/{creditNoteId}/rejection:
+    post:
+      operationId: rejectCreditNote
+      summary: Reject a credit note (staff only)
+      description: Not by its maker (VAL-4013); a fresh step-up and a reason. Deciding again is VAL-4014.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/CreditNoteID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditNoteRejection'
+            example:
+              reason: No evidence the fee was billed twice.
+      responses:
+        "200":
+          description: The credit note.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditNote'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/etims-failures:
+    get:
+      operationId: listEtimsFailures
+      summary: Documents KRA's eTIMS refused or never answered (staff only)
+      description: >
+        Invoices and credit notes whose eTIMS submission failed: KRA refused
+        it, an item code is missing from the country's pack, or KRA didn't
+        answer for 24 hours. Each with its attempts and KRA's last answer.
+      security:
+        - sessionBearer: []
+      responses:
+        "200":
+          description: The failures.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EtimsFailureList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/etims/{documentType}/{documentId}/resubmission:
+    post:
+      operationId: resubmitEtims
+      summary: Submit a failed document to eTIMS again (staff only)
+      description: >
+        Puts it back in the queue under its number on the device; the next
+        sweep submits it. A fresh step-up is needed. A document that hasn't
+        failed is VAL-4014.
+      security:
+        - sessionBearer: []
+      parameters:
+        - name: documentType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [invoice, credit_note]
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "204":
+          description: Queued again.
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/suspension-queue:
+    get:
+      operationId: listSuspensionQueue
+      summary: Assets due for suspension (staff only)
+      description: >
+        Dunning's queue: each unpaid invoice's assets at its suspension step,
+        where the country doesn't suspend automatically. Oldest first, across
+        clients, with the invoice's number and what it still owes. Paying or
+        voiding the invoice takes its assets out of the queue at once.
+      security:
+        - sessionBearer: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          description: The previous page's next_cursor.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A page of the queue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuspensionQueuePage'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/assets/{assetId}/suspension:
+    post:
+      operationId: confirmSuspension
+      summary: Suspend a queued asset (staff only)
+      description: >
+        The client gets asset.suspended, and USSD and messaging stop serving
+        it. A fresh step-up and a reason are needed. Paying the invoice
+        reactivates it at once. An asset not in the queue is VAL-4033.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/AssetID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspensionDecision'
+            example:
+              reason: Unpaid since 15 Dec; reminders and the final notice sent.
+      responses:
+        "200":
+          description: The suspended asset.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/assets/{assetId}/suspension-dismissal:
+    post:
+      operationId: dismissSuspension
+      summary: Keep a queued asset running (staff only)
+      description: >
+        Takes it out of the queue; it isn't queued again for that invoice. A
+        fresh step-up and a reason are needed. An asset not in the queue is
+        VAL-4033.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/AssetID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspensionDecision'
+            example:
+              reason: The client is paying by bank transfer this week.
+      responses:
+        "200":
+          description: The asset, still active.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/invoices/{invoiceId}/void:
+    post:
+      operationId: voidInvoice
+      summary: Void an invoice (staff only)
+      description: >
+        Only while nothing is paid or credited and before KRA has accepted
+        it; after that a credit note corrects it (VAL-4014). A fresh step-up
+        and a reason are needed. The client gets invoice.voided, and the
+        ledger the issue posting's mirror. Voiding again is VAL-4014.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/InvoiceID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceVoidRequest'
+            example:
+              reason: Billed for a code released before the cycle
+      responses:
+        "200":
+          description: The voided invoice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoidedInvoice'
+              example:
+                id: 0193a6c2-6f1e-7c2a-9b1d-2f3e4a5b6c7d
+                tenant_id: 0193a6c2-6f1e-7c2a-9b1d-2f3e4a5b6c00
+                number: VKE-INV-000042
+                status: void
+                void_reason: Billed for a code released before the cycle
+                voided_by: 0193a6c2-6f1e-7c2a-9b1d-2f3e4a5b6c11
+                voided_at: "2026-12-07T09:30:00Z"
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/plans:
+    get:
+      operationId: listStaffPlans
+      summary: Plan versions (staff only)
+      description: Every version, newest first, optionally by status and country.
+      security:
+        - sessionBearer: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, active, rejected]
+        - name: country_code
+          in: query
+          schema:
+            type: string
+            pattern: '^[A-Z]{2}$'
+      responses:
+        "200":
+          description: The versions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanList'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createPlan
+      summary: Enter a plan version (staff only)
+      description: >
+        A new plan, or a new price for an existing code from a date. It
+        starts pending and isn't sold until a different staff member
+        approves it (maker-checker, as token prices). Existing
+        subscriptions keep the version they took. A plan that includes
+        tokens is VAL-4000: none is sold until granting them exists.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanCreateRequest'
+            example:
+              code: support-gold
+              name: Gold support
+              country_code: KE
+              interval: month
+              price_minor: 500000
+              prices_include_tax: true
+              effective_from: "2027-01-01T00:00:00Z"
+      responses:
+        "201":
+          description: The pending version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/plans/{planId}/approval:
+    post:
+      operationId: approvePlan
+      summary: Approve a plan version (staff only)
+      description: >
+        By a staff member other than its maker (VAL-4013), with a fresh
+        step-up (AUTH-4012). A pending version only (VAL-4014). One that
+        would overlap an active version of its code is VAL-4012: end the
+        old one first.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          description: The active version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/plans/{planId}/rejection:
+    post:
+      operationId: rejectPlan
+      summary: Reject a plan version (staff only)
+      description: By a staff member other than its maker, with a fresh step-up. A pending version only.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          description: The rejected version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/billing/staff/plans/{planId}/end:
+    post:
+      operationId: endPlan
+      summary: End an active plan version (staff only)
+      description: >
+        From a date after it starts; it isn't sold after that, and
+        existing subscriptions keep it until staff move them. Needs a
+        fresh step-up.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanEndRequest'
+            example:
+              effective_to: "2027-06-01T00:00:00Z"
+      responses:
+        "200":
+          description: The ended version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+        default:
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    sessionBearer:
+      type: http
+      scheme: bearer
+      description: >
+        A dashboard session token (Authorization: Bearer
+        <session_token>) from identity's sign-in. The gateway resolves
+        it and forwards the user and session to billing.
+  parameters:
+    TenantID:
+      name: tenantId
+      in: path
+      required: true
+      schema:
+        type: string
+    SubscriptionID:
+      name: subscriptionId
+      in: path
+      required: true
+      schema:
+        type: string
+    AssetID:
+      name: assetId
+      in: path
+      required: true
+      schema:
+        type: string
+    CreditNoteID:
+      name: creditNoteId
+      in: path
+      required: true
+      schema:
+        type: string
+    InvoiceID:
+      name: invoiceId
+      in: path
+      required: true
+      schema:
+        type: string
+    PlanID:
+      name: planId
+      in: path
+      required: true
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+      description: Required on every write.
+  responses:
+    Problem:
+      description: application/problem+json error.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    BillingProfile:
+      type: object
+      required: [tenant_id, country_code, currency, timezone, billing_day, mode, payment_terms_days, auto_pay,
+        auto_pay_sources, billing_email, billing_name, tax_pin, postal_address]
+      properties:
+        tenant_id:
+          type: string
+        country_code:
+          type: string
+        currency:
+          type: string
+        timezone:
+          type: string
+        billing_day:
+          type: integer
+          minimum: 1
+          maximum: 28
+        mode:
+          type: string
+          enum: [prepaid, postpaid]
+        payment_terms_days:
+          type: integer
+        auto_pay:
+          type: boolean
+        auto_pay_sources:
+          type: array
+          items:
+            type: string
+            enum: [main_wallet, card]
+        auto_pay_card_id:
+          type: [string, "null"]
+          description: The saved card auto-pay charges, when card is a source.
+        billing_email:
+          type: string
+        billing_name:
+          type: string
+        tax_pin:
+          type: [string, "null"]
+        postal_address:
+          type: [string, "null"]
+    BillingProfileUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        billing_day:
+          type: integer
+          minimum: 1
+          maximum: 28
+        billing_email:
+          type: string
+          maxLength: 254
+        billing_name:
+          type: string
+          maxLength: 200
+        tax_pin:
+          type: string
+          maxLength: 32
+        postal_address:
+          type: string
+          maxLength: 500
+        auto_pay:
+          type: boolean
+        auto_pay_sources:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum: [main_wallet, card]
+        auto_pay_card_id:
+          type: string
+          format: uuid
+          description: The saved card a card source charges; given with auto_pay_sources, exactly when they include card.
+    Asset:
+      type: object
+      required: [id, kind, label, country_code, operator_code, revenue_code, source_type, fee_minor, currency, prices_include_tax,
+        interval, status, billing_starts_on, next_bill_on, released_on]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [ussd_code, ussd_shared_channel, ussd_extension_range, shortcode, sender_id]
+        label:
+          type: string
+        country_code:
+          type: string
+        operator_code:
+          type: [string, "null"]
+        revenue_code:
+          type: string
+          enum: [ussd, shortcode, sender_id]
+        source_type:
+          type: string
+          description: What added it, e.g. application, ussd_code, or staff.
+        fee_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        prices_include_tax:
+          type: boolean
+        interval:
+          type: string
+          enum: [month, year]
+        status:
+          type: string
+          enum: [active, suspended, released]
+        billing_starts_on:
+          type: string
+          format: date
+        next_bill_on:
+          type: string
+          format: date
+        released_on:
+          type: [string, "null"]
+          format: date
+    AssetList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Asset'
+    StaffAssetCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, kind, label, revenue_code, fee_minor, prices_include_tax, interval, billing_starts_on]
+      properties:
+        tenant_id:
+          type: string
+        kind:
+          type: string
+          enum: [ussd_code, ussd_shared_channel, ussd_extension_range, shortcode, sender_id]
+        label:
+          type: string
+          minLength: 1
+          maxLength: 64
+        operator_code:
+          type: string
+        revenue_code:
+          type: string
+          enum: [ussd, shortcode, sender_id]
+        fee_minor:
+          type: integer
+          format: int64
+          minimum: 0
+        prices_include_tax:
+          type: boolean
+        interval:
+          type: string
+          enum: [month, year]
+        billing_starts_on:
+          type: string
+          format: date
+    PayLink:
+      type: object
+      required: [url, expires_at]
+      properties:
+        url:
+          type: [string, "null"]
+          description: The link, shown once; null when a request is replayed with the same Idempotency-Key.
+        expires_at:
+          type: string
+          format: date-time
+    InvoicePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invoice'
+        next_cursor:
+          type: string
+    Invoice:
+      type: object
+      required: [id, number, kind, status, currency, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor,
+        outstanding_minor, issued_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        kind:
+          type: string
+          enum: [recurring, usage, one_off, topup_request]
+        status:
+          type: string
+          enum: [issued, partially_paid, paid, overdue, void]
+        currency:
+          type: string
+        period_start:
+          type: string
+          format: date
+        period_end:
+          type: string
+          format: date
+          description: Exclusive.
+        subtotal_minor:
+          type: integer
+          format: int64
+        tax_minor:
+          type: integer
+          format: int64
+        total_minor:
+          type: integer
+          format: int64
+        paid_minor:
+          type: integer
+          format: int64
+        credited_minor:
+          type: integer
+          format: int64
+        outstanding_minor:
+          type: integer
+          format: int64
+        issued_at:
+          type: string
+          format: date-time
+        due_at:
+          type: string
+          format: date-time
+        paid_at:
+          type: string
+          format: date-time
+        voided_at:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceLine'
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoicePayment'
+        credit_notes:
+          type: array
+          description: Its issued credit notes (in a single invoice's read).
+          items:
+            $ref: '#/components/schemas/CreditNote'
+    InvoiceLine:
+      type: object
+      required: [line_no, description, quantity, net_minor, tax_minor]
+      properties:
+        line_no:
+          type: integer
+          description: The line's number, which a credit note names.
+        description:
+          type: string
+        quantity:
+          type: string
+          description: A decimal, e.g. 1, or 480 tokens.
+        net_minor:
+          type: integer
+          format: int64
+        tax_minor:
+          type: integer
+          format: int64
+        tax_code:
+          type: string
+        period_start:
+          type: string
+          format: date
+        period_end:
+          type: string
+          format: date
+    CreditNoteLine:
+      type: object
+      required: [line_no, description, net_minor, tax_minor]
+      properties:
+        line_no:
+          type: integer
+        description:
+          type: string
+        net_minor:
+          type: integer
+          format: int64
+        tax_minor:
+          type: integer
+          format: int64
+    CreditNote:
+      type: object
+      required: [id, tenant_id, invoice_id, invoice_number, reason, status, net_minor, tax_minor, receivable_minor,
+        wallet_credit_minor, created_at, lines]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        invoice_id:
+          type: string
+          format: uuid
+        invoice_number:
+          type: string
+        number:
+          type: string
+          description: From the credit note series once approved.
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [pending_approval, issued, rejected]
+        net_minor:
+          type: integer
+          format: int64
+        tax_minor:
+          type: integer
+          format: int64
+        receivable_minor:
+          type: integer
+          format: int64
+          description: Taken off what the invoice still owed.
+        wallet_credit_minor:
+          type: integer
+          format: int64
+          description: Already paid, so back to the main wallet.
+        created_by:
+          type: string
+          format: uuid
+        approved_by:
+          type: string
+          format: uuid
+        rejected_by:
+          type: string
+          format: uuid
+        rejection_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        issued_at:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreditNoteLine'
+    CreditNotePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreditNote'
+        next_cursor:
+          type: string
+    CreditNoteRequest:
+      type: object
+      additionalProperties: false
+      required: [invoice_id, reason, lines]
+      properties:
+        invoice_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [line_no, net_minor]
+            properties:
+              line_no:
+                type: integer
+                minimum: 1
+              net_minor:
+                type: integer
+                format: int64
+                minimum: 1
+                description: The net amount credited of the line; its VAT follows as the line's share.
+    CreditNoteRejection:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    InvoicePayment:
+      type: object
+      required: [source, amount_minor, paid_at]
+      properties:
+        source:
+          type: string
+          enum: [auto_pay_wallet, auto_pay_card, pay_now, wallet, manual]
+        amount_minor:
+          type: integer
+          format: int64
+        paid_at:
+          type: string
+          format: date-time
+    EtimsFailure:
+      type: object
+      required: [document_type, id, tenant_id, number, country_code, attempts]
+      properties:
+        document_type:
+          type: string
+          enum: [invoice, credit_note]
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        country_code:
+          type: string
+        attempts:
+          type: integer
+        last_response:
+          type: object
+          additionalProperties: true
+          description: KRA's last answer as it came, when there was one.
+    EtimsFailureList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EtimsFailure'
+    SuspensionDecision:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    QueuedAsset:
+      type: object
+      required: [asset, tenant_id, invoice_id, invoice_number, currency, owed_minor, since]
+      properties:
+        asset:
+          $ref: '#/components/schemas/Asset'
+        tenant_id:
+          type: string
+          format: uuid
+        invoice_id:
+          type: string
+          format: uuid
+        invoice_number:
+          type: string
+        currency:
+          type: string
+        owed_minor:
+          type: integer
+          format: int64
+          description: What the invoice still owes, in minor units.
+        since:
+          type: string
+          format: date-time
+          description: When it was queued.
+    SuspensionQueuePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QueuedAsset'
+        next_cursor:
+          type: string
+    InvoiceVoidRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    VoidedInvoice:
+      type: object
+      required: [id, tenant_id, number, status, void_reason, voided_by, voided_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        status:
+          type: string
+          enum: [void]
+        void_reason:
+          type: string
+        voided_by:
+          type: string
+          format: uuid
+        voided_at:
+          type: string
+          format: date-time
+    AssetReleaseRequest:
+      type: object
+      additionalProperties: false
+      required: [released_on]
+      properties:
+        released_on:
+          type: string
+          format: date
+    Plan:
+      type: object
+      required: [id, code, name, country_code, currency, interval, price_minor, prices_include_tax, effective_from,
+        effective_to, status, created_by, decided_by, decided_at]
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        country_code:
+          type: string
+        currency:
+          type: string
+        interval:
+          type: string
+          enum: [month, year]
+        price_minor:
+          type: integer
+          format: int64
+        prices_include_tax:
+          type: boolean
+        effective_from:
+          type: string
+          format: date-time
+        effective_to:
+          type: [string, "null"]
+          format: date-time
+        status:
+          type: string
+          enum: [pending, active, rejected]
+        created_by:
+          type: string
+        decided_by:
+          type: [string, "null"]
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+    PlanList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Plan'
+    PlanCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name, country_code, interval, price_minor, prices_include_tax, effective_from]
+      properties:
+        code:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{1,39}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        country_code:
+          type: string
+          pattern: '^[A-Z]{2}$'
+        interval:
+          type: string
+          enum: [month, year]
+        price_minor:
+          type: integer
+          format: int64
+          minimum: 0
+        prices_include_tax:
+          type: boolean
+        includes:
+          type: object
+          description: 'Included tokens, such as {"sms_tokens": 5000}. Refused until granting them exists.'
+        effective_from:
+          type: string
+          format: date-time
+        effective_to:
+          type: string
+          format: date-time
+    PlanEndRequest:
+      type: object
+      additionalProperties: false
+      required: [effective_to]
+      properties:
+        effective_to:
+          type: string
+          format: date-time
+    Subscription:
+      type: object
+      required: [id, kind, plan_id, plan_name, amount_minor, currency, status, started_on, next_bill_on, cancelled_at]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [plan, recurring_topup]
+        plan_id:
+          type: [string, "null"]
+        plan_name:
+          type: [string, "null"]
+        amount_minor:
+          type: [integer, "null"]
+          format: int64
+          description: A recurring top-up's amount; a plan's price is its version's.
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [active, paused, cancelled]
+        started_on:
+          type: string
+          format: date
+        next_bill_on:
+          type: string
+          format: date
+        cancelled_at:
+          type: [string, "null"]
+          format: date-time
+    SubscriptionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Subscription'
+    SubscriptionCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [plan, recurring_topup]
+        plan_id:
+          type: string
+        amount_minor:
+          type: integer
+          format: int64
+    Problem:
+      type: object
+      required: [type, title, status, code, detail, retryable]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+        detail:
+          type: string
+        retryable:
+          type: boolean
+        request_id:
+          type: string

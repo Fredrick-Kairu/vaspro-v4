@@ -1,0 +1,70 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/invoice_payment.posted.schema.json",
+  "title": "invoice_payment.posted",
+  "x-vaspro-webhook": false,
+  "description": "Published by payments once a Pay now payment of a VASPRO invoice is in the ledger (task 9.7-2): billing records it against the invoice. credits says what the posting credited: the receivable for an invoice, the main wallet for a top-up request. amount_minor is what the payer paid, the callback's amount, which may be more than the invoice owes (the push is rounded up to whole units) or, after a void, owed nothing at all. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "intent_id",
+    "invoice_id",
+    "amount_minor",
+    "currency",
+    "credits",
+    "ledger_transaction_id",
+    "receipt",
+    "paid_at",
+    "source"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "intent_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "invoice_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "amount_minor": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "credits": {
+      "type": "string",
+      "enum": [
+        "receivable",
+        "main_wallet"
+      ]
+    },
+    "ledger_transaction_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "receipt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "paid_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "pay_now",
+        "auto_pay_card"
+      ],
+      "description": "How billing records it: Pay now (M-Pesa or a card on the page), or auto-pay's charge of a saved card (task 9.7b)."
+    }
+  },
+  "additionalProperties": false
+}

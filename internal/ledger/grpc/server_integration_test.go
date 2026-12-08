@@ -541,3 +541,67 @@ func TestLedgerService_HasLiveTopup(t *testing.T) {
 		t.Fatalf("a malformed tenant: %v", err)
 	}
 }
+
+// TestLedgerService_InvoiceAndVoid: billing's issue and void over gRPC
+// (task 9.6): the VAT line's tax code goes in and comes back, the void
+// names what it reverses, and a malformed or refused void is
+// INVALID_ARGUMENT or NOT_FOUND.
+func TestLedgerService_InvoiceAndVoid(t *testing.T) {
+	client := newClient(t)
+	ctx := context.Background()
+	tenant := uuid.NewString()
+	receivable := &ledgerv1.AccountRef{Type: "receivable", Currency: "KES"}
+	revenue := &ledgerv1.AccountRef{Type: "revenue", ServiceCode: "shortcode", Currency: "KES"}
+	vat := &ledgerv1.AccountRef{Type: "tax_payable", Currency: "KES"}
+	lines := func(dr, cr string) []*ledgerv1.Line {
+		return []*ledgerv1.Line{
+			{Account: receivable, Direction: dr, AmountMinor: 116000},
+			{Account: revenue, Direction: cr, AmountMinor: 100000},
+			{Account: vat, Direction: cr, AmountMinor: 16000, TaxCode: "VAT"},
+		}
+	}
+	issued, err := client.PostTransaction(ctx, &ledgerv1.PostTransactionRequest{TenantId: tenant, Posting: &ledgerv1.Posting{
+		IdempotencyKey: "invoice:1", Type: "invoice", Description: "invoice", Lines: lines("D", "C")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var taxed int
+	for _, l := range issued.GetLines() {
+		if l.GetTaxCode() == "VAT" {
+			taxed++
+		}
+	}
+	if taxed != 1 {
+		t.Fatalf("%d lines answered with tax code VAT, want 1", taxed)
+	}
+	void := func(key, reverses, other string) error {
+		tid := tenant
+		if other != "" {
+			tid = other
+		}
+		_, err := client.PostTransaction(ctx, &ledgerv1.PostTransactionRequest{TenantId: tid, Posting: &ledgerv1.Posting{
+			IdempotencyKey: key, Type: "reversal", Description: "void", ReversesTransactionId: reverses, Lines: lines("C", "D")}})
+		return err
+	}
+	if err := void("void:bad", "not-a-uuid", ""); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("a malformed reverses ID: %v", err)
+	}
+	if err := void("void:other", issued.GetTransactionId(), uuid.NewString()); status.Code(err) != codes.NotFound {
+		t.Fatalf("another client voiding it: %v", err)
+	}
+	if err := void("invoice_void:1", issued.GetTransactionId(), ""); err != nil {
+		t.Fatalf("void: %v", err)
+	}
+	if err := void("void:again", issued.GetTransactionId(), ""); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("a second void: %v", err)
+	}
+	bals, err := client.GetBalances(ctx, &ledgerv1.GetBalancesRequest{TenantId: tenant})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range bals.GetAccounts() {
+		if b.GetAccount().GetType() == "receivable" && b.GetBalanceMinor() != 0 {
+			t.Fatalf("receivable %d after the void", b.GetBalanceMinor())
+		}
+	}
+}

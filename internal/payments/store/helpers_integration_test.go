@@ -216,7 +216,9 @@ func intent(tenant, railAccount uuid.UUID) row {
 		"id": uuid.New(), "tenant_id": tenant, "purpose": "wallet_topup", "rail_account_id": railAccount,
 		"method": "stk_push", "amount_minor": int64(150000), "currency": "KES", "payer_phone_e164": sandboxPhone,
 		"account_reference": "ABC23456", "status": "pending", "idempotency_key": uuid.NewString(),
-		"expires_at": now.Add(2 * time.Minute),
+		// A day on: created_at is the database's now(), and now is when
+		// the package started, which can be minutes earlier under load.
+		"expires_at": now.Add(24 * time.Hour),
 	}
 }
 

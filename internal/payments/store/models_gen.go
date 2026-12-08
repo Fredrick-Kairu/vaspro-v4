@@ -103,6 +103,26 @@ func (ns NullPaymentsIntentStatus) Value() (driver.Value, error) {
 	return string(ns.PaymentsIntentStatus), nil
 }
 
+type PaymentsCardPaymentMethod struct {
+	ID              uuid.UUID          `json:"id"`
+	TenantID        uuid.UUID          `json:"tenant_id"`
+	Environment     string             `json:"environment"`
+	Provider        string             `json:"provider"`
+	TokenCiphertext []byte             `json:"token_ciphertext"`
+	KmsKeyID        string             `json:"kms_key_id"`
+	Brand           string             `json:"brand"`
+	Last4           string             `json:"last4"`
+	ExpMonth        int16              `json:"exp_month"`
+	ExpYear         int16              `json:"exp_year"`
+	FirstIntentID   uuid.UUID          `json:"first_intent_id"`
+	ConsentedBy     uuid.UUID          `json:"consented_by"`
+	PayerEmail      pgtype.Text        `json:"payer_email"`
+	ConsentedAt     time.Time          `json:"consented_at"`
+	Status          string             `json:"status"`
+	RemovedAt       pgtype.Timestamptz `json:"removed_at"`
+	CreatedAt       time.Time          `json:"created_at"`
+}
+
 type PaymentsCollectionNotice struct {
 	ID                    uuid.UUID   `json:"id"`
 	RailAccountID         uuid.UUID   `json:"rail_account_id"`
@@ -155,27 +175,34 @@ type PaymentsPayerAllowlist struct {
 }
 
 type PaymentsPaymentIntent struct {
-	ID               uuid.UUID             `json:"id"`
-	TenantID         uuid.UUID             `json:"tenant_id"`
-	Purpose          PaymentsIntentPurpose `json:"purpose"`
-	RailAccountID    uuid.UUID             `json:"rail_account_id"`
-	Method           string                `json:"method"`
-	AmountMinor      int64                 `json:"amount_minor"`
-	Currency         string                `json:"currency"`
-	PayerPhoneE164   pgtype.Text           `json:"payer_phone_e164"`
-	AccountReference string                `json:"account_reference"`
-	InvoiceID        pgtype.UUID           `json:"invoice_id"`
-	PaymentLinkID    pgtype.UUID           `json:"payment_link_id"`
-	Status           PaymentsIntentStatus  `json:"status"`
-	RailRequestID    pgtype.Text           `json:"rail_request_id"`
-	RailReceipt      pgtype.Text           `json:"rail_receipt"`
-	ResultCode       pgtype.Text           `json:"result_code"`
-	ErrorCode        pgtype.Text           `json:"error_code"`
-	IdempotencyKey   string                `json:"idempotency_key"`
-	ExpiresAt        time.Time             `json:"expires_at"`
-	CreatedAt        time.Time             `json:"created_at"`
-	CompletedAt      pgtype.Timestamptz    `json:"completed_at"`
-	Environment      string                `json:"environment"`
+	ID                  uuid.UUID             `json:"id"`
+	TenantID            uuid.UUID             `json:"tenant_id"`
+	Purpose             PaymentsIntentPurpose `json:"purpose"`
+	RailAccountID       uuid.UUID             `json:"rail_account_id"`
+	Method              string                `json:"method"`
+	AmountMinor         int64                 `json:"amount_minor"`
+	Currency            string                `json:"currency"`
+	PayerPhoneE164      pgtype.Text           `json:"payer_phone_e164"`
+	AccountReference    string                `json:"account_reference"`
+	InvoiceID           pgtype.UUID           `json:"invoice_id"`
+	PaymentLinkID       pgtype.UUID           `json:"payment_link_id"`
+	Status              PaymentsIntentStatus  `json:"status"`
+	RailRequestID       pgtype.Text           `json:"rail_request_id"`
+	RailReceipt         pgtype.Text           `json:"rail_receipt"`
+	ResultCode          pgtype.Text           `json:"result_code"`
+	ErrorCode           pgtype.Text           `json:"error_code"`
+	IdempotencyKey      string                `json:"idempotency_key"`
+	ExpiresAt           time.Time             `json:"expires_at"`
+	CreatedAt           time.Time             `json:"created_at"`
+	CompletedAt         pgtype.Timestamptz    `json:"completed_at"`
+	Environment         string                `json:"environment"`
+	Credits             pgtype.Text           `json:"credits"`
+	CardProvider        pgtype.Text           `json:"card_provider"`
+	ProviderReference   pgtype.Text           `json:"provider_reference"`
+	FeeMinor            int64                 `json:"fee_minor"`
+	SaveCard            bool                  `json:"save_card"`
+	RequestedBy         pgtype.UUID           `json:"requested_by"`
+	CardPaymentMethodID pgtype.UUID           `json:"card_payment_method_id"`
 }
 
 type PaymentsRail struct {

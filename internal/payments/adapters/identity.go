@@ -18,15 +18,20 @@ import (
 // such user, alike.
 var ErrNotStaff = errors.New("adapters: not a staff member")
 
+// ErrNoEmail: identity has no email for the user.
+var ErrNoEmail = errors.New("adapters: identity has no email for the user")
+
 // Identity is what payments asks identity about staff: the ops CLI
 // finds a staff member by email to record who set up VASPRO's paybill
 // (task 4.3), and staff routes ask on every call whether the user is
 // staff and, before matching money, whether their step-up is fresh
-// (task 4.5).
+// (task 4.5). A card payment started in the dashboard gives the
+// provider the signed-in user's email (task 9.7b-2).
 type Identity interface {
 	StaffByEmail(ctx context.Context, email string) (uuid.UUID, error)
 	IsStaff(ctx context.Context, userID uuid.UUID) (bool, error)
 	IsStepUpFresh(ctx context.Context, userID, sessionID uuid.UUID) (bool, error)
+	UserEmail(ctx context.Context, userID uuid.UUID) (string, error)
 }
 
 // GRPCIdentity is Identity over identity's gRPC API.
@@ -78,6 +83,21 @@ func (i *GRPCIdentity) IsStepUpFresh(ctx context.Context, userID, sessionID uuid
 		return false, fmt.Errorf("adapters: checking step-up: %w", err)
 	}
 	return resp.GetFresh(), nil
+}
+
+// UserEmail is the user's email; a user identity doesn't know, or one
+// with no email, is ErrNoEmail.
+func (i *GRPCIdentity) UserEmail(ctx context.Context, userID uuid.UUID) (string, error) {
+	resp, err := i.client.GetUsers(ctx, &identityv1.GetUsersRequest{UserIds: []string{userID.String()}})
+	if err != nil {
+		return "", fmt.Errorf("adapters: reading the user: %w", err)
+	}
+	for _, u := range resp.GetUsers() {
+		if u.GetUserId() == userID.String() && u.GetEmail() != "" {
+			return u.GetEmail(), nil
+		}
+	}
+	return "", ErrNoEmail
 }
 
 // Close closes the connection.

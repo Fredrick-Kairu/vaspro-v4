@@ -130,9 +130,72 @@ rails:
     capabilities: [stk, c2b, status_query, balance_query, reversal, b2c, b2b]
     status: live
     vaspro_topups: true
+  # Card providers' rails (task 9.7b, OQ-45/OQ-51): each settles into its
+  # own clearing account. Verifying a payment is a status query; a refund
+  # is a reversal.
+  - code: card_dpo
+    kind: card
+    capabilities: [status_query, reversal]
+    status: live
+  - code: card_pesapal
+    kind: card
+    capabilities: [status_query, reversal]
+    status: live
+  - code: card_paystack
+    kind: card
+    capabilities: [status_query, reversal]
+    status: live
+# Card providers (task 9.7b, OQ-51): the client pays the provider's fee.
+# Paystack adds its own at checkout ("pass fees to customers"); DPO and
+# Pesapal take a final amount, so VASPRO adds theirs from these rates.
+# PENDING FINANCE CONFIRMATION: the rates are null until finance supplies
+# them, and no card payment goes through DPO or Pesapal until then.
+cards:
+  providers:
+  - code: dpo
+    rail: card_dpo
+    provider_adds_fee: false
+    fee_bps: null
+    fee_fixed_minor: null
+  - code: pesapal
+    rail: card_pesapal
+    provider_adds_fee: false
+    fee_bps: null
+    fee_fixed_minor: null
+  - code: paystack
+    rail: card_paystack
+    provider_adds_fee: true
+    fee_bps: null
+    fee_fixed_minor: null
+# End of cards.
 # Live API top-ups' guardrails (task 8.2c-2, OQ-38): at most KES 150,000
 # each (M-Pesa's own single limit is 250,000), and 10 per account in a
 # rolling hour. The payer must be on the account's payer allowlist.
 api_topups:
   max_amount_minor: 15000000
   per_hour: 10
+# Billing and invoicing (task 9.0, OQ-45). PENDING FINANCE CONFIRMATION:
+# the payment terms, the dunning schedule and the prefixes are defaults.
+# Reminders 3 days before the due date, on it, 3 days after, a final
+# notice at 7; at 14 unpaid assets go to staff's due-for-suspension queue
+# (no automatic suspension in the first release). KRA's item
+# classification codes are null until finance supplies them.
+billing:
+  payment_terms_days: 7
+  dunning:
+    reminder_before_days: 3
+    reminder_after_days: 3
+    final_notice_days: 7
+    suspend_after_days: 14
+  auto_suspend: false
+  invoice_prefix: "VKE-INV-"
+  credit_note_prefix: "VKE-CN-"
+  topup_request_prefix: "VKE-TR-"
+  etims: true
+  item_codes:
+    sms: null
+    sender_id: null
+    ussd: null
+    shortcode: null
+    plan: null
+

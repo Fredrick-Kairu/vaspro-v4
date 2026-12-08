@@ -77,7 +77,7 @@ func (s *Service) StartTopup(ctx context.Context, user, tenant uuid.UUID, idempo
 	if err != nil {
 		return Topup{}, err
 	}
-	return s.startTopup(ctx, tenant, info.CountryCode, info.Currency, environment.Live, idempotencyKey, amountMinor, phone, nil)
+	return s.startTopup(ctx, tenant, info.CountryCode, info.Currency, environment.Live, idempotencyKey, amountMinor, phone, nil, nil)
 }
 
 // startTopup is StartTopup once the tenant is known: from the dashboard,
@@ -86,7 +86,7 @@ func (s *Service) StartTopup(ctx context.Context, user, tenant uuid.UUID, idempo
 // A sandbox top-up (task 8.2c) is in sandbox money (XTS), prompts only
 // the country's reserved numbers, and is paid to the sandbox paybill
 // through the simulator; a live one never reaches the simulator.
-func (s *Service) startTopup(ctx context.Context, tenant uuid.UUID, country, currency string, env environment.Environment, idempotencyKey string, amountMinor int64, phone string, link *uuid.UUID) (Topup, error) {
+func (s *Service) startTopup(ctx context.Context, tenant uuid.UUID, country, currency string, env environment.Environment, idempotencyKey string, amountMinor int64, phone string, link *uuid.UUID, inv *invoiceTarget) (Topup, error) {
 	if idempotencyKey == "" {
 		return Topup{}, fmt.Errorf("%w: an idempotency key is required", ErrValidation)
 	}
@@ -150,12 +150,16 @@ func (s *Service) startTopup(ctx context.Context, tenant uuid.UUID, country, cur
 			return err
 		}
 		now := s.clk.Now()
-		intent, err = q.CreatePaymentIntent(ctx, store.CreatePaymentIntentParams{
+		params := store.CreatePaymentIntentParams{
 			ID: id, TenantID: tenant, Purpose: store.PaymentsIntentPurposeWalletTopup, RailAccountID: paybill.ID,
 			Method: "stk_push", AmountMinor: amountMinor, Currency: currency,
 			PayerPhoneE164: pgtype.Text{String: phone, Valid: true}, AccountReference: number,
 			PaymentLinkID: linkID, IdempotencyKey: idempotencyKey, ExpiresAt: now.Add(s.expiry), CreatedAt: now,
-		})
+		}
+		if inv != nil {
+			params.Purpose, params.InvoiceID, params.Credits = store.PaymentsIntentPurposeInvoice, pgtype.UUID{Bytes: inv.id, Valid: true}, text(inv.credits)
+		}
+		intent, err = q.CreatePaymentIntent(ctx, params)
 		if err != nil {
 			return fmt.Errorf("app: recording the top-up: %w", err)
 		}
@@ -167,7 +171,7 @@ func (s *Service) startTopup(ctx context.Context, tenant uuid.UUID, country, cur
 
 	resp, err := client.STKPush(ctx, adapters.STKPushRequest{
 		RailAccountID: intent.RailAccountID, AmountMinor: amountMinor, PhoneE164: phone,
-		AccountReference: intent.AccountReference, Description: "Top-up",
+		AccountReference: intent.AccountReference, Description: description(inv),
 		CallbackURL: s.stkCallbackURL(intent.RailAccountID), Sandbox: env == environment.Sandbox,
 	})
 	if err != nil {
@@ -199,6 +203,14 @@ func (s *Service) startTopup(ctx context.Context, tenant uuid.UUID, country, cur
 		s.log.ErrorContext(ctx, "payments: applying a parked STK callback; the sweep retries it", "intent_id", intent.ID, "error", err)
 	}
 	return s.loadTopup(ctx, tenant, intent.ID)
+}
+
+// description is the push's text: Daraja allows 13 characters.
+func description(inv *invoiceTarget) string {
+	if inv != nil {
+		return "Invoice"
+	}
+	return "Top-up"
 }
 
 func (s *Service) stkCallbackURL(railAccountID uuid.UUID) string {
@@ -540,34 +552,89 @@ func (s *Service) writeIntentEvent(ctx context.Context, tx pgx.Tx, intent store.
 
 // postNotice credits a matched notice to its tenant's main wallet:
 // from provider clearing, or out of suspense for one staff matched
-// (task 4.5), keyed by the notice; and records the transaction. A failure is logged and left for the sweep; the
-// ledger's key idempotency makes a repeat return the same transaction.
+// (task 4.5), keyed by the notice; and records the transaction. A Pay
+// now payment of a VASPRO invoice (task 9.7-2) credits its receivable
+// (its main wallet for a top-up request), keyed by the intent, and once
+// recorded tells billing with invoice_payment.posted in the same
+// transaction, so billing hears of it once and only once it's in the
+// ledger. A failure is logged and left for the sweep; the ledger's key
+// idempotency makes a repeat return the same transaction.
 func (s *Service) postNotice(ctx context.Context, n store.PaymentsCollectionNotice, rail string) bool {
 	if s.ledger == nil || !n.MatchedTenantID.Valid {
 		return false
 	}
-	kind := adapters.TopupDirect
-	if n.SuspenseTransactionID.Valid { // matched by staff: out of suspense
-		kind = adapters.TopupFromSuspense
+	var intent *store.PaymentsPaymentIntent
+	if n.PaymentIntentID.Valid {
+		if err := s.pool.WithRoleTx(ctx, systemRole, func(ctx context.Context, tx pgx.Tx) error {
+			in, err := store.New(tx).GetPaymentIntent(ctx, uuid.UUID(n.PaymentIntentID.Bytes))
+			if err == nil && in.Purpose == store.PaymentsIntentPurposeInvoice {
+				intent = &in
+			}
+			return err
+		}); err != nil {
+			s.log.WarnContext(ctx, "payments: reading a payment's intent failed; the sweep retries it", "notice_id", n.ID, "error", err)
+			return false
+		}
 	}
-	txn, err := s.ledger.PostTopup(ctx, adapters.TopupPosting{
-		Kind: kind, TenantID: uuid.UUID(n.MatchedTenantID.Bytes), NoticeID: n.ID, Rail: rail, Currency: n.Currency,
+	posting := adapters.TopupPosting{
+		Kind: adapters.TopupDirect, TenantID: uuid.UUID(n.MatchedTenantID.Bytes), NoticeID: n.ID, Rail: rail, Currency: n.Currency,
 		AmountMinor: n.AmountMinor, Description: "M-Pesa top-up " + n.RailReceipt,
-	})
+	}
+	switch {
+	case intent != nil && intent.Credits.String == "main_wallet":
+		posting.Kind, posting.IntentID, posting.Description = adapters.TopupRequestPayment, intent.ID, "Pay now "+n.RailReceipt
+	case intent != nil:
+		posting.Kind, posting.IntentID, posting.Description = adapters.InvoicePayment, intent.ID, "Pay now "+n.RailReceipt
+	case n.SuspenseTransactionID.Valid: // matched by staff: out of suspense
+		posting.Kind = adapters.TopupFromSuspense
+	}
+	txn, err := s.ledger.PostTopup(ctx, posting)
 	if err != nil {
 		s.log.WarnContext(ctx, "payments: posting a top-up failed; the sweep retries it", "notice_id", n.ID, "error", err)
 		return false
 	}
 	if err := s.pool.WithRoleTx(ctx, systemRole, func(ctx context.Context, tx pgx.Tx) error {
-		_, err := store.New(tx).SetNoticeLedgerTransaction(ctx, store.SetNoticeLedgerTransactionParams{
+		set, err := store.New(tx).SetNoticeLedgerTransaction(ctx, store.SetNoticeLedgerTransactionParams{
 			ID: n.ID, LedgerTransactionID: pgtype.UUID{Bytes: txn, Valid: true},
 		})
-		return err
+		if err != nil || set == 0 || intent == nil {
+			return err // 0: a concurrent sweep recorded it, and told billing
+		}
+		return s.writeInvoicePaymentPosted(ctx, tx, *intent, n, txn)
 	}); err != nil {
 		s.log.WarnContext(ctx, "payments: recording a posting failed; the sweep retries it", "notice_id", n.ID, "error", err)
 		return false
 	}
 	return true
+}
+
+// paymentSource is how billing records it: a saved card's charge is
+// auto-pay's (task 9.7b), anything else Pay now.
+func paymentSource(intent store.PaymentsPaymentIntent) string {
+	if intent.CardPaymentMethodID.Valid {
+		return "auto_pay_card"
+	}
+	return "pay_now"
+}
+
+// writeInvoicePaymentPosted tells billing a Pay now payment is in the
+// ledger: what was paid (the notice's amount, the callback's), and the
+// ledger's transaction billing records it by.
+func (s *Service) writeInvoicePaymentPosted(ctx context.Context, tx pgx.Tx, intent store.PaymentsPaymentIntent, n store.PaymentsCollectionNotice, txn uuid.UUID) error {
+	eventID, err := ids.New()
+	if err != nil {
+		return err
+	}
+	env, err := platformevents.New(eventID, "invoice_payment.posted", 1, intent.TenantID, s.clk.Now(), "", map[string]any{
+		"tenant_id": intent.TenantID, "intent_id": intent.ID, "invoice_id": uuid.UUID(intent.InvoiceID.Bytes),
+		"amount_minor": n.AmountMinor, "currency": n.Currency, "credits": intent.Credits.String,
+		"ledger_transaction_id": txn, "receipt": n.RailReceipt, "paid_at": n.PaidAt.UTC().Format(time.RFC3339),
+		"source": paymentSource(intent),
+	})
+	if err != nil {
+		return fmt.Errorf("app: building invoice_payment.posted: %w", err)
+	}
+	return outbox.Write(ctx, tx, "payment_intent", intent.ID, env)
 }
 
 // SweepSummary counts what one sweep did.
@@ -656,6 +723,9 @@ func (s *Service) Sweep(ctx context.Context) (SweepSummary, error) {
 
 // settleExpired settles one top-up past its expiry.
 func (s *Service) settleExpired(ctx context.Context, in store.PaymentsPaymentIntent, now time.Time) (expired, queried bool, err error) {
+	if in.Method == "card" && in.Status == store.PaymentsIntentStatusPending {
+		return s.settleCard(ctx, in, now)
+	}
 	if in.Status == store.PaymentsIntentStatusCreated {
 		_, err := s.endIntent(ctx, in, domain.IntentExpired, "", string(problem.PAY6507))
 		return err == nil, false, err

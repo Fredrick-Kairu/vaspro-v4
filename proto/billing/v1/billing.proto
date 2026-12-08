@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package billing.v1;
+
+option go_package = "github.com/Fredrick-Kairu/vaspro-v4/proto/billing/v1;billingv1";
+
+// BillingService is billing's internal API for other VASPRO services
+// (task 9.7-2); payments' Pay now page is its caller. It is never exposed
+// to clients, and its port must be reachable only from VASPRO services.
+service BillingService {
+  // ResolvePayLink reads the invoice a Pay now link's token is for, and
+  // stamps the link as opened. A link that isn't live answers its state
+  // with no invoice; a token that isn't one billing gave is UNKNOWN. A
+  // malformed token is INVALID_ARGUMENT.
+  rpc ResolvePayLink(ResolvePayLinkRequest) returns (ResolvePayLinkResponse);
+}
+
+message ResolvePayLinkRequest {
+  string token = 1;
+}
+
+enum PayLinkState {
+  PAY_LINK_STATE_UNSPECIFIED = 0;
+  PAY_LINK_STATE_LIVE = 1;     // the invoice owes something and the link works
+  PAY_LINK_STATE_UNKNOWN = 2;  // not a link billing gave
+  PAY_LINK_STATE_PAID = 3;     // the invoice is paid
+  PAY_LINK_STATE_VOID = 4;     // the invoice is void
+  PAY_LINK_STATE_EXPIRED = 5;
+  PAY_LINK_STATE_REVOKED = 6;  // a newer link replaced it
+}
+
+message PayLinkLine {
+  string description = 1;
+  string quantity = 2;   // decimal
+  int64 net_minor = 3;
+  int64 tax_minor = 4;
+}
+
+message ResolvePayLinkResponse {
+  PayLinkState state = 1;
+  // Set when live:
+  string link_id = 2;
+  int64 link_created_at_unix = 3;  // payments counts its attempts from here
+  string tenant_id = 4;
+  string invoice_id = 5;
+  string number = 6;
+  string kind = 7;              // recurring, usage, one_off, topup_request
+  string credits = 8;           // where the money goes: receivable, or main_wallet for a top-up request
+  string country_code = 9;
+  string currency = 10;
+  string bill_to_name = 11;
+  int64 subtotal_minor = 12;
+  int64 tax_minor = 13;
+  int64 total_minor = 14;
+  int64 outstanding_minor = 15;
+  int64 issued_at_unix = 16;
+  int64 due_at_unix = 17;       // 0 until delivered
+  repeated PayLinkLine lines = 18;
+  // The account's billing email, for the card provider (task 9.7b-2);
+  // payments never shows it on the page.
+  string billing_email = 19;
+}

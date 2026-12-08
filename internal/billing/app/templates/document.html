@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{.Title}} {{.Number}}</title>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt; color: #1a1a1a; margin: 0; }
+  h1 { font-size: 18pt; margin: 0 0 4pt; }
+  .head { display: flex; justify-content: space-between; margin-bottom: 18pt; }
+  .muted { color: #555; }
+  .parties { display: flex; gap: 36pt; margin-bottom: 18pt; }
+  .parties div { flex: 1; }
+  .label { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; color: #555; margin-bottom: 2pt; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 5pt 4pt; border-bottom: 1px solid #ddd; text-align: left; vertical-align: top; }
+  th.num, td.num { text-align: right; white-space: nowrap; }
+  .totals { margin-top: 10pt; margin-left: auto; width: 45%; }
+  .totals td { border: 0; padding: 2pt 4pt; }
+  .totals tr.strong td { font-weight: bold; border-top: 1px solid #1a1a1a; }
+  .etims { display: flex; gap: 14pt; margin-top: 22pt; padding-top: 10pt; border-top: 1px solid #ddd; font-size: 8.5pt; }
+  .etims img { width: 96pt; height: 96pt; }
+  .etims .sig { word-break: break-all; }
+  .note { margin-top: 18pt; font-size: 9pt; }
+</style>
+</head>
+<body>
+<div class="head">
+  <div>
+    <h1>{{.Title}}</h1>
+    <div>{{.Number}}</div>
+    {{- if .Reference}}<div class="muted">For invoice {{.Reference}}</div>{{end}}
+  </div>
+  <div class="num">
+    <div><span class="muted">Issued</span> {{.IssuedOn}}</div>
+    {{- if .DueOn}}<div><span class="muted">Due</span> {{.DueOn}}</div>{{end}}
+    {{- if .Period}}<div><span class="muted">Period</span> {{.Period}}</div>{{end}}
+  </div>
+</div>
+<div class="parties">
+  <div>
+    <div class="label">From</div>
+    <div>{{.Seller.Name}}</div>
+    {{- if .Seller.PIN}}<div>KRA PIN {{.Seller.PIN}}</div>{{end}}
+  </div>
+  <div>
+    <div class="label">To</div>
+    <div>{{.BillTo.Name}}</div>
+    {{- if .BillTo.PIN}}<div>KRA PIN {{.BillTo.PIN}}</div>{{end}}
+    {{- if .BillTo.Address}}<div>{{.BillTo.Address}}</div>{{end}}
+  </div>
+</div>
+<table>
+  <thead><tr><th>#</th><th>Description</th><th class="num">Quantity</th><th class="num">Net ({{.Currency}})</th><th class="num">VAT</th><th class="num">Total</th></tr></thead>
+  <tbody>
+  {{- range .Lines}}
+    <tr><td>{{.No}}</td><td>{{.Description}}{{if .Period}}<div class="muted">{{.Period}}</div>{{end}}</td><td class="num">{{.Quantity}}</td><td class="num">{{.Net}}</td><td class="num">{{.Tax}}</td><td class="num">{{.Total}}</td></tr>
+  {{- end}}
+  </tbody>
+</table>
+<table class="totals">
+  <tr><td>Net</td><td class="num">{{.Subtotal}}</td></tr>
+  <tr><td>VAT</td><td class="num">{{.Tax}}</td></tr>
+  <tr class="strong"><td>Total ({{.Currency}})</td><td class="num">{{.Total}}</td></tr>
+  {{- if .Paid}}<tr><td>Paid</td><td class="num">{{.Paid}}</td></tr>{{end}}
+  {{- if .Credited}}<tr><td>Credited</td><td class="num">{{.Credited}}</td></tr>{{end}}
+  {{- if .Owed}}<tr class="strong"><td>Owed</td><td class="num">{{.Owed}}</td></tr>{{end}}
+</table>
+{{- if .ETIMS}}
+<div class="etims">
+  <img src="{{.ETIMS.QR}}" alt="KRA verification code">
+  <div>
+    <div class="label">KRA eTIMS</div>
+    <div>Control unit invoice number {{.ETIMS.Number}}</div>
+    <div>Receipt {{.ETIMS.ReceiptNo}} of {{.ETIMS.ControlUnit}}, {{.ETIMS.IssuedAt}}</div>
+    <div>Internal data {{.ETIMS.InternalData}}</div>
+    <div class="sig">Signature {{.ETIMS.Signature}}</div>
+  </div>
+</div>
+{{- end}}
+{{- if .Note}}<div class="note">{{.Note}}</div>{{end}}
+</body>
+</html>

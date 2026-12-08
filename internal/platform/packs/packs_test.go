@@ -288,8 +288,15 @@ func TestParse_Rails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(p.Rails) != 1 {
-		t.Fatalf("KE rails = %+v, want mpesa_ke only", p.Rails)
+	// M-Pesa, then the card providers' rails (task 9.7b), none of them a
+	// top-up paybill.
+	if len(p.Rails) != 4 {
+		t.Fatalf("KE rails = %+v, want mpesa_ke and three card rails", p.Rails)
+	}
+	for _, card := range p.Rails[1:] {
+		if card.Kind != "card" || card.VASPROTopups || !strings.HasPrefix(card.Code, "card_") {
+			t.Fatalf("card rail %+v", card)
+		}
 	}
 	r := p.Rails[0]
 	if r.Code != "mpesa_ke" || r.Kind != "mobile_money" || r.Status != "live" || !r.VASPROTopups ||
@@ -588,4 +595,169 @@ func TestParse_APITopups(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
+}
+
+// TestParse_Billing: KE's billing rules (task 9.0, OQ-45): payment terms,
+// the dunning schedule, no automatic suspension, the number prefixes,
+// eTIMS, and KRA item codes left as placeholders until finance supplies
+// them.
+func TestParse_Billing(t *testing.T) {
+	schema := readFile(t, realSchemaPath)
+	base := string(readFile(t, realKEPackPath))
+	p, err := packs.Parse(schema, []byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := p.Billing
+	if b == nil {
+		t.Fatal("KE has no billing block")
+	}
+	want := packs.Billing{
+		PaymentTermsDays: 7,
+		Dunning: packs.Dunning{
+			ReminderBeforeDays: 3, ReminderAfterDays: 3, FinalNoticeDays: 7, SuspendAfterDays: 14,
+		},
+		AutoSuspend:        false,
+		InvoicePrefix:      "VKE-INV-",
+		CreditNotePrefix:   "VKE-CN-",
+		TopupRequestPrefix: "VKE-TR-",
+		ETIMS:              true,
+		ItemCodes:          map[string]string{},
+	}
+	if b.PaymentTermsDays != want.PaymentTermsDays || b.Dunning != want.Dunning || b.AutoSuspend ||
+		b.InvoicePrefix != want.InvoicePrefix || b.CreditNotePrefix != want.CreditNotePrefix || b.TopupRequestPrefix != want.TopupRequestPrefix || !b.ETIMS {
+		t.Fatalf("KE billing %+v", *b)
+	}
+	for _, line := range packs.BillingRevenueLines {
+		if code, ok := b.ItemCode(line); ok {
+			t.Errorf("KE's item code for %s is %q; finance hasn't supplied it", line, code)
+		}
+	}
+
+	const block = "  item_codes:\n    sms: null\n"
+	if !strings.Contains(base, block) {
+		t.Fatal("KE pack's billing block has changed shape; update this test")
+	}
+	withCode, err := packs.Parse(schema, []byte(strings.Replace(base, "    sms: null", `    sms: "4321000100"`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, ok := withCode.Billing.ItemCode("sms"); !ok || code != "4321000100" {
+		t.Fatalf("a supplied item code: %q, %v", code, ok)
+	}
+
+	start := strings.Index(base, "billing:\n")
+	end := strings.Index(base[start:], "\n\n")
+	if start < 0 || end < 0 {
+		t.Fatal("KE pack's billing block isn't followed by a blank line; update this test")
+	}
+	without, err := packs.Parse(schema, []byte(base[:start]+base[start+end+2:]))
+	if err != nil || without.Billing != nil {
+		t.Fatalf("a pack without the block: %+v, %v", without, err)
+	}
+
+	for name, bad := range map[string]string{
+		"zero payment terms":               strings.Replace(base, "payment_terms_days: 7", "payment_terms_days: 0", 1),
+		"no reminder before":               strings.Replace(base, "reminder_before_days: 3", "reminder_before_days: 0", 1),
+		"final notice before reminder":     strings.Replace(base, "final_notice_days: 7", "final_notice_days: 3", 1),
+		"suspension before final":          strings.Replace(base, "suspend_after_days: 14", "suspend_after_days: 7", 1),
+		"auto_suspend as text":             strings.Replace(base, "auto_suspend: false", `auto_suspend: "no"`, 1),
+		"a lower-case prefix":              strings.Replace(base, `invoice_prefix: "VKE-INV-"`, `invoice_prefix: "vke-inv-"`, 1),
+		"one prefix for both":              strings.Replace(base, `credit_note_prefix: "VKE-CN-"`, `credit_note_prefix: "VKE-INV-"`, 1),
+		"a top-up request's prefix reused": strings.Replace(base, `topup_request_prefix: "VKE-TR-"`, `topup_request_prefix: "VKE-CN-"`, 1),
+		"no top-up request prefix":         strings.Replace(base, "  topup_request_prefix: \"VKE-TR-\"\n", "", 1),
+		"an unknown revenue line":          strings.Replace(base, "    sms: null", "    sms: null\n    airtime: null", 1),
+		"a revenue line missing":           strings.Replace(base, "    sms: null\n", "", 1),
+		"an item code that isn't digits":   strings.Replace(base, "    sms: null", `    sms: "SMS-01"`, 1),
+		"an unknown field":                 strings.Replace(base, "auto_suspend: false", "auto_suspend: false\n  grace_days: 3", 1),
+	} {
+		if _, err := packs.Parse(schema, []byte(bad)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// TestParse_Cards: card providers' fee rules (task 9.7b, OQ-51): the
+// client pays the fee; Paystack adds its own at checkout, DPO and
+// Pesapal take a final amount, so VASPRO adds theirs from the pack's
+// rate, null until finance supplies it. Each provider has a card rail.
+func TestParse_Cards(t *testing.T) {
+	schema := readFile(t, realSchemaPath)
+	base := string(readFile(t, realKEPackPath))
+	p, err := packs.Parse(schema, []byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Cards == nil || len(p.Cards.Providers) != 3 {
+		t.Fatalf("KE's card providers %+v", p.Cards)
+	}
+	for _, code := range []string{"dpo", "pesapal", "paystack"} {
+		c, ok := p.Cards.Provider(code)
+		if !ok || c.Rail != "card_"+code {
+			t.Fatalf("%s: %+v, %v", code, c, ok)
+		}
+		if r, ok := railOf(p, c.Rail); !ok || r.Kind != "card" {
+			t.Fatalf("%s's rail %+v, %v", code, r, ok)
+		}
+	}
+	if c, _ := p.Cards.Provider("paystack"); !c.ProviderAddsFee {
+		t.Fatal("Paystack adds its own fee")
+	}
+	// DPO's rate isn't known yet: no fee can be worked out.
+	if _, ok := p.Cards.Fee("dpo", 100000); ok {
+		t.Fatal("a fee from a rate finance hasn't supplied")
+	}
+	if fee, ok := p.Cards.Fee("paystack", 100000); !ok || fee != 0 {
+		t.Fatalf("Paystack's fee on top: %d, %v; want 0, the provider adds it", fee, ok)
+	}
+	const dpo = "    provider_adds_fee: false\n    fee_bps: null\n    fee_fixed_minor: null\n"
+	if !strings.Contains(base, "  - code: dpo\n    rail: card_dpo\n"+dpo) {
+		t.Fatal("KE pack's dpo entry has changed shape; update this test")
+	}
+	withRate, err := packs.Parse(schema, []byte(strings.Replace(base, "  - code: dpo\n    rail: card_dpo\n"+dpo,
+		"  - code: dpo\n    rail: card_dpo\n    provider_adds_fee: false\n    fee_bps: 350\n    fee_fixed_minor: 1000\n", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 3.5% of 1,000.01 is 35.00035, rounded up to 35.01, plus 10.00.
+	if fee, ok := withRate.Cards.Fee("dpo", 100001); !ok || fee != 4501 {
+		t.Fatalf("DPO's fee on 1,000.01: %d, %v; want 4501", fee, ok)
+	}
+	if _, ok := withRate.Cards.Fee("stripe", 100000); ok {
+		t.Fatal("a provider the pack doesn't list")
+	}
+	without, err := packs.Parse(schema, []byte(base[:strings.Index(base, "\ncards:\n")+1]+base[strings.Index(base, "# End of cards.\n")+len("# End of cards.\n"):]))
+	if err != nil {
+		t.Fatalf("a pack without cards: %v", err)
+	}
+	if without.Cards != nil {
+		t.Fatalf("a pack without cards: %+v", without.Cards)
+	}
+	for name, bad := range map[string]string{
+		"an unknown provider": strings.Replace(base, "  - code: pesapal\n", "  - code: stripe\n", 1),
+		"a rail the pack doesn't list": strings.Replace(base, "    rail: card_pesapal\n", "    rail: card_nowhere\n", 1),
+		"a rail that isn't a card rail": strings.Replace(base, "    rail: card_pesapal\n", "    rail: mpesa_ke\n", 1),
+		"a provider twice": strings.Replace(base, "  - code: pesapal\n", "  - code: dpo\n", 1),
+		"a rate over 100%": strings.Replace(base, "  - code: dpo\n    rail: card_dpo\n"+dpo,
+			"  - code: dpo\n    rail: card_dpo\n    provider_adds_fee: false\n    fee_bps: 10001\n    fee_fixed_minor: 0\n", 1),
+		"a negative fixed fee": strings.Replace(base, "  - code: dpo\n    rail: card_dpo\n"+dpo,
+			"  - code: dpo\n    rail: card_dpo\n    provider_adds_fee: false\n    fee_bps: 350\n    fee_fixed_minor: -1\n", 1),
+		"a rate where the provider adds its own": strings.Replace(base, "    provider_adds_fee: true\n    fee_bps: null\n    fee_fixed_minor: null\n",
+			"    provider_adds_fee: true\n    fee_bps: 290\n    fee_fixed_minor: 0\n", 1),
+		"a rate with no fixed part": strings.Replace(base, "  - code: dpo\n    rail: card_dpo\n"+dpo,
+			"  - code: dpo\n    rail: card_dpo\n    provider_adds_fee: false\n    fee_bps: 350\n    fee_fixed_minor: null\n", 1),
+	} {
+		if _, err := packs.Parse(schema, []byte(bad)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func railOf(p *packs.Pack, code string) (packs.Rail, bool) {
+	for _, r := range p.Rails {
+		if r.Code == code {
+			return r, true
+		}
+	}
+	return packs.Rail{}, false
 }

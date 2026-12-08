@@ -23,12 +23,15 @@ const (
 	TxnMigration      TxnType = "migration"
 	// TxnSandboxCredit is the month's sandbox credit (task 8.2b).
 	TxnSandboxCredit TxnType = "sandbox_credit"
+	// TxnInvoice is billing's issue posting: Dr receivable, Cr revenue
+	// and VAT payable (task 9.6, data model §6).
+	TxnInvoice TxnType = "invoice"
 )
 
 var txnTypes = map[TxnType]bool{
 	TxnTopup: true, TxnTokenPurchase: true, TxnUsage: true, TxnRefund: true, TxnBonusGrant: true,
 	TxnInvoicePayment: true, TxnReversal: true, TxnPayback: true, TxnAdjustment: true,
-	TxnRevenueShare: true, TxnMigration: true, TxnSandboxCredit: true,
+	TxnRevenueShare: true, TxnMigration: true, TxnSandboxCredit: true, TxnInvoice: true,
 }
 
 // ErrInvalidPosting covers a malformed posting or account key.

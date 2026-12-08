@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tax invoice VKE-INV-000001</title>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt; color: #1a1a1a; margin: 0; }
+  h1 { font-size: 18pt; margin: 0 0 4pt; }
+  .head { display: flex; justify-content: space-between; margin-bottom: 18pt; }
+  .muted { color: #555; }
+  .parties { display: flex; gap: 36pt; margin-bottom: 18pt; }
+  .parties div { flex: 1; }
+  .label { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; color: #555; margin-bottom: 2pt; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 5pt 4pt; border-bottom: 1px solid #ddd; text-align: left; vertical-align: top; }
+  th.num, td.num { text-align: right; white-space: nowrap; }
+  .totals { margin-top: 10pt; margin-left: auto; width: 45%; }
+  .totals td { border: 0; padding: 2pt 4pt; }
+  .totals tr.strong td { font-weight: bold; border-top: 1px solid #1a1a1a; }
+  .etims { display: flex; gap: 14pt; margin-top: 22pt; padding-top: 10pt; border-top: 1px solid #ddd; font-size: 8.5pt; }
+  .etims img { width: 96pt; height: 96pt; }
+  .etims .sig { word-break: break-all; }
+  .note { margin-top: 18pt; font-size: 9pt; }
+</style>
+</head>
+<body>
+<div class="head">
+  <div>
+    <h1>Tax invoice</h1>
+    <div>VKE-INV-000001</div>
+  </div>
+  <div class="num">
+    <div><span class="muted">Issued</span> 2026-12-01</div><div><span class="muted">Due</span> 2026-12-08</div><div><span class="muted">Period</span> 2026-12-01 to 2026-12-31</div>
+  </div>
+</div>
+<div class="parties">
+  <div>
+    <div class="label">From</div>
+    <div>VASPRO Limited</div><div>KRA PIN P051234567X</div>
+  </div>
+  <div>
+    <div class="label">To</div>
+    <div>Example Ltd</div><div>KRA PIN P000111222Z</div><div>PO Box 1, Nairobi</div>
+  </div>
+</div>
+<table>
+  <thead><tr><th>#</th><th>Description</th><th class="num">Quantity</th><th class="num">Net (KES)</th><th class="num">VAT</th><th class="num">Total</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>USSD code *384*40#<div class="muted">2026-12-01 to 2026-12-31</div></td><td class="num">1</td><td class="num">1,000.00</td><td class="num">160.00</td><td class="num">1,160.00</td></tr>
+  </tbody>
+</table>
+<table class="totals">
+  <tr><td>Net</td><td class="num">1,000.00</td></tr>
+  <tr><td>VAT</td><td class="num">160.00</td></tr>
+  <tr class="strong"><td>Total (KES)</td><td class="num">1,160.00</td></tr><tr class="strong"><td>Owed</td><td class="num">1,160.00</td></tr>
+</table>
+<div class="etims">
+  <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAANQAAADUAQAAAADMpTC1AAAAJHRFWHRTb2Z0d2FyZQBRUi1QTkcgaHR0cDovL3FyLnN3dGNoLmNvbS9nj329AAAFwklEQVR4AWP4jxuMyg1&#43;OYb//xkYGPg/8H9g&#43;PCB//9/Bgb&#43;///5GRgY&#43;P//p4Ucw////P//8zP8Z/j/4f&#43;H//8ZPvAzfPjP//8/////tJBj&#43;P&#43;fn4Gf//&#43;HD//5GT4w/Of/z/D/w39&#43;Bn7&#43;//9pIcfw/z8/Az//h/8fPvB/YPjP//8/w4cP/PwM/Pz//9NCjuH/f34Gfn7&#43;DwwM/xkYGPgZPvAzMPDzM/Dz//9PCzmG///5///n////////DPz/&#43;f8zMPz//5///3/&#43;//9pIcfw/z8DAwM/Pz8/Pz8/Pz8/Pz8/Pz8/AwMD////tJBj&#43;P/////////zMzAw8PP/52dg&#43;MD/4f////////9PCzmG///5&#43;fn5/3/4wPDhPwMDwwcGBgb&#43;///5P/z//58Wcgz///MzMPzn52f4z/Cf//&#43;H/wwf/v//8J&#43;fn///f1rIMfz/////f/4PHz4wfPjA/5//A8MHhv8M//kZ&#43;P//p4Ucw///Hxj&#43;///wn///f4YP/z8wfPjAz/&#43;f4f&#43;H////00KO4f///wwMDAz//zN8YGD4z8Dwn4GB/8MH/v////&#43;nhRzD//8fGD78//D/wwcGhv/8/B8Y/v////8/w4f////TQo7h//8P//8zMPzn/8DP8P8//4cPHxg&#43;8H9g&#43;MD//z8t5Bj&#43;///A//8/w3/&#43;//8Z/vN/&#43;M/AwPCB/z//f/7//2khx/D///8PH/j5P/B/YODnZ&#43;D/z/Cfgf8/A///////00KO4f///x8YPvxnYPj//8OH/wz///9n&#43;P//w/8P/P//00KO4f9/hg//&#43;fn/f2D4wP/hA8MHhv8MH/7zMzDw//9PCzmG///5&#43;fk/MHz4z/CB/////wz8/xn&#43;8zPw/////z8t5Bj&#43;///PwMDAz//hAwMDAwP/fwZ&#43;fgYGBgYG/v//aSHH8P//B37&#43;//z//zMwfOD/z8/w/8OH//z/&#43;T/w//9PCzmG//8/MPDz8///8P8/Pz8/PwP/f4b//Pz8DPz//9NCjuH//w//&#43;f/zf/jA8P8//39&#43;Bn5&#43;/g/8//n/8///Tws5hv//P3xgYOD/z///Pz8DA/8HBgZ&#43;fgYGhg////&#43;nhRzD//////N/4Gf4wPD/PwP//w/8//9/&#43;MDwgYH//39ayDH8/8/P/4H/wwd&#43;hv/8H/j/f/jAz///P8MHBv7//2khx/D//4f//z/8/8DPwP&#43;B/8N//g8fGP7zM/B/&#43;P//Py3kGP7/Z&#43;Bn4P//gZ&#43;f/wMDA/9/BgaG//8//P/w//9/Wsgx/P/P/5//w/8PH/j/f&#43;Dn////wweGDx/4/3/4//8/LeQY/v9n&#43;PCBn//Dh/8MHxj4&#43;f/z8/P/5&#43;dnYOD//58Wcgz/////8P/Dhw/8/z/85&#43;dn&#43;M/wn5&#43;fgeH//////9NCjuH/f4b//PwMDAz8/xk&#43;8H/4z/&#43;B4T8DP/9//v//aSHH8P8/PwPD//////9n&#43;P//P8OH////f&#43;D//&#43;ED////tJBj&#43;P///39&#43;hg8f&#43;PkZ&#43;PkZPvzn//Cfn4GB4QP///&#43;0kGP4//8DA/8Hfv4P/B8&#43;/P/w4T8DP8P//wz8H/j//6eFHMP///wf&#43;Bn4&#43;fn/839gYGBgYODn52dg4Ofn//&#43;fFnIM////////PwP/hw8fGPj/M3z4/&#43;HDf/7//B/4//&#43;nhRzD//8MDAz8Hz78//&#43;fgZ&#43;fgZ/hP8MHfn5&#43;fv7//2khx/D/P/////z/P/AzMPzn/8/AwPCBgZ//P/8H/v//aSHH8P8/PwM/P/8H/v8f&#43;BkYGP7zMzAwMDAwfPj//z8t5Bj&#43;/&#43;dn4Of/8P/DB/4PHz78///hw////P/5Gfj//6eFHMP///wM/PwMH/g//GdgYOD/z/CB/z8/A/8H/v//aSHH8P8//////P/5PzD8/8DPwP/hPz8/w////z/8//&#43;fFnIM//8zMDDw8/P/Z2D4wPCBn&#43;H/B4b//P//f&#43;D//58Wcgz/cYNRucEvBwBKJ7N8h28v9wAAAABJRU5ErkJggg==" alt="KRA verification code">
+  <div>
+    <div class="label">KRA eTIMS</div>
+    <div>Control unit invoice number KRACU0100000001/1</div>
+    <div>Receipt 1 of KRACU0100000001, 2026-11-30 21:30:00</div>
+    <div>Internal data FAKEINTRL0000000001</div>
+    <div class="sig">Signature FAKESIGN0000000001</div>
+  </div>
+</div>
+</body>
+</html>

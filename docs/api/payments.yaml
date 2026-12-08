@@ -754,6 +754,234 @@ paths:
           $ref: '#/components/responses/Problem'
         default:
           $ref: '#/components/responses/Problem'
+  /v1/payments/invoice-checkout/{token}:
+    get:
+      operationId: getInvoiceCheckout
+      summary: What a Pay now link to a VASPRO invoice shows (public)
+      description: >
+        No sign-in: the link's random token is the credential (task 9.7-2).
+        It shows the invoice, what it still owes and what the M-Pesa prompt
+        will ask: the balance rounded up to whole shillings, the excess
+        going to the account's main wallet. A paid, void or expired link
+        is shown with its status only; a link that isn't one, or one a
+        newer link replaced, is VAL-4003.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CheckoutToken'
+      responses:
+        "200":
+          description: The invoice's checkout.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceCheckout'
+        "404":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/payments/invoice-checkout/{token}/payments:
+    post:
+      operationId: createInvoiceCheckoutPayment
+      summary: Pay a VASPRO invoice by STK push (public)
+      description: >
+        Prompts the payer's phone for the balance rounded up to whole
+        shillings. A repeated Idempotency-Key returns the same payment
+        without prompting again. A paid invoice is VAL-4014; a void or
+        expired link, or one that isn't, VAL-4003; more than five attempts
+        on one link RATE-4290.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CheckoutToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutPaymentRequest'
+            example:
+              payer_phone: "+254700000001"
+      responses:
+        "201":
+          description: The payment, usually pending until the payer answers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutPayment'
+        "400":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        "503":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/payments/invoice-checkout/{token}/payments/{paymentId}:
+    get:
+      operationId: getInvoiceCheckoutPayment
+      summary: A Pay now payment's status (public)
+      description: Only a payment made through this link (VAL-4003 otherwise), even once the invoice is paid. No receipt or phone number is shown.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CheckoutToken'
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The payment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutPayment'
+        "404":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/payments/tenants/{tenantId}/card-topups:
+    post:
+      operationId: createCardTopup
+      summary: Top up the main wallet by card
+      description: >
+        Card payments are taken only on the provider's hosted page
+        (redirect_url): no card number, CVV or expiry reaches VASPRO. The
+        client pays the provider's fee (fee_minor, where VASPRO adds it;
+        a provider that adds its own shows it on its page); the amount is
+        what's credited, once VASPRO has asked the provider about the
+        payment. save_card keeps the card for auto-pay, with the payer's
+        consent and 3-D Secure on this payment, and needs a fresh step-up
+        (AUTH-4012). Needs billing:manage.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CardTopupRequest'
+            example:
+              amount_minor: 500000
+              save_card: true
+      responses:
+        "201":
+          description: The payment, pending until the payer finishes the provider's page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardTopup'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/payments/tenants/{tenantId}/cards:
+    get:
+      operationId: listCards
+      summary: The account's saved cards
+      description: Brand, last four digits and expiry only; a card past its expiry month shows as expired. Needs billing:read.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+      responses:
+        "200":
+          description: The cards.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedCardList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/payments/tenants/{tenantId}/cards/{cardId}:
+    delete:
+      operationId: removeCard
+      summary: Remove a saved card
+      description: Needs billing:manage and a fresh step-up (AUTH-4012). An unknown card is VAL-4003. Auto-pay naming it then charges nothing.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TenantID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: cardId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Removed.
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/payments/invoice-checkout/{token}/card-payments:
+    post:
+      operationId: createInvoiceCheckoutCardPayment
+      summary: Pay a VASPRO invoice by card (public)
+      description: >
+        The balance (cards take cents, so it isn't rounded), plus the fee
+        VASPRO adds for the provider where it does, on the provider's
+        hosted page; no card is saved here. A paid invoice is VAL-4014; a
+        void or expired link, or one that isn't, VAL-4003; more than five
+        attempts on one link, M-Pesa's included, RATE-4290.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CheckoutToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "201":
+          description: Where to send the payer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardCheckoutPayment'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/payments/callbacks/cards/{provider}/{token}:
+    parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [dpo, pesapal, paystack]
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+    post:
+      operationId: receiveCardCallback
+      summary: Receive a card provider's notification (the provider only)
+      description: >
+        Called by the card provider, not by clients (task 9.7b): no session
+        and no Idempotency-Key, and the body is the provider's own (JSON,
+        form or XML), read raw. The path token must match the provider's;
+        a provider that signs its notifications must sign this one
+        (AUTH-4013 otherwise). Nothing is applied on the notification
+        itself: VASPRO asks the provider about the payment it names, and a
+        repeat changes nothing.
+      security: []
+      responses:
+        "200":
+          description: Received.
+        default:
+          $ref: '#/components/responses/Problem'
+    get:
+      operationId: receiveCardCallbackGet
+      summary: Receive a card provider's notification by GET (the provider only)
+      description: The same, for a provider that notifies by GET with its fields in the query.
+      security: []
+      responses:
+        "200":
+          description: Received.
+        default:
+          $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
     clientToken:
@@ -1099,6 +1327,136 @@ components:
         payer_phone:
           type: string
           description: E.164, e.g. +254700000001.
+    InvoiceCheckout:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [open, paid, void, expired]
+        number:
+          type: string
+        payee:
+          type: string
+          description: The paybill's registered name.
+        account_reference:
+          type: string
+        bill_to_name:
+          type: string
+        currency:
+          type: string
+        subtotal_minor:
+          type: integer
+          format: int64
+        tax_minor:
+          type: integer
+          format: int64
+        total_minor:
+          type: integer
+          format: int64
+        outstanding_minor:
+          type: integer
+          format: int64
+        pay_minor:
+          type: integer
+          format: int64
+          description: What the prompt asks for, the balance rounded up to whole units.
+        issued_at:
+          type: string
+          format: date-time
+        due_at:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            type: object
+            required: [description, quantity, net_minor, tax_minor]
+            properties:
+              description:
+                type: string
+              quantity:
+                type: string
+              net_minor:
+                type: integer
+                format: int64
+              tax_minor:
+                type: integer
+                format: int64
+    CardTopupRequest:
+      type: object
+      additionalProperties: false
+      required: [amount_minor]
+      properties:
+        amount_minor:
+          type: integer
+          format: int64
+          minimum: 1
+        save_card:
+          type: boolean
+          default: false
+    CardTopup:
+      type: object
+      required: [payment_id, status, amount_minor, fee_minor, currency, provider]
+      properties:
+        payment_id:
+          type: string
+        status:
+          type: string
+          enum: [created, pending, succeeded, failed, expired, cancelled]
+        amount_minor:
+          type: integer
+          format: int64
+          description: What's credited.
+        fee_minor:
+          type: integer
+          format: int64
+          description: What the payer pays on top, where VASPRO adds the provider's fee.
+        currency:
+          type: string
+        provider:
+          type: string
+        redirect_url:
+          type: string
+          description: The provider's hosted page; absent when it couldn't be created.
+    SavedCardList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SavedCard'
+    SavedCard:
+      type: object
+      required: [id, provider, brand, last4, exp_month, exp_year, status]
+      properties:
+        id:
+          type: string
+        provider:
+          type: string
+        brand:
+          type: string
+        last4:
+          type: string
+        exp_month:
+          type: integer
+        exp_year:
+          type: integer
+        status:
+          type: string
+          enum: [active, expired]
+    CardCheckoutPayment:
+      type: object
+      required: [payment_id, status]
+      properties:
+        payment_id:
+          type: string
+        status:
+          type: string
+          enum: [created, pending, succeeded, failed, expired, cancelled]
+        redirect_url:
+          type: string
     CheckoutPayment:
       type: object
       required: [payment_id, status]

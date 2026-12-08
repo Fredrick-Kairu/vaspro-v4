@@ -151,7 +151,7 @@ codes:
   - code: AUTH-4026
     status: 403
     title: Finance lead approval required
-    cause: The reversal is at or above the country pack's finance-lead threshold, and the approver isn't a finance lead (system design §4.3).
+    cause: The reversal or credit note is at or above the country pack's finance-lead threshold, and the approver isn't a finance lead (system design §4.3).
     fix: Ask a finance lead to approve the reversal.
     retryable: false
     billable: false
@@ -433,6 +433,30 @@ codes:
     title: Payer allowlist full
     cause: An account's payer allowlist holds at most 20 numbers.
     fix: Remove a number you no longer use, then add the new one.
+    retryable: false
+    billable: false
+
+  - code: VAL-4032
+    status: 409
+    title: Subscription can't change this way
+    cause: The subscription is already cancelled, already paused or not paused, or is a plan, which can't be paused.
+    fix: Read the subscription's status. Cancel a plan you no longer want; pause and resume only recurring top-ups.
+    retryable: false
+    billable: false
+
+  - code: VAL-4033
+    status: 409
+    title: Asset isn't due for suspension
+    cause: The asset isn't in the due-for-suspension queue (task 9.8). It was suspended or dismissed already, its invoice was paid or voided, or it was released.
+    fix: Read the queue again; only an asset listed there can be suspended or dismissed.
+    retryable: false
+    billable: false
+
+  - code: VAL-4034
+    status: 409
+    title: More than is left to credit
+    cause: A credit note line credits nothing, or more of an invoice line than its issued and pending credit notes have left (task 9.9).
+    fix: Read the invoice's credit notes and credit at most what's left of each line.
     retryable: false
     billable: false
 

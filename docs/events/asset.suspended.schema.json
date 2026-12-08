@@ -1,0 +1,66 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/asset.suspended.schema.json",
+  "title": "asset.suspended",
+  "x-vaspro-webhook": true,
+  "description": "Published by billing when an unpaid asset is suspended: by a staff member confirming it from the due-for-suspension queue, or automatically where the pack says so (task 9.0, OQ-45). USSD and messaging stop serving it. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "environment",
+    "asset_id",
+    "kind",
+    "label",
+    "invoice_id",
+    "suspended_at",
+    "suspended_by"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "live"
+      ],
+      "description": "Always live: sandbox money is never billed (OQ-45)."
+    },
+    "asset_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "ussd_code",
+        "ussd_shared_channel",
+        "ussd_extension_range",
+        "shortcode",
+        "sender_id"
+      ]
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1
+    },
+    "invoice_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "suspended_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "suspended_by": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "The staff member; null when automatic."
+    }
+  },
+  "additionalProperties": false
+}

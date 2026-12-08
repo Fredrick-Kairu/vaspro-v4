@@ -146,7 +146,7 @@ func TestDescribeTenant_OverGRPC(t *testing.T) {
 	client, svc, _ := newClient(t)
 	ctx := context.Background()
 	owner := uuid.New()
-	tenant, err := svc.CreateTenant(ctx, owner, domain.NewTenantInput{DisplayName: "Agency", CountryCode: "KE"})
+	tenant, err := svc.CreateTenant(ctx, owner, domain.NewTenantInput{DisplayName: "Agency", CountryCode: "KE", BillingEmail: "billing@agency.example"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,6 +154,9 @@ func TestDescribeTenant_OverGRPC(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := client.DescribeTenant(ctx, &accountsv1.DescribeTenantRequest{TenantId: tenant.ID.String()})
+	if err == nil && got.GetBillingEmail() != "billing@agency.example" {
+		t.Fatalf("billing email %q (billing's profile, task 9.2)", got.GetBillingEmail())
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

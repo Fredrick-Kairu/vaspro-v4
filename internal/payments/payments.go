@@ -12,7 +12,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -71,6 +73,10 @@ type Config struct {
 	// posted there (task 4.4). Dialled lazily; postings wait for the
 	// sweep while the ledger is down.
 	LedgerGRPCAddr string `env:"PAYMENTS_LEDGER_GRPC_ADDR,required"`
+	// BillingGRPCAddr answers Pay now links on VASPRO's invoices (task
+	// 9.7-2), dialled lazily. Optional until billing is deployed beside
+	// payments: without it the invoice checkout answers not found.
+	BillingGRPCAddr string `env:"PAYMENTS_BILLING_GRPC_ADDR"`
 	// DarajaBaseURL is Safaricom's Daraja API (the fake in development,
 	// https://sandbox.safaricom.co.ke on staging).
 	DarajaBaseURL string `env:"DARAJA_BASE_URL,required"`
@@ -90,6 +96,24 @@ type Config struct {
 	// the sweep asks the rail; STKGiveUp how much longer it keeps asking.
 	STKExpiry time.Duration `env:"PAYMENTS_STK_EXPIRY" envDefault:"3m"`
 	STKGiveUp time.Duration `env:"PAYMENTS_STK_GIVE_UP" envDefault:"10m"`
+	// CardProvider is the live provider new card payments use (task 9.7b,
+	// OQ-51): dpo, pesapal or paystack; empty takes no card payments. It
+	// must be one whose API is configured below.
+	// CardTokensKMSKey seals saved cards' tokens (base64 of 32 bytes),
+	// required once any card provider is configured.
+	CardProvider     string `env:"PAYMENTS_CARD_PROVIDER"`
+	CardTokensKMSKey string `env:"PAYMENTS_CARD_TOKENS_KMS_KEY"`
+	// The card providers' APIs (task 9.7b-2), each optional: a provider
+	// is configured when its URL is set, its live host in production
+	// (https://api.paystack.co, https://pay.pesapal.com/v3,
+	// https://secure.3gdirectpay.com) and its sandbox on staging. Keep a
+	// provider configured while cards it saved are still charged.
+	PaystackBaseURL string `env:"PAYSTACK_BASE_URL"`
+	PesapalBaseURL  string `env:"PESAPAL_BASE_URL"`
+	DPOBaseURL      string `env:"DPO_BASE_URL"`
+	// StreamRetry is how long to wait for billing's stream before trying
+	// to consume it again (auto-pay's card charges, task 9.7b).
+	StreamRetry time.Duration `env:"PAYMENTS_STREAM_RETRY" envDefault:"5s"`
 	// SweepInterval is how often the sweep posts, applies and expires.
 	SweepInterval time.Duration `env:"PAYMENTS_SWEEP_INTERVAL" envDefault:"30s"`
 	// StatementDue is how long after local midnight yesterday's
@@ -110,6 +134,11 @@ type Clients struct {
 	Identity adapters.Identity
 	Ledger   adapters.Ledger
 	Cache    *cache.Cache
+	// Billing may be nil: no Pay now on invoices.
+	Billing adapters.Billing
+	// CardProviders by code (task 9.7b); the DPO, Pesapal and Paystack
+	// adapters come with 9.7b-2.
+	CardProviders map[string]adapters.CardProvider
 }
 
 // darajaRails are the rails Safaricom's Daraja API serves.
@@ -131,7 +160,19 @@ func New(cfg Config, pool *db.Pool, b *bus.Bus, c Clients, loaded map[string]*pa
 	if err != nil {
 		return nil, fmt.Errorf("payments: PAYMENTS_CREDENTIALS_KMS_KEY: %w", err)
 	}
-	kms, err := vascrypto.NewLocalKMS(map[string][]byte{app.CredentialsKMSKeyID: kmsKey})
+	keys := map[string][]byte{app.CredentialsKMSKeyID: kmsKey}
+	cardURLs, err := cardBaseURLs(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if len(c.CardProviders) > 0 || len(cardURLs) > 0 {
+		cardKey, err := base64.StdEncoding.DecodeString(cfg.CardTokensKMSKey)
+		if err != nil || len(cardKey) != 32 {
+			return nil, errors.New("payments: PAYMENTS_CARD_TOKENS_KMS_KEY must be base64 of 32 bytes with card providers configured")
+		}
+		keys[app.CardTokensKMSKeyID] = cardKey
+	}
+	kms, err := vascrypto.NewLocalKMS(keys)
 	if err != nil {
 		return nil, fmt.Errorf("payments: PAYMENTS_CREDENTIALS_KMS_KEY: %w", err)
 	}
@@ -152,6 +193,13 @@ func New(cfg Config, pool *db.Pool, b *bus.Bus, c Clients, loaded map[string]*pa
 		return nil, fmt.Errorf("payments: PAYMENTS_DARAJA_CALLBACK_CIDRS: %w", err)
 	}
 	creds := app.NewCredentialSource(pool, kms)
+	cards, err := cardProviders(cardURLs, c.CardProviders, loaded, creds)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := cards[cfg.CardProvider]; cfg.CardProvider != "" && !ok {
+		return nil, fmt.Errorf("payments: PAYMENTS_CARD_PROVIDER %q isn't a configured card provider", cfg.CardProvider)
+	}
 	rails := map[string]app.RailClient{}
 	for _, p := range loaded {
 		for _, r := range p.Rails {
@@ -185,7 +233,8 @@ func New(cfg Config, pool *db.Pool, b *bus.Bus, c Clients, loaded map[string]*pa
 	a := app.New(app.Deps{
 		Pool: pool, Clock: clock.Real{}, Logger: slog.Default(), Accounts: c.Accounts, Identity: c.Identity, Packs: loaded, Sandboxes: sandboxes,
 		Limiter: adapters.NewRedisTopupLimiter(c.Cache),
-		KMS:     kms, Rails: rails, Ledger: c.Ledger,
+		KMS:     kms, Rails: rails, Ledger: c.Ledger, Billing: c.Billing,
+		CardProviders: cards, LiveCardProvider: cfg.CardProvider,
 		CallbackBaseURL: cfg.CallbackBaseURL, CallbackSecret: secret, CallbackCIDRs: cidrs,
 		STKExpiry: cfg.STKExpiry, STKGiveUp: cfg.STKGiveUp, StatementDue: cfg.StatementDue,
 		CheckoutSecret: checkoutSecret, CheckoutBaseURL: checkoutBase,
@@ -231,7 +280,65 @@ func Bootstrap(ctx context.Context) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return New(cfg, pool, b, Clients{Accounts: accounts, Identity: identity, Ledger: ledger, Cache: cache.New(redisOpts)}, loaded)
+	clients := Clients{Accounts: accounts, Identity: identity, Ledger: ledger, Cache: cache.New(redisOpts)}
+	if cfg.BillingGRPCAddr != "" {
+		billing, err := adapters.DialBilling(cfg.BillingGRPCAddr)
+		if err != nil {
+			return nil, fmt.Errorf("payments: %w", err)
+		}
+		clients.Billing = billing
+	} else {
+		slog.WarnContext(ctx, "payments: PAYMENTS_BILLING_GRPC_ADDR isn't set; Pay now on invoices is off")
+	}
+	return New(cfg, pool, b, clients, loaded)
+}
+
+// cardBaseURLs are the card providers whose APIs are configured, each
+// an absolute http(s) URL.
+func cardBaseURLs(cfg Config) (map[string]string, error) {
+	out := map[string]string{}
+	for code, raw := range map[string]string{"paystack": cfg.PaystackBaseURL, "pesapal": cfg.PesapalBaseURL, "dpo": cfg.DPOBaseURL} {
+		if raw == "" {
+			continue
+		}
+		u, err := url.Parse(raw)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return nil, fmt.Errorf("payments: %s's base URL %q isn't an http(s) URL", code, raw)
+		}
+		out[code] = strings.TrimRight(raw, "/")
+	}
+	return out, nil
+}
+
+// cardProviders builds the configured providers' adapters (task 9.7b-2)
+// on their packs' card rails, beside any given ones (tests' fakes).
+func cardProviders(urls map[string]string, given map[string]adapters.CardProvider, loaded map[string]*packs.Pack,
+	creds adapters.CardCredentialSource) (map[string]adapters.CardProvider, error) {
+	out := map[string]adapters.CardProvider{}
+	for code, p := range given {
+		out[code] = p
+	}
+	for code, base := range urls {
+		rail := ""
+		for _, pk := range loaded {
+			if rules, ok := pk.Cards.Provider(code); ok {
+				rail = rules.Rail
+			}
+		}
+		if rail == "" {
+			return nil, fmt.Errorf("payments: %s is configured but no pack lists it", code)
+		}
+		cfg := adapters.CardConfig{BaseURL: base, Rail: rail, Credentials: creds}
+		switch code {
+		case "paystack":
+			out[code] = adapters.NewPaystack(cfg)
+		case "pesapal":
+			out[code] = adapters.NewPesapal(cfg)
+		case "dpo":
+			out[code] = adapters.NewDPO(cfg)
+		}
+	}
+	return out, nil
 }
 
 // LoadPacks loads every <dir>/<cc>/pack.yaml against <dir>/schema.json.
@@ -283,18 +390,55 @@ func (s *Service) Run(ctx context.Context) error {
 		defer close(sweepDone)
 		s.sweepEvery(ctx)
 	}()
+	chargesDone := make(chan struct{})
+	go func() {
+		defer close(chargesDone)
+		s.consumeCardCharges(ctx)
+	}()
 
 	ln, err := net.Listen("tcp", s.cfg.HTTPAddr)
 	if err != nil {
 		<-relayDone
 		<-sweepDone
+		<-chargesDone
 		return fmt.Errorf("payments: listening on %s: %w", s.cfg.HTTPAddr, err)
 	}
 	srv := &http.Server{Handler: s.rtr, ReadHeaderTimeout: 5 * time.Second}
 	err = server.Serve(ctx, srv, ln, 10*time.Second)
 	<-relayDone
 	<-sweepDone
+	<-chargesDone
 	return err
+}
+
+// cardChargesDeadLetter is where a card charge request goes after its
+// retries; monitoring (Phase 16) alerts on it.
+const cardChargesDeadLetter = "payments.dead_letter.card_charges"
+
+// consumeCardCharges reads billing's card_charge.requested (auto-pay by
+// card, task 9.7b) once billing's stream exists, retrying until then.
+func (s *Service) consumeCardCharges(ctx context.Context) {
+	retry := s.cfg.StreamRetry
+	if retry <= 0 {
+		retry = 5 * time.Second
+	}
+	for {
+		cc, err := s.bus.Consume(ctx, bus.ConsumeConfig{
+			Stream: "BILLING_EVENTS", Durable: "payments-card-charges", FilterSubject: "billing.card_charge.requested",
+			AckWait: 30 * time.Second, MaxDeliver: 10, DeadLetterSubject: cardChargesDeadLetter,
+		}, s.app.HandleCardChargeRequested)
+		if err == nil {
+			<-ctx.Done()
+			cc.Stop()
+			return
+		}
+		slog.WarnContext(ctx, "payments: can't consume billing's stream yet; retrying", "error", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(retry):
+		}
+	}
 }
 
 // sweepEvery posts, applies and expires what callbacks left (task 4.4)

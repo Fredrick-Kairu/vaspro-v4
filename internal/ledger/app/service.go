@@ -147,6 +147,10 @@ type PostRequest struct {
 	// reverses is the transaction a reversal or pay-back undoes
 	// (transactions.reverses_id, task 3.7).
 	reverses *uuid.UUID
+	// Voids is the client's invoice posting this reversal voids (task
+	// 9.6): the posting must be type reversal and the exact mirror of
+	// it, and an invoice is voided once.
+	Voids *uuid.UUID
 }
 
 // PostedLine is a line as posted, with its account's ID.

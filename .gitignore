@@ -7,3 +7,6 @@ coverage.out
 node_modules/
 dist/
 .DS_Store
+
+# Postman environments with personal test credentials
+docs/postman/*.local.*

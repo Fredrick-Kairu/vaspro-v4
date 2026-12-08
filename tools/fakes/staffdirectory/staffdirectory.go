@@ -24,11 +24,39 @@ type Fake struct {
 	mu        sync.Mutex
 	staff     map[string]uuid.UUID
 	steppedUp map[[2]uuid.UUID]bool
+	emails    map[uuid.UUID]string
 	down      bool
 }
 
 // New returns a Fake with no staff.
-func New() *Fake { return &Fake{staff: map[string]uuid.UUID{}, steppedUp: map[[2]uuid.UUID]bool{}} }
+func New() *Fake {
+	return &Fake{staff: map[string]uuid.UUID{}, steppedUp: map[[2]uuid.UUID]bool{}, emails: map[uuid.UUID]string{}}
+}
+
+// SetEmail gives user an email; "" makes it one identity has none for.
+// A user never set has <id>@users.example.test.
+func (f *Fake) SetEmail(user uuid.UUID, email string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.emails[user] = email
+}
+
+// UserEmail implements adapters.Identity.
+func (f *Fake) UserEmail(_ context.Context, user uuid.UUID) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.down {
+		return "", ErrDown
+	}
+	email, ok := f.emails[user]
+	if !ok {
+		return user.String() + "@users.example.test", nil
+	}
+	if email == "" {
+		return "", adapters.ErrNoEmail
+	}
+	return email, nil
+}
 
 // StepUp marks user's session as freshly stepped up; Expire undoes it.
 func (f *Fake) StepUp(user, session uuid.UUID) {
