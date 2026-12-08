@@ -32,6 +32,9 @@ func TestDescribeTenant(t *testing.T) {
 	if p.CountryCode != "KE" || p.Currency != "KES" || p.Timezone != "Africa/Nairobi" || p.Tier != domain.TierSandbox || p.Status != "active" {
 		t.Fatalf("a new account: %+v", p)
 	}
+	if p.BillingEmail != "" {
+		t.Fatalf("an account created without a billing email describes %q", p.BillingEmail)
+	}
 	if len(p.Services) != 0 || len(p.TierCaps) != 0 {
 		t.Fatalf("a new account has services %v and caps %v; want none (the sandbox has no caps seeded)", p.Services, p.TierCaps)
 	}

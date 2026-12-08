@@ -346,3 +346,45 @@ func parseOrNil(s string) uuid.UUID {
 	}
 	return id
 }
+
+// Pay now on VASPRO's invoices (task 9.7-2).
+
+func (h *Handlers) GetInvoiceCheckout(ctx context.Context, request GetInvoiceCheckoutRequestObject) (GetInvoiceCheckoutResponseObject, error) {
+	v, err := h.app.GetInvoiceCheckout(ctx, request.Token)
+	if err != nil {
+		return nil, toProblem(err)
+	}
+	out := InvoiceCheckout{Status: InvoiceCheckoutStatus(v.Status)}
+	if v.Status != "open" {
+		return GetInvoiceCheckout200JSONResponse(out), nil
+	}
+	lines := make([]struct {
+		Description string `json:"description"`
+		NetMinor    int64  `json:"net_minor"`
+		Quantity    string `json:"quantity"`
+		TaxMinor    int64  `json:"tax_minor"`
+	}, len(v.Lines))
+	for i, l := range v.Lines {
+		lines[i].Description, lines[i].Quantity, lines[i].NetMinor, lines[i].TaxMinor = l.Description, l.Quantity, l.NetMinor, l.TaxMinor
+	}
+	out.Number, out.Payee, out.AccountReference, out.BillToName, out.Currency = &v.Number, &v.Payee, &v.AccountReference, &v.BillToName, &v.Currency
+	out.SubtotalMinor, out.TaxMinor, out.TotalMinor, out.OutstandingMinor, out.PayMinor = &v.SubtotalMinor, &v.TaxMinor, &v.TotalMinor, &v.OutstandingMinor, &v.PayMinor
+	out.IssuedAt, out.DueAt, out.Lines = &v.IssuedAt, v.DueAt, &lines
+	return GetInvoiceCheckout200JSONResponse(out), nil
+}
+
+func (h *Handlers) CreateInvoiceCheckoutPayment(ctx context.Context, request CreateInvoiceCheckoutPaymentRequestObject) (CreateInvoiceCheckoutPaymentResponseObject, error) {
+	p, err := h.app.PayInvoiceCheckout(ctx, request.Token, request.Params.IdempotencyKey, request.Body.PayerPhone)
+	if err != nil {
+		return nil, toProblem(err)
+	}
+	return CreateInvoiceCheckoutPayment201JSONResponse(checkoutPaymentResponse(p)), nil
+}
+
+func (h *Handlers) GetInvoiceCheckoutPayment(ctx context.Context, request GetInvoiceCheckoutPaymentRequestObject) (GetInvoiceCheckoutPaymentResponseObject, error) {
+	p, err := h.app.GetInvoiceCheckoutPayment(ctx, request.Token, parseOrNil(request.PaymentId))
+	if err != nil {
+		return nil, toProblem(err)
+	}
+	return GetInvoiceCheckoutPayment200JSONResponse(checkoutPaymentResponse(p)), nil
+}

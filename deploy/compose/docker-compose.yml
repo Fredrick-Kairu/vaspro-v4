@@ -113,6 +113,18 @@ services:
       retries: 20
       start_period: 180s
 
+  # Renders billing's invoices and credit notes as PDFs (task 9.10b).
+  gotenberg:
+    image: gotenberg/gotenberg:8.40.0
+    ports:
+      - "${GOTENBERG_PORT:-3002}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
   mailpit:
     image: axllent/mailpit:v1.20
     ports:

@@ -12,6 +12,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countReversalsOf = `-- name: CountReversalsOf :one
+SELECT count(*) FROM ledger.transactions WHERE reverses_id = $1
+`
+
+// How many postings reverse a transaction: an invoice is voided once
+// (task 9.6). In the client's transaction, under the receivable's lock.
+func (q *Queries) CountReversalsOf(ctx context.Context, reversesID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countReversalsOf, reversesID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createTransaction = `-- name: CreateTransaction :one
 INSERT INTO ledger.transactions
   (id, tenant_id, type, idempotency_key, reference_type, reference_id, reverses_id, description, created_by)

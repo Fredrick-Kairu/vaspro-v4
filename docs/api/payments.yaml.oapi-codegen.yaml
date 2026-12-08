@@ -5,3 +5,10 @@ generate:
   strict-server: true
   models: true
   embedded-spec: false
+output-options:
+  # The card providers' notifications (task 9.7b) are read raw, body and
+  # headers, by a plain handler; the spec still documents and validates
+  # their path.
+  exclude-operation-ids:
+    - receiveCardCallback
+    - receiveCardCallbackGet

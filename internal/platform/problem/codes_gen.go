@@ -102,6 +102,9 @@ const (
 	VAL4029  Code = "VAL-4029"
 	VAL4030  Code = "VAL-4030"
 	VAL4031  Code = "VAL-4031"
+	VAL4032  Code = "VAL-4032"
+	VAL4033  Code = "VAL-4033"
+	VAL4034  Code = "VAL-4034"
 )
 
 var registry = map[Code]entry{
@@ -228,7 +231,7 @@ var registry = map[Code]entry{
 	AUTH4026: {
 		Status:    403,
 		Title:     "Finance lead approval required",
-		Cause:     "The reversal is at or above the country pack's finance-lead threshold, and the approver isn't a finance lead (system design §4.3).",
+		Cause:     "The reversal or credit note is at or above the country pack's finance-lead threshold, and the approver isn't a finance lead (system design §4.3).",
 		Fix:       "Ask a finance lead to approve the reversal.",
 		Retryable: false,
 		Billable:  false,
@@ -782,6 +785,30 @@ var registry = map[Code]entry{
 		Title:     "Payer allowlist full",
 		Cause:     "An account's payer allowlist holds at most 20 numbers.",
 		Fix:       "Remove a number you no longer use, then add the new one.",
+		Retryable: false,
+		Billable:  false,
+	},
+	VAL4032: {
+		Status:    409,
+		Title:     "Subscription can't change this way",
+		Cause:     "The subscription is already cancelled, already paused or not paused, or is a plan, which can't be paused.",
+		Fix:       "Read the subscription's status. Cancel a plan you no longer want; pause and resume only recurring top-ups.",
+		Retryable: false,
+		Billable:  false,
+	},
+	VAL4033: {
+		Status:    409,
+		Title:     "Asset isn't due for suspension",
+		Cause:     "The asset isn't in the due-for-suspension queue (task 9.8). It was suspended or dismissed already, its invoice was paid or voided, or it was released.",
+		Fix:       "Read the queue again; only an asset listed there can be suspended or dismissed.",
+		Retryable: false,
+		Billable:  false,
+	},
+	VAL4034: {
+		Status:    409,
+		Title:     "More than is left to credit",
+		Cause:     "A credit note line credits nothing, or more of an invoice line than its issued and pending credit notes have left (task 9.9).",
+		Fix:       "Read the invoice's credit notes and credit at most what's left of each line.",
 		Retryable: false,
 		Billable:  false,
 	},

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,7 @@ import (
 	vascrypto "github.com/Fredrick-Kairu/vaspro-v4/internal/platform/crypto"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/db"
 
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments/adapters"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments/app"
 )
@@ -38,6 +40,8 @@ func runPayments(args []string) int {
 		return verifyRailAccount(args[1:], os.Stdout, os.Stderr)
 	case "register-c2b":
 		return registerC2B(args[1:], os.Stdout, os.Stderr)
+	case "register-card-notifications":
+		return registerCardNotifications(args[1:], os.Stdout, os.Stderr)
 	default:
 		paymentsUsage()
 		return 2
@@ -45,14 +49,20 @@ func runPayments(args []string) int {
 }
 
 func paymentsUsage() {
-	_, _ = fmt.Fprintln(os.Stderr, "usage: vaspro payments add-rail-account -by <staff email> -rail mpesa_ke -number <paybill> -name <registered name>")
-	_, _ = fmt.Fprintln(os.Stderr, "       vaspro payments set-rail-credential -by <staff email> -account <id> -kind app_key|app_secret|passkey < secret")
+	_, _ = fmt.Fprintln(os.Stderr, "usage: vaspro payments add-rail-account -by <staff email> -rail mpesa_ke|card_paystack|card_pesapal|card_dpo -number <paybill or merchant ID> -name <registered name>")
+	_, _ = fmt.Fprintln(os.Stderr, "       vaspro payments set-rail-credential -by <staff email> -account <id> -kind <kind> < secret")
+	_, _ = fmt.Fprintln(os.Stderr, "         kinds: mpesa_ke app_key|app_secret|passkey; card_paystack secret_key;")
+	_, _ = fmt.Fprintln(os.Stderr, "         card_pesapal consumer_key|consumer_secret; card_dpo company_token|service_type")
+	_, _ = fmt.Fprintln(os.Stderr, "       vaspro payments register-card-notifications -by <staff email> -account <id>   (Pesapal's IPN)")
 	_, _ = fmt.Fprintln(os.Stderr, "       vaspro payments verify-rail-account -by <staff email> -account <id>")
 	_, _ = fmt.Fprintln(os.Stderr, "       vaspro payments register-c2b -by <staff email> -account <id>")
-	_, _ = fmt.Fprintln(os.Stderr, "  VASPRO's own top-up paybill (task 4.3). Reads PAYMENTS_DATABASE_URL and PAYMENTS_IDENTITY_GRPC_ADDR;")
-	_, _ = fmt.Fprintln(os.Stderr, "  set-rail-credential and verify-rail-account also PAYMENTS_CREDENTIALS_KMS_KEY, set-rail-credential")
-	_, _ = fmt.Fprintln(os.Stderr, "  PAYMENTS_CREDENTIAL_FINGERPRINT_KEY, verify-rail-account and register-c2b DARAJA_BASE_URL, and")
-	_, _ = fmt.Fprintln(os.Stderr, "  register-c2b PAYMENTS_CALLBACK_BASE_URL and PAYMENTS_CALLBACK_SECRET. The secret is read")
+	_, _ = fmt.Fprintln(os.Stderr, "  VASPRO's own top-up paybill (task 4.3) and card merchant accounts (task 9.7b-2). Reads")
+	_, _ = fmt.Fprintln(os.Stderr, "  PAYMENTS_DATABASE_URL, PAYMENTS_IDENTITY_GRPC_ADDR and PAYMENTS_PACKS_DIR (default packs);")
+	_, _ = fmt.Fprintln(os.Stderr, "  set-rail-credential, verify-rail-account and the registrations also PAYMENTS_CREDENTIALS_KMS_KEY,")
+	_, _ = fmt.Fprintln(os.Stderr, "  set-rail-credential and register-card-notifications PAYMENTS_CREDENTIAL_FINGERPRINT_KEY;")
+	_, _ = fmt.Fprintln(os.Stderr, "  verify-rail-account the rail's API (DARAJA_BASE_URL, PAYSTACK_BASE_URL, PESAPAL_BASE_URL or")
+	_, _ = fmt.Fprintln(os.Stderr, "  DPO_BASE_URL); register-c2b DARAJA_BASE_URL and register-card-notifications PESAPAL_BASE_URL,")
+	_, _ = fmt.Fprintln(os.Stderr, "  both with PAYMENTS_CALLBACK_BASE_URL and PAYMENTS_CALLBACK_SECRET. The secret is read")
 	_, _ = fmt.Fprintln(os.Stderr, "  from stdin, never the command line, so it stays out of shell history and process lists.")
 }
 
@@ -110,12 +120,50 @@ func paymentsService(ctx context.Context, stderr io.Writer, needKMS, needFingerp
 		return nil, nil, false
 	}
 	deps.Pool, deps.Identity = pool, identity
-	if needRail {
-		// The verification call is OAuth only, so no timestamp is made
-		// and no token cached: UTC and no cache are enough here.
-		deps.Rails = map[string]app.RailClient{"mpesa_ke": adapters.NewDaraja(adapters.DarajaConfig{
-			BaseURL: darajaURL, Credentials: app.NewCredentialSource(pool, deps.KMS), Location: time.UTC, Clock: clock.Real{},
-		})}
+	packsDir := os.Getenv("PAYMENTS_PACKS_DIR")
+	if packsDir == "" {
+		packsDir = "packs"
+	}
+	loaded, err := payments.LoadPacks(packsDir)
+	if err != nil {
+		_ = identity.Close()
+		pool.Close()
+		_, _ = fmt.Fprintln(stderr, "vaspro:", err)
+		return nil, nil, false
+	}
+	deps.Packs = loaded
+	if needKMS {
+		creds := app.NewCredentialSource(pool, deps.KMS)
+		if darajaURL != "" {
+			// The verification call is OAuth only, so no timestamp is made
+			// and no token cached: UTC and no cache are enough here.
+			deps.Rails = map[string]app.RailClient{"mpesa_ke": adapters.NewDaraja(adapters.DarajaConfig{
+				BaseURL: darajaURL, Credentials: creds, Location: time.UTC, Clock: clock.Real{},
+			})}
+		}
+		// The card providers whose APIs are given (task 9.7b-2), on their
+		// packs' rails, for verify-rail-account and the registrations.
+		deps.CardProviders = map[string]adapters.CardProvider{}
+		for code, base := range map[string]string{"paystack": os.Getenv("PAYSTACK_BASE_URL"), "pesapal": os.Getenv("PESAPAL_BASE_URL"), "dpo": os.Getenv("DPO_BASE_URL")} {
+			rail := ""
+			for _, pk := range loaded {
+				if rules, ok := pk.Cards.Provider(code); ok {
+					rail = rules.Rail
+				}
+			}
+			if base == "" || rail == "" {
+				continue
+			}
+			cfg := adapters.CardConfig{BaseURL: strings.TrimRight(base, "/"), Rail: rail, Credentials: creds}
+			switch code {
+			case "paystack":
+				deps.CardProviders[code] = adapters.NewPaystack(cfg)
+			case "pesapal":
+				deps.CardProviders[code] = adapters.NewPesapal(cfg)
+			case "dpo":
+				deps.CardProviders[code] = adapters.NewDPO(cfg)
+			}
+		}
 	}
 	for _, f := range extra {
 		f(&deps)
@@ -157,7 +205,7 @@ func setRailCredential(args []string, stdin io.Reader, stdout, stderr *os.File) 
 	fs.SetOutput(stderr)
 	by := fs.String("by", "", "the staff member's email (required)")
 	account := fs.String("account", "", "the rail account's id (required)")
-	kind := fs.String("kind", "", "app_key, app_secret or passkey (required)")
+	kind := fs.String("kind", "", "the credential kind, by rail (required; see usage)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -183,6 +231,45 @@ func setRailCredential(args []string, stdin io.Reader, stdout, stderr *os.File) 
 		return 1
 	}
 	_, _ = fmt.Fprintf(stdout, "ok   stored %s for %s; the account is pending until verify-rail-account succeeds\n", *kind, id)
+	return 0
+}
+
+// registerCardNotifications registers VASPRO's notification URL with a
+// card provider that needs it (Pesapal's IPN, task 9.7b-2) and stores
+// the ID it gives; run it after the consumer key and secret, before
+// verify-rail-account, once the gateway's public URL is live.
+func registerCardNotifications(args []string, stdout, stderr *os.File) int {
+	fs := flag.NewFlagSet("register-card-notifications", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	by := fs.String("by", "", "the staff member's email (required)")
+	account := fs.String("account", "", "the merchant account's id (required)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	id, err := uuid.Parse(*account)
+	if *by == "" || err != nil || fs.NArg() != 0 {
+		paymentsUsage()
+		return 2
+	}
+	base, secretB64 := os.Getenv("PAYMENTS_CALLBACK_BASE_URL"), os.Getenv("PAYMENTS_CALLBACK_SECRET")
+	secret, err := base64.StdEncoding.DecodeString(secretB64)
+	if base == "" || err != nil || len(secret) != 32 {
+		_, _ = fmt.Fprintln(stderr, "vaspro: PAYMENTS_CALLBACK_BASE_URL and PAYMENTS_CALLBACK_SECRET (base64 of 32 bytes) are required")
+		return 2
+	}
+	ctx := context.Background()
+	svc, closeAll, ok := paymentsService(ctx, stderr, true, true, false, func(d *app.Deps) {
+		d.CallbackBaseURL, d.CallbackSecret = base, secret
+	})
+	if !ok {
+		return 1
+	}
+	defer closeAll()
+	if err := svc.RegisterCardNotifications(ctx, *by, id); err != nil {
+		_, _ = fmt.Fprintln(stderr, "vaspro: registering the notification URL:", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "ok   %s's notification URL registered; the account is pending until verify-rail-account succeeds\n", id)
 	return 0
 }
 
@@ -237,7 +324,7 @@ func verifyRailAccount(args []string, stdout, stderr *os.File) int {
 		return 2
 	}
 	ctx := context.Background()
-	svc, closeAll, ok := paymentsService(ctx, stderr, true, false, true)
+	svc, closeAll, ok := paymentsService(ctx, stderr, true, false, false)
 	if !ok {
 		return 1
 	}

@@ -16,10 +16,23 @@ import (
 // calls, and nothing else (task 4.8).
 const checkoutCSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
 
-//go:embed checkout/page.html checkout/checkout.js checkout/checkout.css
+//go:embed checkout/page.html checkout/invoice.html checkout/checkout.js checkout/checkout.css
 var checkoutFiles embed.FS
 
-var checkoutPage = template.Must(template.ParseFS(checkoutFiles, "checkout/page.html"))
+var (
+	checkoutPage = template.Must(template.ParseFS(checkoutFiles, "checkout/page.html"))
+	invoicePage  = template.Must(template.ParseFS(checkoutFiles, "checkout/invoice.html"))
+)
+
+// invoicePageData is a Pay now page's (task 9.7-2).
+type invoicePageData struct {
+	Token, Status, Problem                       string
+	Number, BillToName, Payee, AccountReference  string
+	IssuedText, DueText                          string
+	TaxText, TotalText, OutstandingText, PayText string
+	Rounded                                      bool
+	Lines                                        []app.InvoiceCheckoutLine
+}
 
 type checkoutPageData struct {
 	Token            string
@@ -44,6 +57,34 @@ func mountCheckoutPage(r chi.Router, a *app.Service) {
 	}
 	r.Get("/pay/static/checkout.js", asset("checkout.js", "text/javascript; charset=utf-8"))
 	r.Get("/pay/static/checkout.css", asset("checkout.css", "text/css; charset=utf-8"))
+	r.Get("/pay/i/{token}", func(w http.ResponseWriter, req *http.Request) {
+		token := chi.URLParam(req, "token")
+		data, status := invoicePageData{Token: token}, http.StatusOK
+		v, err := a.GetInvoiceCheckout(req.Context(), token)
+		switch {
+		case errors.Is(err, app.ErrNotFound):
+			data.Problem, status = "This payment link isn't valid.", http.StatusNotFound
+		case err != nil:
+			slog.ErrorContext(req.Context(), "payments: rendering a Pay now page", "error", err)
+			data.Problem, status = "Payments are unavailable right now. Try again later.", http.StatusServiceUnavailable
+		default:
+			data.Status, data.Number, data.BillToName, data.Payee, data.AccountReference = v.Status, v.Number, v.BillToName, v.Payee, v.AccountReference
+			data.TotalText, data.OutstandingText, data.PayText, data.Lines = v.TotalText, v.OutstandingText, v.PayText, v.Lines
+			data.Rounded = v.PayMinor != v.OutstandingMinor
+			if v.Status == "open" {
+				data.IssuedText = v.IssuedAt.Format("2 January 2006")
+				data.TaxText = v.TaxText
+				if v.DueAt != nil {
+					data.DueText = v.DueAt.Format("2 January 2006")
+				}
+			}
+		}
+		securityHeaders(w)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(status)
+		_ = invoicePage.Execute(w, data)
+	})
 	r.Get("/pay/{token}", func(w http.ResponseWriter, req *http.Request) {
 		token := chi.URLParam(req, "token")
 		data, status := checkoutPageData{Token: token}, http.StatusOK

@@ -121,6 +121,7 @@ func Routes(h *Handlers, logger *slog.Logger, ready []httpx.Check, idemStore ide
 	r.Get("/readyz", httpx.Readyz(ready...))
 
 	mountCheckoutPage(r, h.app)
+	mountCardRoutes(r, h.app)
 
 	strict := NewStrictHandlerWithOptions(h, nil, StrictHTTPServerOptions{
 		ResponseErrorHandlerFunc: respondProblem,
@@ -153,10 +154,14 @@ func bodyLimit(r *http.Request) int64 {
 // Idempotency-Key is kept by the app on the link's payment.
 const checkoutPrefix = "/v1/payments/checkout/"
 
-// isPublic is a request with no signed-in user: a rail callback or the
+// invoiceCheckoutPrefix is Pay now's public API (task 9.7-2): the link's
+// random token is its credential.
+const invoiceCheckoutPrefix = "/v1/payments/invoice-checkout/"
+
+// isPublic is a request with no signed-in user: a rail callback or a
 // checkout API.
 func isPublic(r *http.Request) bool {
-	return isRailCallback(r) || strings.HasPrefix(r.URL.Path, checkoutPrefix)
+	return isRailCallback(r) || strings.HasPrefix(r.URL.Path, checkoutPrefix) || strings.HasPrefix(r.URL.Path, invoiceCheckoutPrefix)
 }
 
 // railCallbackPrefix is where payment rails call back (task 4.4). A rail

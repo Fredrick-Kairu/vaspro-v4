@@ -1,0 +1,35 @@
+name: Card providers' sandboxes (nightly)
+
+# Runs the DPO, Pesapal and Paystack adapters against each provider's
+# real sandbox (task 9.7b-2): the credentials, a hosted payment created
+# and read back pending. Never on a PR. Each provider's test skips until
+# its repository secrets are set.
+
+on:
+  schedule:
+    - cron: "45 1 * * *" # 01:45 UTC, 04:45 Nairobi
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    name: Card sandboxes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: go test -tags=integration,card_sandbox
+        env:
+          PAYSTACK_SANDBOX_SECRET_KEY: ${{ secrets.PAYSTACK_SANDBOX_SECRET_KEY }}
+          PESAPAL_SANDBOX_CONSUMER_KEY: ${{ secrets.PESAPAL_SANDBOX_CONSUMER_KEY }}
+          PESAPAL_SANDBOX_CONSUMER_SECRET: ${{ secrets.PESAPAL_SANDBOX_CONSUMER_SECRET }}
+          DPO_SANDBOX_COMPANY_TOKEN: ${{ secrets.DPO_SANDBOX_COMPANY_TOKEN }}
+          DPO_SANDBOX_SERVICE_TYPE: ${{ secrets.DPO_SANDBOX_SERVICE_TYPE }}
+        run: go test -tags=integration,card_sandbox -run '^TestCardSandbox_' -count=1 -v ./internal/payments/adapters/

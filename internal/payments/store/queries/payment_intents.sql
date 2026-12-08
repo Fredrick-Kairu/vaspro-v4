@@ -1,7 +1,7 @@
 -- name: CreatePaymentIntent :one
 INSERT INTO payments.payment_intents (id, tenant_id, purpose, rail_account_id, method, amount_minor, currency,
-  payer_phone_e164, account_reference, invoice_id, payment_link_id, idempotency_key, expires_at, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+  payer_phone_e164, account_reference, invoice_id, payment_link_id, idempotency_key, expires_at, created_at, credits)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 RETURNING *;
 
 -- name: GetPaymentIntent :one
@@ -56,3 +56,10 @@ SELECT EXISTS (SELECT 1 FROM payments.payment_intents WHERE payment_link_id = $1
 
 -- name: GetCheckoutPayment :one
 SELECT * FROM payments.payment_intents WHERE id = $1 AND payment_link_id = $2;
+
+-- CountInvoiceCheckoutAttempts counts a Pay now link's attempts across
+-- tenants (payments_system, task 9.7-2): its intents' keys start with
+-- the link's prefix, a hash of its token.
+-- name: CountInvoiceCheckoutAttempts :one
+SELECT count(*) FROM payments.payment_intents
+WHERE purpose = 'invoice' AND starts_with(idempotency_key, sqlc.arg(prefix)::text);

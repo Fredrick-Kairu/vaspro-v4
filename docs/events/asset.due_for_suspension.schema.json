@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/asset.due_for_suspension.schema.json",
+  "title": "asset.due_for_suspension",
+  "x-vaspro-webhook": false,
+  "description": "Published by billing when dunning reaches its suspension step in a country that doesn't suspend automatically: the asset waits in staff's queue for a staff member to confirm (task 9.0, OQ-45). Internal, not sent to clients. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "asset_id",
+    "kind",
+    "invoice_id",
+    "since"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "asset_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "ussd_code",
+        "ussd_shared_channel",
+        "ussd_extension_range",
+        "shortcode",
+        "sender_id"
+      ]
+    },
+    "invoice_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "since": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}

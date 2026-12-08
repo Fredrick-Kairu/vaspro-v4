@@ -27,6 +27,8 @@ type TenantProfile struct {
 	// TierCaps are VASPRO's caps for the account's country and tier
 	// (OD-04), day before month.
 	TierCaps []TierCap
+	// BillingEmail is the account's, as given; "" when none was (task 9.2).
+	BillingEmail string
 }
 
 // TierCap is one of VASPRO's caps on a tier (accounts.tier_caps).
@@ -61,6 +63,7 @@ func (s *Service) DescribeTenant(ctx context.Context, tenantID uuid.UUID) (Tenan
 		p = TenantProfile{
 			CountryCode: row.CountryCode, Currency: row.DefaultCurrency, Timezone: row.Timezone,
 			Status: row.Status, Tier: domain.Tier(row.Tier), Services: map[string]string{},
+			BillingEmail: row.BillingEmail.String,
 		}
 		for _, ts := range services {
 			p.Services[ts.ServiceCode] = ts.Status

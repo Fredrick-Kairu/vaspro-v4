@@ -1,13 +1,15 @@
-// The hosted checkout page (task 4.8): it starts an STK push through
-// the public checkout API and polls the payment until it ends. No
-// framework, no inline script: the page's CSP allows this file only.
+// The hosted checkout pages (tasks 4.8 and 9.7-2): a top-up link's and
+// a VASPRO invoice's Pay now link's. Each starts an STK push through its
+// public checkout API and polls the payment until it ends. No framework,
+// no inline script: the page's CSP allows this file only.
 (function () {
   "use strict";
   var root = document.getElementById("checkout");
   var form = document.getElementById("pay");
   var status = document.getElementById("status");
   if (!root || !form) { return; }
-  var base = "/v1/payments/checkout/" + encodeURIComponent(root.dataset.token);
+  var api = root.dataset.api === "invoice" ? "/v1/payments/invoice-checkout/" : "/v1/payments/checkout/";
+  var base = api + encodeURIComponent(root.dataset.token);
   var messages = {
     pending: "Check your phone and enter your M-Pesa PIN.",
     succeeded: "Paid. Thank you.",

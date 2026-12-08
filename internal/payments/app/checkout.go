@@ -235,7 +235,7 @@ func (s *Service) PayCheckout(ctx context.Context, token, idempotencyKey, phone 
 			return Topup{}, ErrTooManyAttempts
 		}
 	}
-	return s.startTopup(ctx, c.TenantID, pack.CountryCode, c.Currency, checkoutEnvironment(c), key, c.AmountMinor, phone, &c.LinkID)
+	return s.startTopup(ctx, c.TenantID, pack.CountryCode, c.Currency, checkoutEnvironment(c), key, c.AmountMinor, phone, &c.LinkID, nil)
 }
 
 // GetCheckoutPayment is one of a link's payments.

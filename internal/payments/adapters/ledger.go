@@ -19,6 +19,12 @@ const (
 	TopupDirect       TopupKind = iota // provider clearing → the client's main wallet
 	TopupToSuspense                    // provider clearing → suspense, no client yet
 	TopupFromSuspense                  // suspense → the client's main wallet, a staff match
+	// InvoicePayment: provider clearing → the client's receivable, a Pay
+	// now payment of a VASPRO invoice (task 9.7-2).
+	InvoicePayment
+	// TopupRequestPayment: provider clearing → the client's main wallet,
+	// a Pay now payment of a recurring top-up's request, like any top-up.
+	TopupRequestPayment
 )
 
 // TopupPosting is one confirmed payment into VASPRO's paybill credited
@@ -35,6 +41,9 @@ type TopupPosting struct {
 	Currency    string
 	AmountMinor int64
 	Description string
+	// IntentID is a Pay now payment's intent: the key of an invoice's
+	// payment, invoice_payment:<intent> (data model §6).
+	IntentID uuid.UUID
 }
 
 // IdempotencyKey is the ledger key for p: one per notice and kind.
@@ -44,6 +53,8 @@ func (p TopupPosting) IdempotencyKey() string {
 		return "suspense:" + p.NoticeID.String()
 	case TopupFromSuspense:
 		return "match:" + p.NoticeID.String()
+	case InvoicePayment, TopupRequestPayment:
+		return "invoice_payment:" + p.IntentID.String()
 	default:
 		return "topup:" + p.NoticeID.String()
 	}
@@ -60,9 +71,20 @@ func (p TopupPosting) legs() (tenant string, from, to *ledgerv1.AccountRef) {
 		return "", clearing, suspense
 	case TopupFromSuspense:
 		return p.TenantID.String(), suspense, main
+	case InvoicePayment:
+		return p.TenantID.String(), clearing, &ledgerv1.AccountRef{Type: "receivable", Currency: p.Currency}
 	default:
 		return p.TenantID.String(), clearing, main
 	}
+}
+
+// txnType is the ledger's transaction type: an invoice's payment is
+// invoice_payment (§6); every other is a top-up.
+func (p TopupPosting) txnType() string {
+	if p.Kind == InvoicePayment {
+		return "invoice_payment"
+	}
+	return "topup"
 }
 
 // ClearingLine is one line on a rail's provider clearing account (task
@@ -114,7 +136,7 @@ func (l *GRPCLedger) PostTopup(ctx context.Context, p TopupPosting) (uuid.UUID, 
 		TenantId: tenant,
 		Posting: &ledgerv1.Posting{
 			IdempotencyKey: p.IdempotencyKey(),
-			Type:           "topup",
+			Type:           p.txnType(),
 			Description:    p.Description,
 			ReferenceType:  "collection_notice",
 			ReferenceId:    p.NoticeID.String(),

@@ -28,7 +28,7 @@ const completePaymentIntent = `-- name: CompletePaymentIntent :one
 UPDATE payments.payment_intents
 SET status = $2, rail_receipt = $3, result_code = $4, error_code = $5, completed_at = $6
 WHERE id = $1
-RETURNING id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment
+RETURNING id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment, credits, card_provider, provider_reference, fee_minor, save_card, requested_by, card_payment_method_id
 `
 
 type CompletePaymentIntentParams struct {
@@ -72,6 +72,13 @@ func (q *Queries) CompletePaymentIntent(ctx context.Context, arg CompletePayment
 		&i.CreatedAt,
 		&i.CompletedAt,
 		&i.Environment,
+		&i.Credits,
+		&i.CardProvider,
+		&i.ProviderReference,
+		&i.FeeMinor,
+		&i.SaveCard,
+		&i.RequestedBy,
+		&i.CardPaymentMethodID,
 	)
 	return i, err
 }
@@ -90,11 +97,26 @@ func (q *Queries) CountCheckoutAttempts(ctx context.Context, paymentLinkID pgtyp
 	return count, err
 }
 
+const countInvoiceCheckoutAttempts = `-- name: CountInvoiceCheckoutAttempts :one
+SELECT count(*) FROM payments.payment_intents
+WHERE purpose = 'invoice' AND starts_with(idempotency_key, $1::text)
+`
+
+// CountInvoiceCheckoutAttempts counts a Pay now link's attempts across
+// tenants (payments_system, task 9.7-2): its intents' keys start with
+// the link's prefix, a hash of its token.
+func (q *Queries) CountInvoiceCheckoutAttempts(ctx context.Context, prefix string) (int64, error) {
+	row := q.db.QueryRow(ctx, countInvoiceCheckoutAttempts, prefix)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createPaymentIntent = `-- name: CreatePaymentIntent :one
 INSERT INTO payments.payment_intents (id, tenant_id, purpose, rail_account_id, method, amount_minor, currency,
-  payer_phone_e164, account_reference, invoice_id, payment_link_id, idempotency_key, expires_at, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-RETURNING id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment
+  payer_phone_e164, account_reference, invoice_id, payment_link_id, idempotency_key, expires_at, created_at, credits)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+RETURNING id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment, credits, card_provider, provider_reference, fee_minor, save_card, requested_by, card_payment_method_id
 `
 
 type CreatePaymentIntentParams struct {
@@ -112,6 +134,7 @@ type CreatePaymentIntentParams struct {
 	IdempotencyKey   string                `json:"idempotency_key"`
 	ExpiresAt        time.Time             `json:"expires_at"`
 	CreatedAt        time.Time             `json:"created_at"`
+	Credits          pgtype.Text           `json:"credits"`
 }
 
 func (q *Queries) CreatePaymentIntent(ctx context.Context, arg CreatePaymentIntentParams) (PaymentsPaymentIntent, error) {
@@ -130,6 +153,7 @@ func (q *Queries) CreatePaymentIntent(ctx context.Context, arg CreatePaymentInte
 		arg.IdempotencyKey,
 		arg.ExpiresAt,
 		arg.CreatedAt,
+		arg.Credits,
 	)
 	var i PaymentsPaymentIntent
 	err := row.Scan(
@@ -154,12 +178,19 @@ func (q *Queries) CreatePaymentIntent(ctx context.Context, arg CreatePaymentInte
 		&i.CreatedAt,
 		&i.CompletedAt,
 		&i.Environment,
+		&i.Credits,
+		&i.CardProvider,
+		&i.ProviderReference,
+		&i.FeeMinor,
+		&i.SaveCard,
+		&i.RequestedBy,
+		&i.CardPaymentMethodID,
 	)
 	return i, err
 }
 
 const getCheckoutPayment = `-- name: GetCheckoutPayment :one
-SELECT id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment FROM payments.payment_intents WHERE id = $1 AND payment_link_id = $2
+SELECT id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment, credits, card_provider, provider_reference, fee_minor, save_card, requested_by, card_payment_method_id FROM payments.payment_intents WHERE id = $1 AND payment_link_id = $2
 `
 
 type GetCheckoutPaymentParams struct {
@@ -192,12 +223,19 @@ func (q *Queries) GetCheckoutPayment(ctx context.Context, arg GetCheckoutPayment
 		&i.CreatedAt,
 		&i.CompletedAt,
 		&i.Environment,
+		&i.Credits,
+		&i.CardProvider,
+		&i.ProviderReference,
+		&i.FeeMinor,
+		&i.SaveCard,
+		&i.RequestedBy,
+		&i.CardPaymentMethodID,
 	)
 	return i, err
 }
 
 const getPaymentIntent = `-- name: GetPaymentIntent :one
-SELECT id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment FROM payments.payment_intents WHERE id = $1
+SELECT id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment, credits, card_provider, provider_reference, fee_minor, save_card, requested_by, card_payment_method_id FROM payments.payment_intents WHERE id = $1
 `
 
 func (q *Queries) GetPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentsPaymentIntent, error) {
@@ -225,12 +263,19 @@ func (q *Queries) GetPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentsP
 		&i.CreatedAt,
 		&i.CompletedAt,
 		&i.Environment,
+		&i.Credits,
+		&i.CardProvider,
+		&i.ProviderReference,
+		&i.FeeMinor,
+		&i.SaveCard,
+		&i.RequestedBy,
+		&i.CardPaymentMethodID,
 	)
 	return i, err
 }
 
 const getPaymentIntentByIdempotencyKey = `-- name: GetPaymentIntentByIdempotencyKey :one
-SELECT id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment FROM payments.payment_intents WHERE tenant_id = $1 AND idempotency_key = $2
+SELECT id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment, credits, card_provider, provider_reference, fee_minor, save_card, requested_by, card_payment_method_id FROM payments.payment_intents WHERE tenant_id = $1 AND idempotency_key = $2
 `
 
 type GetPaymentIntentByIdempotencyKeyParams struct {
@@ -263,12 +308,19 @@ func (q *Queries) GetPaymentIntentByIdempotencyKey(ctx context.Context, arg GetP
 		&i.CreatedAt,
 		&i.CompletedAt,
 		&i.Environment,
+		&i.Credits,
+		&i.CardProvider,
+		&i.ProviderReference,
+		&i.FeeMinor,
+		&i.SaveCard,
+		&i.RequestedBy,
+		&i.CardPaymentMethodID,
 	)
 	return i, err
 }
 
 const getPaymentIntentByRailRequest = `-- name: GetPaymentIntentByRailRequest :one
-SELECT id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment FROM payments.payment_intents WHERE rail_account_id = $1 AND rail_request_id = $2
+SELECT id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment, credits, card_provider, provider_reference, fee_minor, save_card, requested_by, card_payment_method_id FROM payments.payment_intents WHERE rail_account_id = $1 AND rail_request_id = $2
 `
 
 type GetPaymentIntentByRailRequestParams struct {
@@ -303,12 +355,19 @@ func (q *Queries) GetPaymentIntentByRailRequest(ctx context.Context, arg GetPaym
 		&i.CreatedAt,
 		&i.CompletedAt,
 		&i.Environment,
+		&i.Credits,
+		&i.CardProvider,
+		&i.ProviderReference,
+		&i.FeeMinor,
+		&i.SaveCard,
+		&i.RequestedBy,
+		&i.CardPaymentMethodID,
 	)
 	return i, err
 }
 
 const getPaymentIntentForUpdate = `-- name: GetPaymentIntentForUpdate :one
-SELECT id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment FROM payments.payment_intents WHERE id = $1 FOR UPDATE
+SELECT id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment, credits, card_provider, provider_reference, fee_minor, save_card, requested_by, card_payment_method_id FROM payments.payment_intents WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetPaymentIntentForUpdate(ctx context.Context, id uuid.UUID) (PaymentsPaymentIntent, error) {
@@ -336,12 +395,19 @@ func (q *Queries) GetPaymentIntentForUpdate(ctx context.Context, id uuid.UUID) (
 		&i.CreatedAt,
 		&i.CompletedAt,
 		&i.Environment,
+		&i.Credits,
+		&i.CardProvider,
+		&i.ProviderReference,
+		&i.FeeMinor,
+		&i.SaveCard,
+		&i.RequestedBy,
+		&i.CardPaymentMethodID,
 	)
 	return i, err
 }
 
 const listPaymentIntentsToExpire = `-- name: ListPaymentIntentsToExpire :many
-SELECT id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment FROM payments.payment_intents
+SELECT id, tenant_id, purpose, rail_account_id, method, amount_minor, currency, payer_phone_e164, account_reference, invoice_id, payment_link_id, status, rail_request_id, rail_receipt, result_code, error_code, idempotency_key, expires_at, created_at, completed_at, environment, credits, card_provider, provider_reference, fee_minor, save_card, requested_by, card_payment_method_id FROM payments.payment_intents
 WHERE status IN ('created', 'pending') AND expires_at < $1
   AND (status = 'created' OR result_code IS NULL)
 ORDER BY expires_at
@@ -387,6 +453,13 @@ func (q *Queries) ListPaymentIntentsToExpire(ctx context.Context, arg ListPaymen
 			&i.CreatedAt,
 			&i.CompletedAt,
 			&i.Environment,
+			&i.Credits,
+			&i.CardProvider,
+			&i.ProviderReference,
+			&i.FeeMinor,
+			&i.SaveCard,
+			&i.RequestedBy,
+			&i.CardPaymentMethodID,
 		); err != nil {
 			return nil, err
 		}

@@ -70,7 +70,7 @@ func newHarness(t *testing.T, opts ...option) harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kms, err := vascrypto.NewLocalKMS(map[string][]byte{app.CredentialsKMSKeyID: bytes.Repeat([]byte{9}, 32)})
+	kms, err := vascrypto.NewLocalKMS(map[string][]byte{app.CredentialsKMSKeyID: bytes.Repeat([]byte{9}, 32), app.CardTokensKMSKeyID: bytes.Repeat([]byte{8}, 32)})
 	if err != nil {
 		t.Fatal(err)
 	}

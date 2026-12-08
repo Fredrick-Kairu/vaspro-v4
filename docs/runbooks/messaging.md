@@ -16,10 +16,10 @@ Measure again on production hardware in Phase 17.
 
 ## Load: a campaign of 1,000,000 recipients
 
-**Test:** `TestCampaign_MillionRecipients` (`internal/messaging/app/campaigns_load_integration_test.go`).
+**Test:** `TestCampaign_MillionRecipients` (`internal/messaging/app/campaigns_load_perf_test.go`, build tags `integration` and `perf`: it runs in `make test-perf`, not `make check`).
 
 ```
-go test -tags=integration -count=1 -timeout 25m -v -run TestCampaign_MillionRecipients ./internal/messaging/app/
+go test -tags=integration,perf -count=1 -timeout 25m -v -run TestCampaign_MillionRecipients ./internal/messaging/app/
 ```
 
 What runs:

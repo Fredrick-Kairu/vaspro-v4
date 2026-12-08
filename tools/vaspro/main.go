@@ -27,6 +27,8 @@ func run(args []string) int {
 		return runPayments(args[1:])
 	case "messaging":
 		return runMessaging(args[1:])
+	case "billing":
+		return runBilling(args[1:])
 	default:
 		usage()
 		return 2
@@ -38,6 +40,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "       vaspro identity rotate-signing-key | grant-staff | revoke-staff | grant-finance-lead | revoke-finance-lead")
 	fmt.Fprintln(os.Stderr, "       vaspro payments add-rail-account | set-rail-credential | verify-rail-account")
 	fmt.Fprintln(os.Stderr, "       vaspro messaging shadow -in v3.jsonl -out dir [-packs packs]")
+	fmt.Fprintln(os.Stderr, "       vaspro billing etims-init -by <staff email> -country KE -tin <KRA PIN> -branch 00 -serial <device serial>")
 }
 
 func runPacks(args []string) int {

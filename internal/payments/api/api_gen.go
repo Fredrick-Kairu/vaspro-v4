@@ -16,6 +16,66 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for CardCheckoutPaymentStatus.
+const (
+	CardCheckoutPaymentStatusCancelled CardCheckoutPaymentStatus = "cancelled"
+	CardCheckoutPaymentStatusCreated   CardCheckoutPaymentStatus = "created"
+	CardCheckoutPaymentStatusExpired   CardCheckoutPaymentStatus = "expired"
+	CardCheckoutPaymentStatusFailed    CardCheckoutPaymentStatus = "failed"
+	CardCheckoutPaymentStatusPending   CardCheckoutPaymentStatus = "pending"
+	CardCheckoutPaymentStatusSucceeded CardCheckoutPaymentStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the CardCheckoutPaymentStatus enum.
+func (e CardCheckoutPaymentStatus) Valid() bool {
+	switch e {
+	case CardCheckoutPaymentStatusCancelled:
+		return true
+	case CardCheckoutPaymentStatusCreated:
+		return true
+	case CardCheckoutPaymentStatusExpired:
+		return true
+	case CardCheckoutPaymentStatusFailed:
+		return true
+	case CardCheckoutPaymentStatusPending:
+		return true
+	case CardCheckoutPaymentStatusSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CardTopupStatus.
+const (
+	CardTopupStatusCancelled CardTopupStatus = "cancelled"
+	CardTopupStatusCreated   CardTopupStatus = "created"
+	CardTopupStatusExpired   CardTopupStatus = "expired"
+	CardTopupStatusFailed    CardTopupStatus = "failed"
+	CardTopupStatusPending   CardTopupStatus = "pending"
+	CardTopupStatusSucceeded CardTopupStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the CardTopupStatus enum.
+func (e CardTopupStatus) Valid() bool {
+	switch e {
+	case CardTopupStatusCancelled:
+		return true
+	case CardTopupStatusCreated:
+		return true
+	case CardTopupStatusExpired:
+		return true
+	case CardTopupStatusFailed:
+		return true
+	case CardTopupStatusPending:
+		return true
+	case CardTopupStatusSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CheckoutStatus.
 const (
 	CheckoutStatusExpired CheckoutStatus = "expired"
@@ -61,6 +121,30 @@ func (e CheckoutPaymentStatus) Valid() bool {
 	case CheckoutPaymentStatusPending:
 		return true
 	case CheckoutPaymentStatusSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InvoiceCheckoutStatus.
+const (
+	InvoiceCheckoutStatusExpired InvoiceCheckoutStatus = "expired"
+	InvoiceCheckoutStatusOpen    InvoiceCheckoutStatus = "open"
+	InvoiceCheckoutStatusPaid    InvoiceCheckoutStatus = "paid"
+	InvoiceCheckoutStatusVoid    InvoiceCheckoutStatus = "void"
+)
+
+// Valid indicates whether the value is a known member of the InvoiceCheckoutStatus enum.
+func (e InvoiceCheckoutStatus) Valid() bool {
+	switch e {
+	case InvoiceCheckoutStatusExpired:
+		return true
+	case InvoiceCheckoutStatusOpen:
+		return true
+	case InvoiceCheckoutStatusPaid:
+		return true
+	case InvoiceCheckoutStatusVoid:
 		return true
 	default:
 		return false
@@ -136,6 +220,24 @@ func (e ResolutionRequestStatus) Valid() bool {
 	}
 }
 
+// Defines values for SavedCardStatus.
+const (
+	SavedCardStatusActive  SavedCardStatus = "active"
+	SavedCardStatusExpired SavedCardStatus = "expired"
+)
+
+// Valid indicates whether the value is a known member of the SavedCardStatus enum.
+func (e SavedCardStatus) Valid() bool {
+	switch e {
+	case SavedCardStatusActive:
+		return true
+	case SavedCardStatusExpired:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SuspenseNoticeStatus.
 const (
 	Matched  SuspenseNoticeStatus = "matched"
@@ -205,6 +307,41 @@ func (e ListReconExceptionsParamsStatus) Valid() bool {
 	}
 }
 
+// CardCheckoutPayment defines model for CardCheckoutPayment.
+type CardCheckoutPayment struct {
+	PaymentId   string                    `json:"payment_id"`
+	RedirectUrl *string                   `json:"redirect_url,omitempty"`
+	Status      CardCheckoutPaymentStatus `json:"status"`
+}
+
+// CardCheckoutPaymentStatus defines model for CardCheckoutPayment.Status.
+type CardCheckoutPaymentStatus string
+
+// CardTopup defines model for CardTopup.
+type CardTopup struct {
+	// AmountMinor What's credited.
+	AmountMinor int64  `json:"amount_minor"`
+	Currency    string `json:"currency"`
+
+	// FeeMinor What the payer pays on top, where VASPRO adds the provider's fee.
+	FeeMinor  int64  `json:"fee_minor"`
+	PaymentId string `json:"payment_id"`
+	Provider  string `json:"provider"`
+
+	// RedirectUrl The provider's hosted page; absent when it couldn't be created.
+	RedirectUrl *string         `json:"redirect_url,omitempty"`
+	Status      CardTopupStatus `json:"status"`
+}
+
+// CardTopupStatus defines model for CardTopup.Status.
+type CardTopupStatus string
+
+// CardTopupRequest defines model for CardTopupRequest.
+type CardTopupRequest struct {
+	AmountMinor int64 `json:"amount_minor"`
+	SaveCard    *bool `json:"save_card,omitempty"`
+}
+
 // Checkout defines model for Checkout.
 type Checkout struct {
 	AccountReference string    `json:"account_reference"`
@@ -254,6 +391,36 @@ type CheckoutPaymentRequest struct {
 	// PayerPhone E.164, e.g. +254700000001.
 	PayerPhone string `json:"payer_phone"`
 }
+
+// InvoiceCheckout defines model for InvoiceCheckout.
+type InvoiceCheckout struct {
+	AccountReference *string    `json:"account_reference,omitempty"`
+	BillToName       *string    `json:"bill_to_name,omitempty"`
+	Currency         *string    `json:"currency,omitempty"`
+	DueAt            *time.Time `json:"due_at,omitempty"`
+	IssuedAt         *time.Time `json:"issued_at,omitempty"`
+	Lines            *[]struct {
+		Description string `json:"description"`
+		NetMinor    int64  `json:"net_minor"`
+		Quantity    string `json:"quantity"`
+		TaxMinor    int64  `json:"tax_minor"`
+	} `json:"lines,omitempty"`
+	Number           *string `json:"number,omitempty"`
+	OutstandingMinor *int64  `json:"outstanding_minor,omitempty"`
+
+	// PayMinor What the prompt asks for, the balance rounded up to whole units.
+	PayMinor *int64 `json:"pay_minor,omitempty"`
+
+	// Payee The paybill's registered name.
+	Payee         *string               `json:"payee,omitempty"`
+	Status        InvoiceCheckoutStatus `json:"status"`
+	SubtotalMinor *int64                `json:"subtotal_minor,omitempty"`
+	TaxMinor      *int64                `json:"tax_minor,omitempty"`
+	TotalMinor    *int64                `json:"total_minor,omitempty"`
+}
+
+// InvoiceCheckoutStatus defines model for InvoiceCheckout.Status.
+type InvoiceCheckoutStatus string
 
 // MatchRequest defines model for MatchRequest.
 type MatchRequest struct {
@@ -330,6 +497,25 @@ type ResolutionRequest struct {
 
 // ResolutionRequestStatus defines model for ResolutionRequest.Status.
 type ResolutionRequestStatus string
+
+// SavedCard defines model for SavedCard.
+type SavedCard struct {
+	Brand    string          `json:"brand"`
+	ExpMonth int             `json:"exp_month"`
+	ExpYear  int             `json:"exp_year"`
+	Id       string          `json:"id"`
+	Last4    string          `json:"last4"`
+	Provider string          `json:"provider"`
+	Status   SavedCardStatus `json:"status"`
+}
+
+// SavedCardStatus defines model for SavedCard.Status.
+type SavedCardStatus string
+
+// SavedCardList defines model for SavedCardList.
+type SavedCardList struct {
+	Items []SavedCard `json:"items"`
+}
 
 // StatementImport defines model for StatementImport.
 type StatementImport struct {
@@ -460,6 +646,18 @@ type CreateCheckoutPaymentParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// CreateInvoiceCheckoutCardPaymentParams defines parameters for CreateInvoiceCheckoutCardPayment.
+type CreateInvoiceCheckoutCardPaymentParams struct {
+	// IdempotencyKey Required on every write.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// CreateInvoiceCheckoutPaymentParams defines parameters for CreateInvoiceCheckoutPayment.
+type CreateInvoiceCheckoutPaymentParams struct {
+	// IdempotencyKey Required on every write.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // MatchCollectionNoticeParams defines parameters for MatchCollectionNotice.
 type MatchCollectionNoticeParams struct {
 	// IdempotencyKey Required on every write.
@@ -492,6 +690,18 @@ type CreateStatementImportParams struct {
 type ListSuspenseParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateCardTopupParams defines parameters for CreateCardTopup.
+type CreateCardTopupParams struct {
+	// IdempotencyKey Required on every write.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// RemoveCardParams defines parameters for RemoveCard.
+type RemoveCardParams struct {
+	// IdempotencyKey Required on every write.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // CreateCheckoutLinkParams defines parameters for CreateCheckoutLink.
@@ -530,6 +740,9 @@ type ReceiveStkCallbackJSONRequestBody = ReceiveStkCallbackJSONBody
 // CreateCheckoutPaymentJSONRequestBody defines body for CreateCheckoutPayment for application/json ContentType.
 type CreateCheckoutPaymentJSONRequestBody = CheckoutPaymentRequest
 
+// CreateInvoiceCheckoutPaymentJSONRequestBody defines body for CreateInvoiceCheckoutPayment for application/json ContentType.
+type CreateInvoiceCheckoutPaymentJSONRequestBody = CheckoutPaymentRequest
+
 // MatchCollectionNoticeJSONRequestBody defines body for MatchCollectionNotice for application/json ContentType.
 type MatchCollectionNoticeJSONRequestBody = MatchRequest
 
@@ -538,6 +751,9 @@ type ResolveReconExceptionJSONRequestBody = ResolutionRequest
 
 // CreateStatementImportJSONRequestBody defines body for CreateStatementImport for application/json ContentType.
 type CreateStatementImportJSONRequestBody = StatementImportRequest
+
+// CreateCardTopupJSONRequestBody defines body for CreateCardTopup for application/json ContentType.
+type CreateCardTopupJSONRequestBody = CardTopupRequest
 
 // CreateCheckoutLinkJSONRequestBody defines body for CreateCheckoutLink for application/json ContentType.
 type CreateCheckoutLinkJSONRequestBody = CheckoutLinkRequest
@@ -568,6 +784,18 @@ type ServerInterface interface {
 	// GetCheckoutPayment A checkout payment's status (public)
 	// (GET /v1/payments/checkout/{token}/payments/{paymentId})
 	GetCheckoutPayment(w http.ResponseWriter, r *http.Request, token CheckoutToken, paymentId string)
+	// GetInvoiceCheckout What a Pay now link to a VASPRO invoice shows (public)
+	// (GET /v1/payments/invoice-checkout/{token})
+	GetInvoiceCheckout(w http.ResponseWriter, r *http.Request, token CheckoutToken)
+	// CreateInvoiceCheckoutCardPayment Pay a VASPRO invoice by card (public)
+	// (POST /v1/payments/invoice-checkout/{token}/card-payments)
+	CreateInvoiceCheckoutCardPayment(w http.ResponseWriter, r *http.Request, token CheckoutToken, params CreateInvoiceCheckoutCardPaymentParams)
+	// CreateInvoiceCheckoutPayment Pay a VASPRO invoice by STK push (public)
+	// (POST /v1/payments/invoice-checkout/{token}/payments)
+	CreateInvoiceCheckoutPayment(w http.ResponseWriter, r *http.Request, token CheckoutToken, params CreateInvoiceCheckoutPaymentParams)
+	// GetInvoiceCheckoutPayment A Pay now payment's status (public)
+	// (GET /v1/payments/invoice-checkout/{token}/payments/{paymentId})
+	GetInvoiceCheckoutPayment(w http.ResponseWriter, r *http.Request, token CheckoutToken, paymentId string)
 	// MatchCollectionNotice Credit a payment in suspense to a client (staff only)
 	// (POST /v1/payments/staff/collection-notices/{noticeId}/match)
 	MatchCollectionNotice(w http.ResponseWriter, r *http.Request, noticeId string, params MatchCollectionNoticeParams)
@@ -583,6 +811,15 @@ type ServerInterface interface {
 	// ListSuspense Payments in suspense (staff only)
 	// (GET /v1/payments/staff/suspense)
 	ListSuspense(w http.ResponseWriter, r *http.Request, params ListSuspenseParams)
+	// CreateCardTopup Top up the main wallet by card
+	// (POST /v1/payments/tenants/{tenantId}/card-topups)
+	CreateCardTopup(w http.ResponseWriter, r *http.Request, tenantId TenantID, params CreateCardTopupParams)
+	// ListCards The account's saved cards
+	// (GET /v1/payments/tenants/{tenantId}/cards)
+	ListCards(w http.ResponseWriter, r *http.Request, tenantId TenantID)
+	// RemoveCard Remove a saved card
+	// (DELETE /v1/payments/tenants/{tenantId}/cards/{cardId})
+	RemoveCard(w http.ResponseWriter, r *http.Request, tenantId TenantID, cardId string, params RemoveCardParams)
 	// CreateCheckoutLink Create a checkout link to top up the main wallet
 	// (POST /v1/payments/tenants/{tenantId}/checkout-links)
 	CreateCheckoutLink(w http.ResponseWriter, r *http.Request, tenantId TenantID, params CreateCheckoutLinkParams)
@@ -646,6 +883,30 @@ func (_ Unimplemented) GetCheckoutPayment(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetInvoiceCheckout What a Pay now link to a VASPRO invoice shows (public)
+// (GET /v1/payments/invoice-checkout/{token})
+func (_ Unimplemented) GetInvoiceCheckout(w http.ResponseWriter, r *http.Request, token CheckoutToken) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateInvoiceCheckoutCardPayment Pay a VASPRO invoice by card (public)
+// (POST /v1/payments/invoice-checkout/{token}/card-payments)
+func (_ Unimplemented) CreateInvoiceCheckoutCardPayment(w http.ResponseWriter, r *http.Request, token CheckoutToken, params CreateInvoiceCheckoutCardPaymentParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateInvoiceCheckoutPayment Pay a VASPRO invoice by STK push (public)
+// (POST /v1/payments/invoice-checkout/{token}/payments)
+func (_ Unimplemented) CreateInvoiceCheckoutPayment(w http.ResponseWriter, r *http.Request, token CheckoutToken, params CreateInvoiceCheckoutPaymentParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetInvoiceCheckoutPayment A Pay now payment's status (public)
+// (GET /v1/payments/invoice-checkout/{token}/payments/{paymentId})
+func (_ Unimplemented) GetInvoiceCheckoutPayment(w http.ResponseWriter, r *http.Request, token CheckoutToken, paymentId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // MatchCollectionNotice Credit a payment in suspense to a client (staff only)
 // (POST /v1/payments/staff/collection-notices/{noticeId}/match)
 func (_ Unimplemented) MatchCollectionNotice(w http.ResponseWriter, r *http.Request, noticeId string, params MatchCollectionNoticeParams) {
@@ -673,6 +934,24 @@ func (_ Unimplemented) CreateStatementImport(w http.ResponseWriter, r *http.Requ
 // ListSuspense Payments in suspense (staff only)
 // (GET /v1/payments/staff/suspense)
 func (_ Unimplemented) ListSuspense(w http.ResponseWriter, r *http.Request, params ListSuspenseParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateCardTopup Top up the main wallet by card
+// (POST /v1/payments/tenants/{tenantId}/card-topups)
+func (_ Unimplemented) CreateCardTopup(w http.ResponseWriter, r *http.Request, tenantId TenantID, params CreateCardTopupParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListCards The account's saved cards
+// (GET /v1/payments/tenants/{tenantId}/cards)
+func (_ Unimplemented) ListCards(w http.ResponseWriter, r *http.Request, tenantId TenantID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RemoveCard Remove a saved card
+// (DELETE /v1/payments/tenants/{tenantId}/cards/{cardId})
+func (_ Unimplemented) RemoveCard(w http.ResponseWriter, r *http.Request, tenantId TenantID, cardId string, params RemoveCardParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -947,6 +1226,175 @@ func (siw *ServerInterfaceWrapper) GetCheckoutPayment(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetInvoiceCheckout operation middleware
+func (siw *ServerInterfaceWrapper) GetInvoiceCheckout(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token CheckoutToken
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", chi.URLParam(r, "token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetInvoiceCheckout(w, r, token)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateInvoiceCheckoutCardPayment operation middleware
+func (siw *ServerInterfaceWrapper) CreateInvoiceCheckoutCardPayment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token CheckoutToken
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", chi.URLParam(r, "token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateInvoiceCheckoutCardPaymentParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateInvoiceCheckoutCardPayment(w, r, token, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateInvoiceCheckoutPayment operation middleware
+func (siw *ServerInterfaceWrapper) CreateInvoiceCheckoutPayment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token CheckoutToken
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", chi.URLParam(r, "token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateInvoiceCheckoutPaymentParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateInvoiceCheckoutPayment(w, r, token, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetInvoiceCheckoutPayment operation middleware
+func (siw *ServerInterfaceWrapper) GetInvoiceCheckoutPayment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token CheckoutToken
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", chi.URLParam(r, "token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "paymentId" -------------
+	var paymentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "paymentId", chi.URLParam(r, "paymentId"), &paymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "paymentId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetInvoiceCheckoutPayment(w, r, token, paymentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MatchCollectionNotice operation middleware
 func (siw *ServerInterfaceWrapper) MatchCollectionNotice(w http.ResponseWriter, r *http.Request) {
 
@@ -1196,6 +1644,149 @@ func (siw *ServerInterfaceWrapper) ListSuspense(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListSuspense(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateCardTopup operation middleware
+func (siw *ServerInterfaceWrapper) CreateCardTopup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tenantId" -------------
+	var tenantId TenantID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tenantId", chi.URLParam(r, "tenantId"), &tenantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tenantId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateCardTopupParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateCardTopup(w, r, tenantId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCards operation middleware
+func (siw *ServerInterfaceWrapper) ListCards(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tenantId" -------------
+	var tenantId TenantID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tenantId", chi.URLParam(r, "tenantId"), &tenantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tenantId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCards(w, r, tenantId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveCard operation middleware
+func (siw *ServerInterfaceWrapper) RemoveCard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tenantId" -------------
+	var tenantId TenantID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tenantId", chi.URLParam(r, "tenantId"), &tenantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tenantId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "cardId" -------------
+	var cardId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "cardId", chi.URLParam(r, "cardId"), &cardId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cardId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveCardParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveCard(w, r, tenantId, cardId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1684,6 +2275,27 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/v1/payments/checkout/{token}/payments/{paymentId}", wrapper.GetCheckoutPayment)
 	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/payments/invoice-checkout/{token}", wrapper.GetInvoiceCheckout)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/payments/invoice-checkout/{token}/payments", wrapper.CreateInvoiceCheckoutPayment)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/payments/invoice-checkout/{token}/payments/{paymentId}", wrapper.GetInvoiceCheckoutPayment)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/payments/tenants/{tenantId}/card-topups", wrapper.CreateCardTopup)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/payments/tenants/{tenantId}/cards", wrapper.ListCards)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/v1/payments/tenants/{tenantId}/cards/{cardId}", wrapper.RemoveCard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/payments/invoice-checkout/{token}/card-payments", wrapper.CreateInvoiceCheckoutCardPayment)
+	})
 
 	return r
 }
@@ -2116,6 +2728,270 @@ type GetCheckoutPaymentdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetCheckoutPaymentdefaultApplicationProblemPlusJSONResponse) VisitGetCheckoutPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInvoiceCheckoutRequestObject struct {
+	Token CheckoutToken `json:"token"`
+}
+
+type GetInvoiceCheckoutResponseObject interface {
+	VisitGetInvoiceCheckoutResponse(w http.ResponseWriter) error
+}
+
+type GetInvoiceCheckout200JSONResponse InvoiceCheckout
+
+func (response GetInvoiceCheckout200JSONResponse) VisitGetInvoiceCheckoutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInvoiceCheckout404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetInvoiceCheckout404ApplicationProblemPlusJSONResponse) VisitGetInvoiceCheckoutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInvoiceCheckoutdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetInvoiceCheckoutdefaultApplicationProblemPlusJSONResponse) VisitGetInvoiceCheckoutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvoiceCheckoutCardPaymentRequestObject struct {
+	Token  CheckoutToken `json:"token"`
+	Params CreateInvoiceCheckoutCardPaymentParams
+}
+
+type CreateInvoiceCheckoutCardPaymentResponseObject interface {
+	VisitCreateInvoiceCheckoutCardPaymentResponse(w http.ResponseWriter) error
+}
+
+type CreateInvoiceCheckoutCardPayment201JSONResponse CardCheckoutPayment
+
+func (response CreateInvoiceCheckoutCardPayment201JSONResponse) VisitCreateInvoiceCheckoutCardPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvoiceCheckoutCardPaymentdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateInvoiceCheckoutCardPaymentdefaultApplicationProblemPlusJSONResponse) VisitCreateInvoiceCheckoutCardPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvoiceCheckoutPaymentRequestObject struct {
+	Token  CheckoutToken `json:"token"`
+	Params CreateInvoiceCheckoutPaymentParams
+	Body   *CreateInvoiceCheckoutPaymentJSONRequestBody
+}
+
+type CreateInvoiceCheckoutPaymentResponseObject interface {
+	VisitCreateInvoiceCheckoutPaymentResponse(w http.ResponseWriter) error
+}
+
+type CreateInvoiceCheckoutPayment201JSONResponse CheckoutPayment
+
+func (response CreateInvoiceCheckoutPayment201JSONResponse) VisitCreateInvoiceCheckoutPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvoiceCheckoutPayment400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateInvoiceCheckoutPayment400ApplicationProblemPlusJSONResponse) VisitCreateInvoiceCheckoutPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvoiceCheckoutPayment404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateInvoiceCheckoutPayment404ApplicationProblemPlusJSONResponse) VisitCreateInvoiceCheckoutPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvoiceCheckoutPayment409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateInvoiceCheckoutPayment409ApplicationProblemPlusJSONResponse) VisitCreateInvoiceCheckoutPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvoiceCheckoutPayment429ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateInvoiceCheckoutPayment429ApplicationProblemPlusJSONResponse) VisitCreateInvoiceCheckoutPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvoiceCheckoutPayment503ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateInvoiceCheckoutPayment503ApplicationProblemPlusJSONResponse) VisitCreateInvoiceCheckoutPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvoiceCheckoutPaymentdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateInvoiceCheckoutPaymentdefaultApplicationProblemPlusJSONResponse) VisitCreateInvoiceCheckoutPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInvoiceCheckoutPaymentRequestObject struct {
+	Token     CheckoutToken `json:"token"`
+	PaymentId string        `json:"paymentId"`
+}
+
+type GetInvoiceCheckoutPaymentResponseObject interface {
+	VisitGetInvoiceCheckoutPaymentResponse(w http.ResponseWriter) error
+}
+
+type GetInvoiceCheckoutPayment200JSONResponse CheckoutPayment
+
+func (response GetInvoiceCheckoutPayment200JSONResponse) VisitGetInvoiceCheckoutPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInvoiceCheckoutPayment404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetInvoiceCheckoutPayment404ApplicationProblemPlusJSONResponse) VisitGetInvoiceCheckoutPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInvoiceCheckoutPaymentdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetInvoiceCheckoutPaymentdefaultApplicationProblemPlusJSONResponse) VisitGetInvoiceCheckoutPaymentResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -2634,6 +3510,121 @@ type ListSuspensedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListSuspensedefaultApplicationProblemPlusJSONResponse) VisitListSuspenseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCardTopupRequestObject struct {
+	TenantId TenantID `json:"tenantId"`
+	Params   CreateCardTopupParams
+	Body     *CreateCardTopupJSONRequestBody
+}
+
+type CreateCardTopupResponseObject interface {
+	VisitCreateCardTopupResponse(w http.ResponseWriter) error
+}
+
+type CreateCardTopup201JSONResponse CardTopup
+
+func (response CreateCardTopup201JSONResponse) VisitCreateCardTopupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCardTopupdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateCardTopupdefaultApplicationProblemPlusJSONResponse) VisitCreateCardTopupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCardsRequestObject struct {
+	TenantId TenantID `json:"tenantId"`
+}
+
+type ListCardsResponseObject interface {
+	VisitListCardsResponse(w http.ResponseWriter) error
+}
+
+type ListCards200JSONResponse SavedCardList
+
+func (response ListCards200JSONResponse) VisitListCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCardsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListCardsdefaultApplicationProblemPlusJSONResponse) VisitListCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveCardRequestObject struct {
+	TenantId TenantID `json:"tenantId"`
+	CardId   string   `json:"cardId"`
+	Params   RemoveCardParams
+}
+
+type RemoveCardResponseObject interface {
+	VisitRemoveCardResponse(w http.ResponseWriter) error
+}
+
+type RemoveCard204Response struct {
+}
+
+func (response RemoveCard204Response) VisitRemoveCardResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveCarddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemoveCarddefaultApplicationProblemPlusJSONResponse) VisitRemoveCardResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -3361,6 +4352,18 @@ type StrictServerInterface interface {
 	// GetCheckoutPayment A checkout payment's status (public)
 	// (GET /v1/payments/checkout/{token}/payments/{paymentId})
 	GetCheckoutPayment(ctx context.Context, request GetCheckoutPaymentRequestObject) (GetCheckoutPaymentResponseObject, error)
+	// GetInvoiceCheckout What a Pay now link to a VASPRO invoice shows (public)
+	// (GET /v1/payments/invoice-checkout/{token})
+	GetInvoiceCheckout(ctx context.Context, request GetInvoiceCheckoutRequestObject) (GetInvoiceCheckoutResponseObject, error)
+	// CreateInvoiceCheckoutCardPayment Pay a VASPRO invoice by card (public)
+	// (POST /v1/payments/invoice-checkout/{token}/card-payments)
+	CreateInvoiceCheckoutCardPayment(ctx context.Context, request CreateInvoiceCheckoutCardPaymentRequestObject) (CreateInvoiceCheckoutCardPaymentResponseObject, error)
+	// CreateInvoiceCheckoutPayment Pay a VASPRO invoice by STK push (public)
+	// (POST /v1/payments/invoice-checkout/{token}/payments)
+	CreateInvoiceCheckoutPayment(ctx context.Context, request CreateInvoiceCheckoutPaymentRequestObject) (CreateInvoiceCheckoutPaymentResponseObject, error)
+	// GetInvoiceCheckoutPayment A Pay now payment's status (public)
+	// (GET /v1/payments/invoice-checkout/{token}/payments/{paymentId})
+	GetInvoiceCheckoutPayment(ctx context.Context, request GetInvoiceCheckoutPaymentRequestObject) (GetInvoiceCheckoutPaymentResponseObject, error)
 	// MatchCollectionNotice Credit a payment in suspense to a client (staff only)
 	// (POST /v1/payments/staff/collection-notices/{noticeId}/match)
 	MatchCollectionNotice(ctx context.Context, request MatchCollectionNoticeRequestObject) (MatchCollectionNoticeResponseObject, error)
@@ -3376,6 +4379,15 @@ type StrictServerInterface interface {
 	// ListSuspense Payments in suspense (staff only)
 	// (GET /v1/payments/staff/suspense)
 	ListSuspense(ctx context.Context, request ListSuspenseRequestObject) (ListSuspenseResponseObject, error)
+	// CreateCardTopup Top up the main wallet by card
+	// (POST /v1/payments/tenants/{tenantId}/card-topups)
+	CreateCardTopup(ctx context.Context, request CreateCardTopupRequestObject) (CreateCardTopupResponseObject, error)
+	// ListCards The account's saved cards
+	// (GET /v1/payments/tenants/{tenantId}/cards)
+	ListCards(ctx context.Context, request ListCardsRequestObject) (ListCardsResponseObject, error)
+	// RemoveCard Remove a saved card
+	// (DELETE /v1/payments/tenants/{tenantId}/cards/{cardId})
+	RemoveCard(ctx context.Context, request RemoveCardRequestObject) (RemoveCardResponseObject, error)
 	// CreateCheckoutLink Create a checkout link to top up the main wallet
 	// (POST /v1/payments/tenants/{tenantId}/checkout-links)
 	CreateCheckoutLink(ctx context.Context, request CreateCheckoutLinkRequestObject) (CreateCheckoutLinkResponseObject, error)
@@ -3627,6 +4639,120 @@ func (sh *strictHandler) GetCheckoutPayment(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// GetInvoiceCheckout operation middleware
+func (sh *strictHandler) GetInvoiceCheckout(w http.ResponseWriter, r *http.Request, token CheckoutToken) {
+	var request GetInvoiceCheckoutRequestObject
+
+	request.Token = token
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetInvoiceCheckout(ctx, request.(GetInvoiceCheckoutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInvoiceCheckout")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInvoiceCheckoutResponseObject); ok {
+		if err := validResponse.VisitGetInvoiceCheckoutResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateInvoiceCheckoutCardPayment operation middleware
+func (sh *strictHandler) CreateInvoiceCheckoutCardPayment(w http.ResponseWriter, r *http.Request, token CheckoutToken, params CreateInvoiceCheckoutCardPaymentParams) {
+	var request CreateInvoiceCheckoutCardPaymentRequestObject
+
+	request.Token = token
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateInvoiceCheckoutCardPayment(ctx, request.(CreateInvoiceCheckoutCardPaymentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateInvoiceCheckoutCardPayment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateInvoiceCheckoutCardPaymentResponseObject); ok {
+		if err := validResponse.VisitCreateInvoiceCheckoutCardPaymentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateInvoiceCheckoutPayment operation middleware
+func (sh *strictHandler) CreateInvoiceCheckoutPayment(w http.ResponseWriter, r *http.Request, token CheckoutToken, params CreateInvoiceCheckoutPaymentParams) {
+	var request CreateInvoiceCheckoutPaymentRequestObject
+
+	request.Token = token
+	request.Params = params
+
+	var body CreateInvoiceCheckoutPaymentJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateInvoiceCheckoutPayment(ctx, request.(CreateInvoiceCheckoutPaymentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateInvoiceCheckoutPayment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateInvoiceCheckoutPaymentResponseObject); ok {
+		if err := validResponse.VisitCreateInvoiceCheckoutPaymentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetInvoiceCheckoutPayment operation middleware
+func (sh *strictHandler) GetInvoiceCheckoutPayment(w http.ResponseWriter, r *http.Request, token CheckoutToken, paymentId string) {
+	var request GetInvoiceCheckoutPaymentRequestObject
+
+	request.Token = token
+	request.PaymentId = paymentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetInvoiceCheckoutPayment(ctx, request.(GetInvoiceCheckoutPaymentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInvoiceCheckoutPayment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInvoiceCheckoutPaymentResponseObject); ok {
+		if err := validResponse.VisitGetInvoiceCheckoutPaymentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // MatchCollectionNotice operation middleware
 func (sh *strictHandler) MatchCollectionNotice(w http.ResponseWriter, r *http.Request, noticeId string, params MatchCollectionNoticeParams) {
 	var request MatchCollectionNoticeRequestObject
@@ -3773,6 +4899,94 @@ func (sh *strictHandler) ListSuspense(w http.ResponseWriter, r *http.Request, pa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListSuspenseResponseObject); ok {
 		if err := validResponse.VisitListSuspenseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateCardTopup operation middleware
+func (sh *strictHandler) CreateCardTopup(w http.ResponseWriter, r *http.Request, tenantId TenantID, params CreateCardTopupParams) {
+	var request CreateCardTopupRequestObject
+
+	request.TenantId = tenantId
+	request.Params = params
+
+	var body CreateCardTopupJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateCardTopup(ctx, request.(CreateCardTopupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateCardTopup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateCardTopupResponseObject); ok {
+		if err := validResponse.VisitCreateCardTopupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCards operation middleware
+func (sh *strictHandler) ListCards(w http.ResponseWriter, r *http.Request, tenantId TenantID) {
+	var request ListCardsRequestObject
+
+	request.TenantId = tenantId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListCards(ctx, request.(ListCardsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCards")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCardsResponseObject); ok {
+		if err := validResponse.VisitListCardsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveCard operation middleware
+func (sh *strictHandler) RemoveCard(w http.ResponseWriter, r *http.Request, tenantId TenantID, cardId string, params RemoveCardParams) {
+	var request RemoveCardRequestObject
+
+	request.TenantId = tenantId
+	request.CardId = cardId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveCard(ctx, request.(RemoveCardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveCard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveCardResponseObject); ok {
+		if err := validResponse.VisitRemoveCardResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -19,6 +19,7 @@ import (
 	"github.com/nats-io/nats.go"
 
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments/adapters"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments/api"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments/app"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/bus"
@@ -26,6 +27,7 @@ import (
 	vasdb "github.com/Fredrick-Kairu/vaspro-v4/internal/platform/db"
 	platformevents "github.com/Fredrick-Kairu/vaspro-v4/internal/platform/events"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/testkit"
+	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/cardprovider"
 	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/daraja"
 	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/ledgerposter"
 	"github.com/Fredrick-Kairu/vaspro-v4/tools/fakes/staffdirectory"
@@ -269,5 +271,134 @@ func TestService_TopsUpByStkEndToEnd(t *testing.T) {
 	var live int
 	if err := pg.Pool.QueryRow(context.Background(), `SELECT count(*) FROM payments.rails WHERE code = 'mpesa_ke' AND status = 'live'`).Scan(&live); err != nil || live != 1 {
 		t.Fatalf("mpesa_ke synced at startup: %d %v", live, err)
+	}
+}
+
+// TestService_ChargesTheCardBillingAsks: Run consumes billing's
+// card_charge.requested (task 9.7b), waiting for billing's stream, and
+// charges the saved card once; a card provider that isn't configured, or
+// no key to seal tokens, stops New.
+func TestService_ChargesTheCardBillingAsks(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	pg := testkit.StartPostgres(t, testkit.WithMigrations("../../migrations/payments"))
+	if _, err := pg.Pool.Exec(ctx, `CREATE ROLE payments_app LOGIN PASSWORD 'payments_app'; GRANT payments_service TO payments_app;`); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := vasdb.NewPool(ctx, pg.RoleDSN("payments_app", "payments_app")+"&search_path=payments,public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	b, err := bus.Connect(ctx, testkit.StartNATSURL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.Close)
+	loaded, err := payments.LoadPacks("../../packs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cardKey := bytes.Repeat([]byte{7}, 32)
+	cfg := payments.Config{
+		HTTPAddr: freeAddr(t), DarajaBaseURL: "http://127.0.0.1:1",
+		CredentialsKMSKey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)),
+		CallbackBaseURL:   "https://gateway.example.test", CallbackSecret: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32)),
+		CheckoutSecret: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{6}, 32)),
+		CardProvider:   "paystack", CardTokensKMSKey: base64.StdEncoding.EncodeToString(cardKey),
+		StreamRetry: 200 * time.Millisecond, SweepInterval: time.Hour,
+	}
+	card := cardprovider.New("paystack")
+	clients := payments.Clients{Accounts: tenantinfo.New(), Identity: staffdirectory.New(), Ledger: ledgerposter.New(), Cache: testkit.StartRedis(t),
+		CardProviders: map[string]adapters.CardProvider{"paystack": card}}
+
+	for name, bad := range map[string]func(c payments.Config) payments.Config{
+		"a provider that isn't configured": func(c payments.Config) payments.Config { c.CardProvider = "dpo"; return c },
+		"no key for card tokens":           func(c payments.Config) payments.Config { c.CardTokensKMSKey = ""; return c },
+		"a provider's URL that isn't one":  func(c payments.Config) payments.Config { c.PesapalBaseURL = "pay.pesapal.com/v3"; return c },
+	} {
+		if _, err := payments.New(bad(cfg), pool, b, clients, loaded); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	// Task 9.7b-2: a provider is configured by its API's URL alone, its
+	// adapter built by New; saved cards' tokens still need their key.
+	bare := payments.Clients{Accounts: clients.Accounts, Identity: clients.Identity, Ledger: clients.Ledger, Cache: clients.Cache}
+	byURL := cfg
+	byURL.CardProvider, byURL.DPOBaseURL = "dpo", "https://dpo.example.test"
+	if _, err := payments.New(byURL, pool, b, bare, loaded); err != nil {
+		t.Errorf("DPO configured by its URL: %v", err)
+	}
+	byURL.CardTokensKMSKey = ""
+	if _, err := payments.New(byURL, pool, b, bare, loaded); err == nil {
+		t.Error("a provider by URL with no key for card tokens: accepted")
+	}
+	svc, err := payments.New(cfg, pool, b, clients, loaded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- svc.Run(ctx) }()
+
+	// A card saved earlier (its token sealed with the service's key) on
+	// a client's account.
+	tenant, cardID, invoice := uuid.New(), uuid.New(), uuid.New()
+	kms, err := vascrypto.NewLocalKMS(map[string][]byte{app.CardTokensKMSKeyID: cardKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := vascrypto.NewEnvelope(kms).Seal(ctx, app.CardTokensKMSKeyID, []byte("tok_unknown_to_the_fake"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	super, err := vasdb.NewPool(ctx, pg.DSN()+"&search_path=payments,public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(super.Close)
+	waitFor(t, "rails synced", func() bool {
+		var n int
+		return super.QueryRow(ctx, `SELECT count(*) FROM rails WHERE code = 'card_paystack'`).Scan(&n) == nil && n == 1
+	})
+	for _, st := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO rail_accounts (id, rail_code, account_type, number, display_name, uses, status, verified_at)
+		  VALUES (gen_random_uuid(), 'card_paystack', 'merchant', 'M-1', 'VASPRO', '{vaspro_topups}', 'active', now())`, nil},
+		{`INSERT INTO card_payment_methods (id, tenant_id, environment, provider, token_ciphertext, kms_key_id, brand, last4, exp_month, exp_year,
+		  first_intent_id, consented_by, consented_at, status) VALUES ($1, $2, 'live', 'paystack', $3, $4, 'visa', '4242', 12, 2099,
+		  gen_random_uuid(), gen_random_uuid(), now(), 'active')`, []any{cardID, tenant, sealed, app.CardTokensKMSKeyID}},
+	} {
+		if _, err := super.Exec(ctx, st.sql, st.args...); err != nil {
+			t.Fatalf("%s: %v", st.sql, err)
+		}
+	}
+
+	// Billing's stream, created after payments started.
+	if err := b.EnsureStream(ctx, "BILLING_EVENTS", []string{"billing.>"}); err != nil {
+		t.Fatal(err)
+	}
+	env, err := platformevents.New(uuid.New(), "card_charge.requested", 1, tenant, time.Now().UTC(), "", map[string]any{
+		"tenant_id": tenant, "invoice_id": invoice, "number": "VKE-INV-000001", "card_id": cardID, "amount_minor": 116000,
+		"currency": "KES", "credits": "receivable"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(env)
+	if err := b.Publish(ctx, "billing.card_charge.requested", payload); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the card charged", func() bool {
+		var n int
+		return super.QueryRow(ctx, `SELECT count(*) FROM payment_intents WHERE idempotency_key = $1 AND card_payment_method_id = $2
+			AND status = 'failed'`, "auto_pay_card:"+invoice.String(), cardID).Scan(&n) == nil && n == 1
+	})
+	if len(card.Charges) != 1 || card.Charges[0].AmountMinor != 116000 {
+		t.Fatalf("charges %+v", card.Charges)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Run: %v", err)
 	}
 }

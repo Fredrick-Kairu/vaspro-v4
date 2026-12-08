@@ -135,7 +135,21 @@ func (f *Fake) Credited(tenant uuid.UUID) int64 {
 	defer f.mu.Unlock()
 	var sum int64
 	for _, p := range f.byKey {
-		if p.p.Kind != adapters.TopupToSuspense && p.p.TenantID == tenant {
+		if p.p.Kind != adapters.TopupToSuspense && p.p.Kind != adapters.InvoicePayment && p.p.TenantID == tenant {
+			sum += p.p.AmountMinor
+		}
+	}
+	return sum
+}
+
+// Receivable is what Pay now payments credited to tenant's receivable
+// (task 9.7-2).
+func (f *Fake) Receivable(tenant uuid.UUID) int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var sum int64
+	for _, p := range f.byKey {
+		if p.p.Kind == adapters.InvoicePayment && p.p.TenantID == tenant {
 			sum += p.p.AmountMinor
 		}
 	}

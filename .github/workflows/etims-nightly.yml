@@ -1,0 +1,35 @@
+name: KRA eTIMS sandbox (nightly)
+
+# Runs the OSCU adapter against KRA's eTIMS sandbox (task 9.10a): the
+# device initialised, then an invoice and a credit note accepted, which
+# is Phase 9's exit gate. Never on a PR. The test skips until the
+# KRA_SANDBOX_* repository secrets are set.
+
+on:
+  schedule:
+    - cron: "15 2 * * *" # 02:15 UTC, 05:15 Nairobi
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    name: KRA eTIMS sandbox
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: go test -tags=integration,etims_sandbox
+        env:
+          KRA_SANDBOX_BASE_URL: ${{ secrets.KRA_SANDBOX_BASE_URL }}
+          KRA_SANDBOX_TIN: ${{ secrets.KRA_SANDBOX_TIN }}
+          KRA_SANDBOX_BRANCH: ${{ secrets.KRA_SANDBOX_BRANCH }}
+          KRA_SANDBOX_SERIAL: ${{ secrets.KRA_SANDBOX_SERIAL }}
+          KRA_SANDBOX_ITEM_CODE: ${{ secrets.KRA_SANDBOX_ITEM_CODE }}
+        run: go test -tags=integration,etims_sandbox -run '^TestETIMSSandbox$' -count=1 -v ./internal/billing/adapters/
