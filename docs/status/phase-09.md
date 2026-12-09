@@ -1,0 +1,698 @@
+# Phase 9: build history
+
+Moved word for word from docs/STATUS.md on 2026-12-09 (the restructure). Section headings are as they were there.
+
+## Phase 9 plan (agreed 2026-12-03)
+Your answers are OQ-45 (OQ-46 stays open: post-paid v3 clients). v3 had no eTIMS, recurring billing, dunning, numbering or PDFs, so this is new design. Order: 9.0 first (§6 leaves postings, profiles and the cycle key unsaid), then the schema, then the run's idempotency.
+
+| # | Task | Tests first |
+|---|---|---|
+| 9.0 | **Design:** data model §6's gaps (the `invoice` posting, voiding while unpaid, credit-note postings; revenue codes `ussd`, `shortcode`, `sender_id`, `plan`; profiles from `tenant.created`; the cycle key `recurring:<cycle start>`; live only; "issued, pending eTIMS"; the staff suspension queue; card payment methods); the pack's `billing` block (payment terms 7, the dunning schedule, `auto_suspend` KE false, the number prefixes, KRA item codes as placeholders), **pending finance confirmation**; the events (`invoice.*`, `credit_note.issued`, `billable_asset.activated`/`.released` with `asset_type`, `asset.*`, `billing.run_completed`) | pack refusals; KE's values; the catalogue test |
+| 9.1 | `billing` migration from §6 by script; RLS, roles, outbox, inbox, idempotency keys; sqlc | Down/Up; RLS; every CHECK and key, `invoices (tenant_id, source_key)` and `invoice_lines_once` both ways; grants |
+| 9.4a | **The run's idempotency:** a claim per date with takeover (3.8's pattern); each client in its own transaction under an advisory lock; one client's failure recorded, the rest carry on | **twice for one day: one invoice per client**; two replicas; a rerun after a crash; a stuck run taken over; an asset never billed twice for one period |
+| 9.4b | Daily proration (OD-09), billing day 1–28; gapless numbering | proration golden (added and released mid-cycle, monthly and yearly, February, leap year, day 28); **50 parallel issues consecutive, no gaps**; a rollback leaves no gap |
+| 9.2 | Billing profiles; plans (staff); subscriptions (plan, recurring top-up) | permissions; billing-day change next cycle; cancelled not billed |
+| 9.3 | The asset register from `billable_asset.activated`/`.released`; a staff route to add one | a repeated event one asset; released stops after its period |
+| 9.6 | Ledger postings per kind, after commit with a sweeper; ledger `txn_type` `invoice`; invoice reversals | §6's table row by row against the real ledger; ledger down, posted once |
+| 9.5 | Usage accruals from live `usage.posted`; the monthly usage invoice, paid or partially paid | **a redelivered event counted once**; months in the client's zone |
+| 9.7 | Auto-pay from the main wallet (all or nothing); Pay now links on payments' checkout (STK) | **a link works once, then stops when paid, voided or expired**; an empty wallet falls back to Pay now |
+| 9.7b | **Card payments:** the `CardProvider` port, saved cards, a fake by last digit, **DPO, Pesapal and Paystack** adapters (provisional), configuration choosing among them | every outcome; verified server-side only; bad webhook signature; no card data stored; sandbox and live never mixed |
+| 9.8 | Dunning from the pack; the staff "due for suspension" queue (`auto_suspend`); reactivation on payment | on schedule; only the unpaid asset; paying reactivates at once |
+| 9.9 | Credit notes, maker-checker, step-up | the maker can't approve; never above what's left; the posting |
+| 9.10 | eTIMS (OSCU, provisional) with a fake and retries; Gotenberg PDFs with eTIMS's number, signature and QR; emails only after eTIMS accepts | accepted, rejected, timeout then retry; PDF text golden plus HTML snapshot |
+| 9.11 | v3 importer: designed, not built (ADR) | none |
+| Gate | Finance signs off sample invoices; KRA's sandbox accepts an invoice and a credit note | |
+
+## Done in Phase 9
+- **9.0 The billing design** (OQ-45). Docs, events and one pack block; no service code.
+  - **Pack:** `packs/schema.json` and `packs/ke/pack.yaml` gain an optional **`billing`** block: payment terms (KE 7 days), the dunning schedule (3 days before, on the due date, 3 after, a final notice at 7, the suspension step at 14), **`auto_suspend`** (KE false), the prefixes (`VKE-INV-`, `VKE-CN-`), `etims` (KE true) and **KRA item codes per revenue line** (sms, sender_id, ussd, shortcode, plan), **all null until finance supplies them**. KE's values are marked **pending finance confirmation** in the file. `packs.Billing`, `Billing.ItemCode`, `packs.BillingRevenueLines`.
+  - **Data model §6**, edited in place (each change marked OQ-45):
+    - **profiles:** `timezone`; auto-pay sources `main_wallet` and `card` only, with `auto_pay_card_id`;
+    - **subscriptions:** one of plan or amount; cancelled exactly with `cancelled_at`;
+    - **assets:** `revenue_code`; the staff suspension queue (`suspension_due_at`, `suspension_invoice_id`); status columns tied;
+    - **invoices:** `etims_signature`, `etims_next_attempt_at`, `void_transaction_id`, **`delivered_at`** (only once eTIMS accepts or isn't needed), `pre_v4`; **children reference `(id, tenant_id)`**; CHECKs tying drafts to no number, void only while unpaid, **due only from delivery**, totals the sum;
+    - **lines:** `revenue_code`; a top-up line has no revenue or tax code, every other line has both;
+    - **payments:** no standing order; `ledger_transaction_id` unique; an intent exactly for Pay now and card;
+    - **credit notes:** maker-checker statuses (`pending_approval`, `issued`, `rejected`), the split between receivable and wallet, decision and eTIMS columns;
+    - **number series:** next value ≥ 1, the prefix's pattern;
+    - **the postings table** gains void and credit-note rows, and the new **`invoice`** ledger type with the revenue codes;
+    - **"Phase 9 additions"**: profiles from `tenant.created` (the billing email the account's, else its creator's), live only, the cycle key `recurring:<cycle start>`, the run's claim, numbers, **issued, pending eTIMS** and due from delivery, usage invoices paid or partially paid, voiding, credit notes, the suspension queue, auto-pay, the asset register's events, plans.
+  - **Data model §7:** **`payments.card_payment_methods`** (the provider's token sealed, brand, last 4, expiry; consent and the first 3-D Secure payment; the fake only in sandbox and only the fake in sandbox) and the card rules (task 9.7b).
+  - **Events:** 14 new schemas: `invoice.issued`, `.paid`, `.partially_paid`, `.overdue`, `.voided`, `credit_note.issued`, `asset.billing_started`, `.released`, `.suspended`, `.reactivated` (**10 sent to clients**, always `environment: live`); `asset.due_for_suspension`, `billable_asset.activated`, `billable_asset.released`, `billing.run_completed` (internal). Webhooks' client list has the ten.
+  - **Tests:** `TestParse_Billing`: KE's values, a supplied item code read, a pack without the block, **11 refusals** (the steps out of order, one prefix for both, an unknown or missing revenue line, an item code that isn't digits, among them). Seen failing first (a build failure). **Mutation-checked:** the order check and the one-prefix check each removed fail it. The catalogue contract test failed until webhooks listed the client events.
+- **9.1 The billing schema, RLS, roles and sqlc** (data model §6 with OQ-45's additions). Like 5.1 and 6.1, no service code.
+  - **Migration** `migrations/billing/20261203090000_init.sql`: §6's tables **copied from the data model by script**, plus `outbox_events` and `idempotency_keys`.
+  - **Triggers:** **an issued invoice can't be edited** (number, kind, source, period, amounts, bill-to, issue time; never back to draft), for every role, the owner included; **lines are written only while their invoice is a draft** (an unknown invoice left to the foreign key).
+  - **Roles:** `billing_service` with column-limited updates (an invoice's tenant, kind, source and country, a line, a payment, a credit note's amounts, a link's token and an eTIMS request are never rewritten; nothing but idempotency keys deleted); **`billing_system`** (NOLOGIN, `WITH INHERIT FALSE`): reads every client's rows for the run, sweeps and staff queues, and writes only a pay link's `last_opened_at`.
+  - **RLS:** the standard policy on the 11 client tables; `billing_system`'s reads. The six global tables have none.
+  - **sqlc** (an eighth `sqlc.yaml` entry), the starter set: profiles (once per tenant), plans, subscriptions, assets (once per source), accruals (added up), **`CreateDraftInvoice` (once per tenant and source key: the run's idempotency)**, lines, **`NextDocumentNumber`**, `IssueInvoice`, payments (once per ledger posting), credit notes, pay links (`FindPayLink` as `billing_system`), dunning steps (once per step), eTIMS submissions, **`ClaimBillingRun` (once per date)**, `SeedNumberSeries`.
+  - **Tests** (`internal/billing/store`, as `billing_app` with `billing_service`'s privileges; constraints as the owner, rolled back), **209 subtests**: Down to 0 then Up; RLS on all 11 client tables; children can't reference another client's invoice (5 kinds); `billing_system` reads both clients' rows in all 11 tables, stamps a link and is refused 6 writes, granted without inheritance; **grants** (12 allowed, 22 refused, 12 on the global tables); **issued invoices never edited** (9 changes refused, lines refused on an issued invoice, payments and eTIMS still moving, a draft built, issued, then fixed); **constraints**, about 100 cases across every table both ways; the sqlc round trip (each "once" a `pgx.ErrNoRows`, **a rolled-back number leaves no gap, 20 concurrent numbers exactly 2 to 21**, accruals added, a run claimed once, a link found by `billing_system`, another client seeing nothing).
+  - **Order of work:** every test was seen failing with no migration (goose found none); with it they passed on the first run, so the mutations stand in.
+  - **Mutation-checked**, 7, each failing its intended test: lines' plain foreign key; `billing_system` inherited; a full UPDATE on invoices; no issued-invoice trigger; no lines trigger; no system read on credit notes; void after a payment allowed.
+  - **Found while writing it:** sqlc read `next_value - 1` as int32 and the issue's arguments as nullable; both cast.
+  - **Checks:**
+    - **`make check`'s first run failed only on 7.11's `TestCampaign_MillionRecipients`**: 957,500 of 1,000,000 handed off at its 10-minute limit (11.0 MB peak heap growth), at a load average of about 20 from other work, as in 8.0. Every other integration package passed, `billing/store` among them; lint 0 issues; gen-check and `make test` green. `messaging/app` alone then passed (813s, load average 14–17).
+    - Under CLAUDE.md's new fast check: gen-check, lint, test and the integration packages as above, then **`make test-contract` green** (321s).
+    - gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+    - **The load test now belongs in `make test-perf`** (CLAUDE.md's new rule); moving it is its own small task.
+  - **Deployment notes:** the service's login role is granted `billing_service` and must not own the tables.
+
+- **9.4a The billing run's idempotency** (your answers of 3 Dec are OQ-47; data model §6).
+  - **Your answers, as built:** billed **in advance**; an item that starts mid-cycle waits for the next cycle's invoice and comes as its part-period and the cycle ahead; **missed cycles** each their own line on the current invoice; **recurring top-ups** on their own `topup_request` invoice, `topup:<C>`; **yearly items** a year at a time from their own date; **suspended assets still billed**, released ones up to `released_on`.
+  - **Asked while building it (your call):** `invoice_lines_once` is now an **exclusion constraint on overlapping periods** (`btree_gist`), not a unique index on identical ones, so a billing-day change can never bill a day twice. **Top-up lines are covered too** (their item is the subscription). §6 and the 9.1 migration changed (not on `main`); 9.1's constraint tests now expect `23P01`, with an overlap case and a top-up case.
+  - **As built:** "billed on the invoice of the cycle they fall due in" (yearly items) means the first cycle starting on or after the due date, the same rule as monthly items, so nothing is ever added to an issued invoice.
+  - **Domain** (`billing/domain`): `LocalDate` (a client's civil date), `Cycle` (billing day 1–28), **`DuePeriods`** (an item's periods on a cycle's invoice, partial ones marked, and its next billing date), `LineAmounts` (VAT split from inclusive prices, added to exclusive ones, none on a top-up), `TaxRate`, the source keys, and `ParseRunAt`/`NextRun`.
+  - **App** (`billing/app`), **`RunBilling(ctx, at)`**:
+    - **claims the UTC date** (`ClaimBillingRun`, taken over after an hour, 3.8's pattern);
+    - finds due clients as `billing_system` by each client's own date;
+    - **bills each client in its own transaction under an advisory lock**: its due assets and subscriptions locked, the cycle's draft created or continued, each line added unless any part of its period is already billed (`ON CONFLICT DO NOTHING`, logged), totals from the lines, next billing dates moved;
+    - a cycle whose invoice is no longer a draft is left alone (its items wait); a new invoice with no lines isn't kept;
+    - **one client's failure is recorded in `errors`** and the rest carry on; a cancelled run stops with its row left running;
+    - **finishes only if it still holds the claim**, with `billing.run_completed` in the same transaction.
+    - Lines are drafts at full price for now: **9.4b prorates partial periods and issues with numbers**.
+  - **Service** (`internal/billing`, `cmd/billing`, in `vaspro-all`): `BILLING_DATABASE_URL`, `_NATS_URL`, `_HTTP_ADDR` (`:8088`), `_PACKS_DIR`, **`BILLING_RUN_AT`** (21:30 UTC); `Run` ensures `BILLING_EVENTS`, relays the outbox on `billing.<event>`, serves `/healthz` and `/readyz`, and runs daily; no packs or a bad run time stops it.
+  - **Tests:**
+    - **domain:** the client's date across Nairobi's midnight; 7 cycles; **12 due-period cases** (mid-cycle, missed cycles, a billing-day change, released, yearly behind and mid-cycle); 5 line amounts; the run time (3 good, 8 bad) and the next run.
+    - **app** (real Postgres, the KE pack): **`TestRun_TwiceForOneDay`** (one rental invoice and one top-up request per client with exact lines and totals, a second run that doesn't run, the next day's run billing nothing, one event per run, matching its schema, no billing email or tax PIN in the logs); **concurrent runs** (8 at once over two days: one run per day, one invoice per client); **a crash midway** (row left running, not taken over at 10 minutes, taken over at 61 and billing only the third client); **a stale run waking** (it finishes nothing and publishes nothing; the run that took over does); **a client failing** (no pack, or an error) recorded while the others are billed, then billed by the next run; **who's due** (still 30 Nov in Nairobi not billed; 21:00 UTC on 30 Nov, already 1 Dec there, billed; released, cancelled, paused and mid-cycle items left out); **mid-cycle and missed cycles**; **never twice for a period** (a billing-day change; a lost next billing date skipped and logged; a new invoice with only billed periods not kept); **an issued invoice left alone** (a back-dated asset waits for January's invoice); **yearly**.
+    - **service:** `Run` serves `/readyz`, and a run's `billing.run_completed` reaches `billing.billing.run_completed` on NATS; 2 bad settings.
+  - **Order of work:** the domain and app tests were seen failing first (a stub: 50 failures, then all 10 run tests). **A deadlock in my own test** (a `sync.Once` making the run taking over wait in the hook) was fixed with an atomic flag.
+  - **Mutation-checked**, 14, each failing its intended tests: the claim always succeeding; takeover after 5 minutes; lines without `ON CONFLICT`; a client's failure stopping the run; the next run after exactly the run time; a loose run-time pattern; and these **five that first survived, with the tests strengthened**: the finish ignoring who claimed (the stale run now finishes before the run that took over); writing into an issued invoice (the trigger refused it anyway; the test now requires no failed client); dates moved though not taken, and the client's date in UTC (both first didn't compile; the UTC case also needed an instant where the two dates differ); an empty new invoice kept (a case added). **One equivalent mutant:** the client lock removed; the run's `FOR UPDATE` on the client's items already serialises two runs. The lock stays as a second guard.
+  - **Fast check** (CLAUDE.md's): gen-check, lint (0 issues after lifting one loop condition), `make test`, `internal/billing/...` with `-tags=integration` (and `-race` for app and domain), **`make test-contract` green** (285s). gitleaks 8.30.1 found no leaks.
+  - **Deployment notes:** billing's login role is granted `billing_service` only (it reaches `billing_system` through it); billing's HTTP port is health only for now. Billing isn't in the staging manifests yet.
+
+- **9.4b Proration and gapless numbering** (your answers of 4 Dec are OQ-48). This finishes 9.4.
+  - **Proration** (`domain.Prorate`): a part-period is charged **price × its days ÷ the days of the cycle it falls in** (a yearly item's, its item-year: 365 or 366), **rounded half up once** on the price as quoted, exactly (big integers), then taxed as a whole line. Each `Period` now carries `Days` and `Of`; `Partial` is fewer days than the period. The line's `proration` is the share to six places; its `unit_price_minor` is the whole period's net.
+  - **Issuing:** the run **issues what it bills at once**, in the client's transaction: the next number of the country's series, locked (`NextDocumentNumber`), `PREFIX` + six digits; eTIMS `pending` where the pack requires it, else `not_required`. A new invoice with no lines isn't kept; an existing draft that gained none isn't issued. `IssueInvoice` no longer takes totals (the lines set them).
+  - **Recurring top-up requests have their own series** (`topup_request`, KE **`VKE-TR-`**), eTIMS not required, so the invoice series holds tax documents only. **Pack:** `billing.topup_request_prefix` (required; the three prefixes must differ). **§6 and the 9.1 migration:** `number_series.doc_type` gains `topup_request` (not on `main`).
+  - **`SyncNumberSeries`**, run by `Run` at startup: each pack's three series, from 1; one already there keeps its next number and takes the pack's prefix.
+  - **A country whose pack has no `billing` block** fails that client, recorded, with nothing issued.
+  - **Tests:**
+    - **pack:** KE's `VKE-TR-`; a reused prefix and a missing one refused.
+    - **domain, the proration golden table** (KES 10,000.00 a period; every value checked independently with exact fractions in Python, **which caught one of my hand-worked splits**): added 10 Dec (22/31), released 20 Dec (19/31), a common and a leap February (19/28, 20/29), billing day 28 (23/31, 18/31), a billing-day change (14/31), yearly released in a common and a leap year (182/365, 183/366), and whole periods; each with its charge, share, inclusive split and exclusive VAT. Edges: half up, a price near the int64 limit exact, 3 bad periods, a negative price.
+    - **app:** `TestProration_OnInvoices` (December's 19/31 and January's 22/31 then the whole cycle, exact lines and totals, the stored shares and unit prices); **`TestIssue_FiftyInParallel`: 50 clients billed at once, numbers 1 to 50, no gaps, no duplicates, next value 51**; **`TestIssue_FailureLeavesNoGap`** (a client failing after taking its number: the others 1 and 2, it 3 the next day); a country without billing rules; `TestSyncNumberSeries`; and 9.4a's tests now check numbers (`VKE-INV-000001`/`2`, `VKE-TR-000001`), eTIMS statuses, and no renumbering on a second run. 9.4a's mid-cycle and billing-day-change lines are now prorated.
+    - **service:** `Run` seeds KE's three series before serving.
+  - **Order of work:** the pack, domain and app tests failed first (build failures). **Two hangs were in my tests, not the code**: `warmPool` asked for 50 connections from a pool of 10; it now warms 10 and the 50 goroutines share them.
+  - **Mutation-checked**, 7, each failing its intended tests: rounding down (the first try didn't compile and was redone); the calendar month as the denominator; the top-up request in the invoice series; pending eTIMS for a top-up request; the unit price as the line's net; a failure after numbering not rolled back; the sync resetting the series.
+  - **Checks:** the pack change reaches every package that loads packs, so the scope was all of `make test-int`: **gen-check, lint (0 issues), `make test`, `make test-int` (39 packages fresh, 89 from the cache, `messaging/app` 725s) and `make test-contract` (184s) green.** gitleaks 8.30.1 found no leaks.
+
+- **9.2 Billing profiles, plans and subscriptions** (your answers of 6 Dec are OQ-49; data model §6).
+  - **Profiles from `tenant.created`** (OQ-45): billing consumes `ACCOUNTS_EVENTS` (`accounts.tenant.created`, durable `billing-tenants`, 10 deliveries then `billing.dead_letter.tenants`), recorded in its inbox. Country from the event; currency, time zone and payment terms from the pack; billing name the display name; billing day 1; **the account's billing email, else its creator's** (identity's `GetUsers`). Sub-accounts too. A country with no pack, an account accounts doesn't know, or no email at all is retried, writing nothing; a malformed event is dropped.
+  - **Accounts:** `DescribeTenant` gains **`billing_email`** (additive; `""` when none was given).
+  - **Contracts:**
+    - **`docs/api/billing.yaml`**, 13 operations: the profile (read; change, **step-up for the billing email and auto-pay**, auto-pay's source the main wallet until 9.7b); the plans in force for the account's country; subscriptions (list, subscribe to a plan or set up a recurring top-up, cancel, pause, resume); staff's plans (list, create, approve, reject, end). Not marked public yet (see below).
+    - **New code VAL-4032** (409): subscription can't change this way. Plans reuse the price codes (VAL-4012 overlap, VAL-4013 maker, VAL-4014 decided); a recurring top-up over the maximum is PAY-6509.
+    - **§6 and the 9.1 migration** (not on `main`): **plans gain maker-checker** (`status` pending, active or rejected; `created_by`, `decided_by`, `decided_at`, `created_at`; the maker never decides; **two active versions of one code never overlap**, an exclusion constraint); the service may update the decision and the end. §6's "Phase 9 additions" gain plans, subscriptions and profile changes.
+  - **Domain:** **`TopupDue`** (a recurring top-up whole, once, for the current cycle only, OQ-49) and `NextCycleStart`; `CheckTopupAmount` (more than 0, at most the pack's API top-up maximum); `CheckPlan` (code, name, interval, price, dates; **included tokens refused**); `CheckProfileChange` and `NeedsStepUp` (card auto-pay refused until 9.7b).
+  - **The run (9.4):** recurring top-ups now go through `TopupDue`, so missed cycles aren't requested again and a billing-day change never splits one.
+  - **App:** `HandleTenantCreated`; `GetProfile`, `UpdateProfile`; `CreatePlan`, `ApprovePlan`, `RejectPlan`, `EndPlan`, `ListStaffPlans`, `ListPlans`; `CreateSubscription` (a plan in force, billed in advance from today; a top-up from the next billing day), `ListSubscriptions`, `CancelSubscription`, `PauseSubscription` (top-ups only), `ResumeSubscription` (from the next billing day). Accounts asked on every call (`billing:read`/`billing:manage`), identity for staff and step-up; either down fails closed.
+  - **Adapters** `internal/billing/adapters` (accounts, identity over gRPC, dialled lazily) and the fake **`tools/fakes/billingdeps`**. The isolation test (8.2a) has their rows (internal): **it failed until it did**.
+  - **Service:** **`BILLING_ACCOUNTS_GRPC_ADDR` and `BILLING_IDENTITY_GRPC_ADDR` (new, required)**, `BILLING_STREAM_RETRY` (5s); `Run` serves the API and consumes `tenant.created`.
+  - **Gateway:** `/v1/billing` with the session and billing's spec, **only when `GATEWAY_BILLING_BASE_URL` is set** (optional until billing is in staging's manifests; without it billing's paths aren't proxied).
+  - **Tests:**
+    - **domain:** `TopupDue` (4), the first top-up date (2), the amount (3 good, 4 bad), plans (1 good, 9 bad), profile changes (5 good, 11 bad, cards, step-up).
+    - **app:** `TestTenantCreated_MakesAProfile` (the event three times, one profile; the creator's email; a sub-account; 3 failures writing nothing; accounts down then the retry; a malformed event); `TestProfile` (who reads and changes; step-up for the email and auto-pay only; refusals writing nothing; accounts down); **`TestPlans_MakerChecker`** (a client can't create; pending never offered; the maker can't approve; step-up; approved once; **an overlapping version refused until the old one ends**; rejecting; included tokens and other refusals; identity down); **`TestSubscriptions`** (a plan and top-ups, exactly the maximum, 10 refusals writing nothing, pausing and resuming, **January's invoice with the plan's 22/31 and the cycle ahead, the paused top-up left out, February's with both top-ups and the cancelled plan not billed**); `TestRun_RecurringTopups` (missed cycles, a billing-day change).
+    - **accounts:** `DescribeTenant` with and without a billing email, over gRPC too.
+    - **API:** spec-driven **`TestTenantOperations_NeedBillingPermissions`** (8 operations) and **`TestStaffOperations_RefuseEveryoneElse`** (5); `TestBillingAPI` (AUTH-4012, VAL-4000 for a card, an idempotent replay, PAY-6509, VAL-4032, VAL-4013, VAL-4014, VAL-4012, included tokens).
+    - **gateway:** `TestGatewayBackends_Billing` (the user forwarded, a spoof replaced; 401; 3 bodies refused by the spec; an Idempotency-Key required; not configured, never proxied).
+    - **service:** `Run` turns a `tenant.created` on accounts' stream (created after billing started) into a profile.
+  - **Order of work:** the domain, app (a build failure), accounts and run tests were seen failing first; the API, gateway and service tests came with their code. **Two of my expected values were wrong** (the plan's inclusive split, VAL-4013's status) and were fixed against exact arithmetic and the catalogue.
+  - **Mutation-checked**, 11, 10 failing their intended tests: top-ups billed for missed cycles; no step-up for the billing email; the maker deciding; pending plans offered; subscribing to a pending plan; resumed at once; the top-up maximum exclusive; included tokens accepted; accounts' billing email not sent; no gateway route. **One equivalent:** the inbox record removed (a profile is unique per account anyway); it stays as the usual guard.
+  - **Checks:** VAL-4032 and the accounts proto reach most packages, so the scope was all of `make test-int`: **gen-check, lint (0 issues) and `make test` green; `make test-int` green except messaging's `TestHandOff_BrokerUnreachable`, whose RabbitMQ container didn't start in 3 tries at a load average of 21–24** (9.2 doesn't touch messaging); `messaging/adapters` alone then passed (151s). **`make test-contract` first failed on the isolation test** (above), then passed in full (253s). gitleaks 8.30.1 found no leaks.
+  - **Not in 9.2:** marking billing's operations public (8.1's docs run would need billing in its stack: with the portal's screens); billing in staging's manifests and compose profile (with the phase); staff moving subscriptions to a new plan version; granting plans' included tokens; pagination of the lists (small; cursors when they grow).
+  - **Deployment notes:** billing needs `BILLING_ACCOUNTS_GRPC_ADDR` and `BILLING_IDENTITY_GRPC_ADDR`; the gateway routes billing once `GATEWAY_BILLING_BASE_URL` is set; deploy accounts (its proto) before billing.
+
+- **9.3 The billable assets register** (your answers of 6 Dec are OQ-50; data model §6).
+  - **Consumers:** billing reads `billable_asset.activated` and `.released` from **`APPLICATIONS_EVENTS`** (`applications.billable_asset.>`) and **`USSD_EVENTS`** (`ussd.billable_asset.>`), durable `billing-assets`, waiting for each stream rather than creating it; 10 deliveries, then `billing.dead_letter.assets`. `Run`'s consumers are now one table (accounts' `tenant.created` among them).
+    - **Activation** (once per event through the inbox, once per source through the register's key): the asset is billed from `billing_starts_on` in the account's currency, with **`asset.billing_started`**. No billing profile yet, a fee in another currency, or a kind earning the wrong revenue is retried and dead-lettered, writing nothing. An event whose data names another account than its envelope is dropped.
+    - **Release:** `released_on`, on or after billing started; the run never bills after it; a suspended or queued asset leaves suspension with it; **`asset.released`**; releasing again changes nothing. A release before its activation is retried.
+  - **By hand (staff, step-up):** `createStaffAsset` (`source_type = staff`, the account's country and currency, an audit line naming the staff member, the asset and its fee) and `releaseStaffAsset` (any asset, found across clients as `billing_system`). **Clients:** `listAssets` (billing:read).
+  - **Domain:** `CheckAsset` (each kind's revenue line, label, country, fee, interval, start) and `CheckRelease`.
+  - **Queries:** `GetAssetBySource`, `GetAssetForUpdate`, `FindAssetTenant`, `ReleaseAsset`, `ListAssets`.
+  - **Tests:**
+    - **domain:** 5 kinds with their revenue, 9 refusals; releases on and after the start, one before.
+    - **app:** **`TestAssetEvents`** (an activation three times, one asset and one `asset.billing_started`; **released on 20 Jan, January's invoice bills 22/31 of December and 19/31 of January, and February's nothing**; `asset.released` once; 5 refusals writing nothing; a mismatched envelope dropped); **`TestStaffAssets`** (a client and no step-up refused; added with the account's country and currency; the audit line; 2 refusals; a release before the start; released, then again unchanged with one event; an unknown asset; the register read by a reader, not a stranger).
+    - **API:** the spec-driven tests cover the 3 new operations (9 client, 7 staff); `TestBillingAPI` adds an asset, VAL-4000 for the wrong revenue and an early release, releases it, VAL-4003 for an unknown one, and lists the register.
+    - **service:** an activation on Applications' stream, created after billing started, adds the asset.
+  - **Order of work:** the domain and app tests failed first (build failures); the API and service tests came with their code. **A slip while editing:** generalising the consumer cut `billDaily` from `billing.go`; the build caught it and it was restored unchanged (the diff shows only the consumer).
+  - **Mutation-checked**, 5, each failing its intended test: a fee in another currency accepted; a release before billing started; no step-up for staff; no `asset.billing_started`; a mismatched envelope accepted.
+  - **Checks (CLAUDE.md's fast check):** gen-check, lint (0 issues), `make test`; `internal/billing/...` and the gateway's billing test with `-tags=integration`; **`make test-contract` green** (220s). gitleaks 8.30.1 found no leaks.
+  - **Not in 9.3:** fee changes (a release and a new activation, OQ-50); crediting a release inside a billed period (9.9); suspension (9.8).
+  - **For Phases 10 and 11:** Applications and USSD publish `billable_asset.activated`/`.released` (schemas in `docs/events/`) on their own streams.
+
+- **9.6 Ledger postings for each invoice kind** (data model §6; your answers of 7 Dec, all as recommended).
+  - **Your answers, as built:** voiding is **staff only**, with step-up and a reason, no maker-checker; **the ledger checks a void is the exact mirror** of its invoice's posting; voided before its issue was posted, an invoice gets **both postings**, the issue first; a void refused is **VAL-4014**.
+  - **Ledger:**
+    - migration `20261207090000_invoice_type.sql`: **`txn_type` `invoice`** (on its own, as `sandbox_credit` was);
+    - **`PostTransaction`** carries each line's **`tax_code`** (in and out), and an optional **`reverses_transaction_id`**: only on a client's `reversal`, naming its own `invoice` posting, not yet reversed (checked under the receivable's lock), with lines that are **its exact mirror**, tax codes included. A replayed key must name the same transaction, or it's a conflict. `app.PostRequest.Voids`; query `CountReversalsOf`.
+    - Revenue accounts `shortcode`, `sender_id`, `plan` and `ussd` open by key on first use.
+  - **Billing:**
+    - **domain:** `IssuePosting` (Dr receivable for the total; Cr revenue per revenue code, in code order; Cr VAT per tax code; a line with no revenue code, tax with no tax code, a negative amount or nothing to post refused) and `VoidPosting` (the mirror).
+    - **`adapters.Ledger`** (`Post`, over gRPC) and its fake in `tools/fakes/billingdeps` (keys replayed, voids checked, down and back).
+    - **app:** **`RunBilling` posts its invoices once it commits** (failures logged, never failing the run); **`PostInvoices`**, the sweeper: issued rental invoices with no issue posting, or voided with no void posting, found as `billing_system` (`ListInvoicesToPost`, index `invoices_to_post`), each posted, then recorded in the client's transaction once. **`VoidInvoice`** (staff, step-up, a reason of 1–500): only an issued or overdue invoice with nothing paid or credited that KRA hasn't accepted; `invoice.voided` in the same transaction; an audit line naming the staff member; the void posted after commit.
+    - **schema** (§6 and the 9.1 migration, not on `main`): **`invoices.voided_by`** (a CHECK ties it to the status; the service may set it); `void_transaction_id` only on a void invoice whose issue is posted (a CHECK).
+    - **API:** **`voidInvoice`** (`POST /v1/billing/staff/invoices/{invoiceId}/void`).
+    - **service:** **`BILLING_LEDGER_GRPC_ADDR` (new, required**, dialled lazily) and `BILLING_POST_INTERVAL` (30s); `Run` sweeps on that interval. `billing.New` takes `Clients`.
+  - **Tests:**
+    - **ledger:** **`TestPost_BillingShapes`**, §6's table row by row against the real ledger: the issue (receivable 11,600.00; revenue `shortcode` 8,620.69 and `plan` 1,379.31; VAT 1,600.00 with `VAT`), replayed; **6 refused voids** writing nothing (not a mirror, amounts differ, the tax code dropped, not a reversal, another client's invoice, a top-up); **the void** (a reversal of the issue, every balance back to 0, replayed; the key for another transaction a conflict; a second void refused); **the wallet payment and the credit note** (9.7's and 9.9's shapes: receivable 0, the paid half back in the main wallet, revenue and VAT 0). **`TestLedgerService_InvoiceAndVoid`** over gRPC: the tax code in and out, a malformed ID, another client NOT_FOUND, a second void INVALID_ARGUMENT.
+    - **billing domain:** the issue posting of four lines; 5 refusals; the mirror.
+    - **billing app:** **`TestPostings_AfterTheRun`** (the rental invoice posted with exactly its lines, its number and reference, recorded; the top-up request never posted; later runs and sweeps call the ledger no more); **`TestPostings_LedgerDown`** (3 clients issued, nothing posted or recorded, logged, the sweep reporting it; back up, **4 sweeps at once post each invoice once**); **`TestVoidInvoice`** (a stranger, no step-up, no reason, an unknown invoice, partly paid, **partly credited**, accepted by eTIMS, each writing nothing; the void with `voided_by`, a valid `invoice.voided`, the mirror posted reversing the issue, the audit line; again VAL-4014 with no second event); **`TestVoidInvoice_BeforeItsIssueIsPosted`** (voided with the ledger down; the next sweep posts the issue, then the void).
+    - **API:** the spec-driven staff test covers `voidInvoice` (8 staff operations); `TestBillingAPI`: VAL-4000, the void, VAL-4014 again and for one partly paid, VAL-4003.
+    - **store:** 6 new invoice constraint cases (void by nobody, a voider while issued, a void posting while issued or with no issue posting, both postings).
+    - **service:** `Run`'s sweeper posts an invoice the run left unposted.
+  - **Order of work:** the ledger's contract test, the billing domain and app tests were seen failing first (build failures); the gRPC, API, store and service tests came with their code. **My first API fixture updated an issued invoice's totals, which the issued-invoice trigger rightly refused**; it now inserts them.
+  - **Mutation-checked**, 16, each failing its intended tests:
+    - **ledger:** no mirror check; an invoice voided twice; any type voidable; a replay ignoring what it voids (the first try didn't compile and was redone); the gRPC dropping the tax code;
+    - **billing:** VAT with no tax code; the run not posting; void allowed once KRA accepted; void without step-up; the void posting the issue's own lines; the void posted only when the issue was posted earlier; top-up requests posted; no sweeper in `Run`;
+    - **void allowed once paid or credited, which first survived**: the partly-paid case also changes the status, which the status check refuses first. A credit note leaves an invoice `issued`, so a partly-credited case was added, and the mutant now fails it.
+  - **Checks:** the ledger proto reaches accounts', messaging's and payments' adapters, so the fast check's scope was `./internal/{ledger,billing,payments,messaging,accounts}/...`:
+    - **the first run stopped at `test-contract`**: the isolation test (8.2a) found billing's new `ledger.go` adapter with no row. It's internal (VASPRO's ledger) and now has one: the guard doing its job;
+    - **the second:** gen-check, lint (0 issues), `make test` and **`make test-contract` (315s) green**; every integration package in scope green **except accounts' `TestClamdScanner_AgainstRealClamAV`**, whose real ClamAV container didn't start in 3 tries at a load average of about 16 (9.6 doesn't touch it). `accounts/adapters` alone then passed (39s);
+    - gitleaks 8.30.1 found no leaks.
+  - **Not in 9.6:** usage invoices (9.5, never posted); wallet and Pay now payments (9.7); credit notes (9.9); a staff list of invoices (staff void by ID for now).
+  - **Deployment notes:** billing needs **`BILLING_LEDGER_GRPC_ADDR`**; the ledger's new migration and proto (deploy the ledger before billing).
+
+- **9.5 Usage accruals and the monthly usage invoice** (data model §6; your answers of 7 Dec, all as recommended).
+  - **Your answers, as built:** a month's usage invoice is issued **from the 2nd of the next month** in the client's zone, whatever its billing day; **a batch for a month already invoiced goes to the next month not yet invoiced**, logged with its batch ID; **no `invoice_payments` rows** for what the settlements paid; **one line per service**, `"SMS usage, November 2026"`, the tokens as the quantity.
+  - **Consumer:** `LEDGER_EVENTS` (`ledger.usage.posted`), durable `billing-usage`, 10 deliveries, then `billing.dead_letter.usage`.
+  - **Schema** (§6 and the 9.1 migration, not on `main`): `usage_accruals` gains **`events`** and **`receivable_minor`** (VAT a VAT-exclusive settlement left in the receivable), with CHECKs (nothing negative, the receivable at most the VAT, the month its first day).
+  - **Queries:** `AddUsageAccrual` (adds events and receivable too), `InvoiceExists`, **`ListUsageToInvoice`** (as `billing_system`: months due by each client's zone with no usage invoice), `SetIssuedUsagePaid`.
+  - **Domain:** **`UsageMonth`** (the window's start in the client's zone), `UsageKey`, **`UsageInvoice`** (lines per service in code order, totals as settled, paid the total less the receivable: `paid` or `partially_paid`; nothing settled, a receivable over the VAT, a negative amount, no service or tokens that aren't a decimal refused).
+  - **App:**
+    - **`HandleUsagePosted`**, in the client's transaction under its billing lock: the inbox first; sandbox recorded and ignored; a malformed event, or one naming another account than its envelope, dropped; no profile (VAL-4003's not found) or another currency retried, writing nothing; otherwise added to its month, or the next not invoiced.
+    - **The daily run** also issues every due month's usage invoice, each in the client's own transaction under its lock: the invoice series, eTIMS as the pack says, the month as its period, then marked paid or partially paid. Never posted to the ledger (9.6). A failure is recorded with the run's and retried the next day.
+  - **Service:** `Run` consumes the ledger's usage events (waiting for the stream). No new settings.
+  - **Tests:**
+    - **domain:** the month across Nairobi's midnight and the year's turn; the key; an inclusive invoice of two services (paid), an exclusive one with VAT owed (35,264.00, 31,400.00 paid, partially paid); 6 refusals.
+    - **store:** `TestConstraints_UsageAccruals` (8 cases).
+    - **app:** **`TestUsage_Accruals`**: **an event three times and 20 copies at once of another, each counted once**; **20:55 UTC on 30 Nov in November and 21:00 in December**; sandbox ignored but recorded; no profile retried then accrued; another currency, a malformed event and a mismatched envelope writing nothing. **`TestUsage_MonthlyInvoice`**: nothing on 1 Dec; on 2 Dec a paid invoice with exactly its lines (SMS 33,104.00 + 5,296.00 over 480 tokens, WhatsApp 1,078.00 + 172.00), number, eTIMS pending and `paid_at`; a partially paid one at 31,400.00 with no `paid_at`; none for a client with no usage; December's first batch left for January; never posted, no payment rows; a later run issuing nothing more; **a late November batch going to December**, logged.
+    - **service:** a live `usage.posted` on the ledger's stream, created after billing started, is accrued.
+  - **Order of work:** the domain and app tests were seen failing first (build failures); the store and service tests came with their code. **My first test counted rows in `payments`; the table is `invoice_payments`.**
+  - **Mutation-checked**, 10, each failing its intended tests: no inbox; months in UTC; sandbox accrued; a late batch kept in its invoiced month; issued on the 1st; the receivable ignored; a receivable over the VAT allowed; no receivable CHECK; no usage consumer; the run issuing no usage. Two first didn't compile and were redone.
+  - **Not tested by itself:** the billing lock in `HandleUsagePosted` against an invoice being issued at that moment (no test races the two); it is the run's own lock, and the next-month rule is what it protects.
+  - **Checks (CLAUDE.md's fast check, `./internal/billing/...`):** gen-check, lint (0 issues), `make test`, **`make test-contract` (328s)** and every billing integration package green first time. gitleaks 8.30.1, run from the repository root, found no leaks.
+  - **Not in 9.5:** `invoice.issued` and delivery (9.10, with eTIMS); dunning the partially paid part (9.8); paying it (9.7).
+
+- **9.7-1 Paying from the main wallet** (data model §6; your answers of 7 Dec, all as recommended: 9.7 in two parts, the wallet first; auto-pay tries once and dunning retries; overpayments and late payments to the main wallet (9.7-2); links for 30 days; no step-up to pay from the wallet; payments posts Pay now and announces it (9.7-2)).
+  - **Schema** (§6 and the 9.1 migration, not on `main`): **`invoices.auto_pay_attempted_at`**, so auto-pay tries once.
+  - **Domain:** `InvoiceState.Outstanding`, **`ApplyPayment`** (paid once nothing is owed, otherwise partially paid, or still overdue; more than owed, nothing, or a paid, void or draft invoice refused), **`WalletMayPay`** (an open invoice that owes something, never a top-up request).
+  - **Adapter:** the ledger's **BAL-4001** read as `adapters.ErrInsufficientBalance`; the fake ledger keeps main wallets (`SetMainWallet`) and refuses what they can't pay.
+  - **App:**
+    - **`AutoPayInvoices`** (the sweep; the run and `Run`'s sweeper call it after posting): open invoices of clients paying from the main wallet automatically, not yet tried, a rental invoice once its issue is posted, a usage invoice with VAT still owed. Paid in full, or, if the wallet can't pay it all, **left for Pay now and logged**, either way tried once; the ledger down leaves it for the next sweep.
+    - **`PayInvoiceFromWallet`** (billing:manage): posts a rental invoice's issue first if the sweeper hasn't.
+    - Both pay the **whole balance** under the invoice's lock: Dr main wallet, Cr receivable, **one key per invoice** (`invoice_payment:wallet:<invoice>`); then an `invoice_payments` row (`auto_pay_wallet` or `wallet`), the balance, and **`invoice.paid`** or **`invoice.partially_paid`**, in the client's transaction.
+    - **`ListInvoices`** (newest first, by status, a cursor, 1–100) and **`GetInvoice`** (lines, payments, what's owed), billing:read; drafts never shown.
+  - **API:** **`listInvoices`**, **`getInvoice`**, **`payInvoiceFromWallet`** (`POST …/invoices/{invoiceId}/wallet-payment`); BAL-4001 (402), VAL-4014 for an invoice the wallet can't pay.
+  - **Tests:**
+    - **domain:** 11 payment cases; 9 wallet cases.
+    - **adapter:** `TestGRPCLedger_Post` (a void's request as the ledger gets it: key, type, what it reverses, directions, tax code, currency; BAL-4001 read as not enough; another code and the ledger down not).
+    - **app:** **`TestAutoPay`** (paid in full: one `auto_pay_wallet` payment with the ledger's transaction, the posting's two lines, the wallet down by 1,160.00, `paid_at`, a valid `invoice.paid`; the top-up request untouched; **a wallet 0.01 short falls back**, logged, tried once even after the wallet is topped up; auto-pay off untouched); **`TestAutoPay_LedgerDown`** (nothing tried while down; not before the issue posting; then **4 sweeps at once pay once**); **`TestPayInvoiceFromWallet`** (a reader, a stranger, another account's invoice, a short wallet and a top-up request refused, writing nothing; **10 at once pay once**; paid again VAL-4014); `TestPayInvoiceFromWallet_UsageRemainder` (the 38.64 of VAT still owed paid off); `TestInvoiceReads` (pages, by status, one in full, 3 refusals).
+    - **API:** the spec-driven test covers the 3 new operations (12 tenant operations); `TestInvoicesAPI` (two pages, a bad cursor, one invoice, BAL-4001, paid, VAL-4014).
+    - **service:** `Run`'s sweeper posts the run's invoice, then auto-pays it.
+  - **Order of work:** the domain and app tests were seen failing first (build failures); the adapter, API and service tests came with their code.
+  - **Mutation-checked**, 11; 9 fail their intended tests: top-up requests payable; a refusal not remembered (paid on a later sweep); auto-pay before the issue posting; partly paid called paid; no payment event (the first try didn't compile and was redone); the run not auto-paying; BAL-4001 not read; BAL-4001 not answered; **no auto-pay in `Run`'s sweeper (first survived: the service test didn't look; it now turns auto-pay on and waits for the invoice to be paid)**.
+    - **A design fix the mutations found:** my first draft keyed a second wallet payment of an invoice `…:2`. That branch was dead (the wallet pays all or nothing), and **with the invoice lock removed it let two concurrent payments both go through**. It's gone: one key per invoice, as §6 says.
+    - **One equivalent mutant:** the invoice lock removed. The single key and `invoice_payments`' unique ledger transaction already keep a payment to one; the lock stays as the second guard.
+  - **Checks (CLAUDE.md's fast check, `./internal/billing/...`):** gen-check, lint (0 issues), `make test`, **`make test-contract` (368s)** and every billing integration package green first time. gitleaks 8.30.1, run from the repository root, found no leaks.
+  - **Not in 9.7-1:** Pay now (9.7-2); cards (9.7b); retrying auto-pay (9.8's dunning steps).
+
+- **9.7-2 Pay now** (data model §6 and §7; your answers of 7 Dec; **asked while building it: the push asks the balance rounded up to whole shillings**, an STK push taking whole units only, the excess going to the main wallet). This finishes 9.7 (cards are 9.7b; OQ-45 dropped standing orders).
+  - **Contracts:**
+    - **`proto/billing/v1`**, billing's first gRPC API: **`ResolvePayLink(token)`**: a live link's invoice in full (lines, totals, what's owed, what it credits, payee name, link ID and creation time); otherwise only its state (unknown, paid, void, expired, revoked); a malformed token INVALID_ARGUMENT.
+    - **Event `invoice_payment.posted`** (internal): tenant, intent, invoice, amount paid, currency, what it credits, the ledger's transaction, receipt, time.
+    - **billing API:** **`createInvoicePayLink`** (billing:manage, 201; the URL shown once, **`null` in a replayed answer**: OQ-24's redaction).
+    - **payments API** (public, `security: []`): **`getInvoiceCheckout`**, **`createInvoiceCheckoutPayment`**, **`getInvoiceCheckoutPayment`** under `/v1/payments/invoice-checkout/{token}`.
+    - **Schema:** billing's `pay_links_one_active` (one active link per invoice; §6 and the 9.1 migration, not on `main`); payments' migration **`20261207100000_invoice_payments.sql`**: `payment_intents.credits` (`receivable` or `main_wallet`), exactly on invoice intents.
+  - **Billing:**
+    - **domain:** `NewPayLinkToken` (32 random bytes, base64url), `ValidPayLinkToken`, `PayLinkHash`, **`PayLinkStateOf`** (void, then revoked, then paid, then expired, else live).
+    - **app:** `CreateInvoicePayLink` (an open invoice that owes something, else VAL-4014; the old link revoked; 30 days); **`ResolvePayLink`** as `billing_system`, stamping `last_opened_at`; **`HandleInvoicePaymentPosted`** (once through the inbox, under the invoice's lock: what's owed applied as a `pay_now` payment with its intent and the ledger's transaction; **an excess, from the rounding or a payment landing after a void, moved from the receivable to the main wallet**, `adjustment`, key `invoice_overpayment:<intent>`, logged; a top-up request's money is in the wallet already; an unknown invoice or the ledger down retried). Paid marks links `used`; a void revokes them.
+    - **service:** **`BILLING_GRPC_ADDR` (`:9095`)**, **`BILLING_PAY_BASE_URL` (new, required, https)**; consumes `payments.invoice_payment.posted` (durable `billing-payments`, then `billing.dead_letter.payments`).
+  - **Payments:**
+    - **domain:** **`PayNowAmount`** (the balance rounded up to whole units).
+    - **adapters:** `Billing` over gRPC (`DialBilling`; a malformed token read as unknown; anything else `ErrBillingUnavailable`); ledger kinds **`InvoicePayment`** (provider clearing → receivable, type `invoice_payment`) and **`TopupRequestPayment`** (→ main wallet, type `topup`), both keyed `invoice_payment:<intent>` and referenced by the collection notice, so reconciliation (4.6) matches them as before.
+    - **app:** **`GetInvoiceCheckout`**, **`PayInvoiceCheckout`** (paid VAL-4014; void, expired, revoked or unknown VAL-4003; 5 attempts a link), **`GetInvoiceCheckoutPayment`**. **A link's payments are scoped by a hash of its token in their keys**, so the page's poll still finds its payment once billing says paid. `postNotice` posts an invoice's payment by what it credits and, once recorded, writes **`invoice_payment.posted` in the same transaction** (never twice: only the sweep that records it writes it).
+    - **The page** `/pay/i/{token}` (the checkout's CSP and script): the invoice's lines, tax, total, what's owed, the prompt's amount and why it's rounded; paid, cancelled and expired pages show nothing of the invoice.
+    - **service:** **`PAYMENTS_BILLING_GRPC_ADDR` (new, optional**: without it the invoice checkout is not found, as billing isn't in staging yet).
+  - **Tests:**
+    - **billing domain:** the token (shape, hash, 100 distinct, a short source, 5 malformed); **12 link states**, expiry at exactly 30 days.
+    - **billing app:** **`TestPayLinks`** (a reader and a stranger refused; **only the hash stored**; live with every field and stamped; unknown and 4 malformed; a top-up request credits the main wallet; **a newer link revokes the old**; **live a second before 30 days, expired at it**; **stops when paid** (marked used; no new link for a paid invoice); **stops when voided** (revoked)); **`TestInvoicePaymentPosted`** (partly paid, three times, once; **the rest rounded up, twice: 1,000.00 applied, 1.00 to the main wallet, once**; a top-up request; **after a void all of it to the main wallet**, nothing applied; an unknown invoice and the ledger down retried, then applied).
+    - **billing gRPC:** live, unknown, revoked with nothing of the invoice, malformed INVALID_ARGUMENT.
+    - **payments:** `TestPayNowAmount`; the ledger adapter's two new kinds (type, key, accounts); **`TestInvoiceCheckout`** (the page's view and 353.00 for 352.64 owed; **paid: the receivable credited 353.00, not the wallet; `invoice_payment.posted` valid with the ledger's transaction; `payment_intent.succeeded` of purpose invoice; a later sweep writes no second event**; another link can't read the payment; a replay doesn't prompt; paid, void, expired, revoked and unknown links; **5 attempts then RATE-4290**, recording nothing; a top-up request credits the main wallet; billing down; no billing configured); **`TestInvoiceCheckout_LedgerDown`** (billing told only once the ledger has it, once).
+    - **API:** billing's spec-driven test covers `createInvoicePayLink` (13 tenant operations), `TestInvoicesAPI` a link and its replay (`url` null, no stored answer holding the token); payments' **`TestInvoiceCheckout_PublicAPIAndPage`** (no session; the view; 3 refusals; the page's text, CSP and script, escaped billing name; paid, void and expired pages; VAL-4014 for paid; an unknown link and markup in the token).
+    - **gateway:** the Pay now page and public API reach payments with no session and a spoofed user stripped.
+    - **service:** billing's gRPC answers over `Run`'s port; an `invoice_payment.posted` on payments' stream is recorded; 2 bad settings (a plain-http and a missing pay URL).
+    - **End to end** (`TestGateway_PayNow_EndToEnd`): **real identity, ledger, billing and payments behind the gateway, Daraja's fake calling back through it**: billing's sweeper posts the issue; the page shows KES 353.00 for 352.64; the STK payment; billing marks the invoice paid (`pay_now`, 352.64); the link then says paid; the payment reads succeeded; **the ledger's receivable back to 0 and 0.36 in the main wallet**.
+  - **Order of work:** the billing domain and app tests, payments' domain and app tests were seen failing first (build failures); the gRPC, adapter, API, gateway, service and end-to-end tests came with their code, and all passed on their first run, so the mutations stand in. **My first gRPC fixture passed two arguments to a one-argument statement**; fixed.
+  - **Mutation-checked**, 17, each failing its intended tests: expired a second late; a new link not revoking the old; a void not revoking the link; paid not using it up; the excess left in the receivable; opening not stamped; a dead link showing its invoice; rounded down; six attempts allowed; billing never told; a top-up request crediting the receivable; a revoked link shown; any link reading a payment; the link's URL kept for replays; no payments consumer in `Run`; **no inbox for payment events (first survived: the fake ledger replayed any reused key, where the real one refuses one reused for other lines; the fake now refuses as the ledger does, and redelivering the rounded-up payment fails without the inbox)**.
+  - **Checks** (the fast check over `./internal/{billing,payments,gateway}/...`; billing's new proto reaches only payments):
+    - gen-check, lint (0 issues) and `make test` green;
+    - **`make test-contract` first failed in the webhook snippets' test** (8.1's, untouched): Docker's reaper container didn't come up, so the node and go containers never started. **Rerun alone, green (338s).**
+    - the integration packages (run separately, since the check had stopped there): billing, payments' app, API and adapters, and the gateway (565s) green; **`payments/store` failed twice over**:
+      - `TestConstraints` on the new CHECK, as it should: an invoice intent now names what it credits. The fixture gained `credits`, with **4 new cases** (a top-up request's, crediting nothing named, a top-up naming what it credits, somewhere unknown); **mutation-checked** (the CHECK removed, 2 cases fail);
+      - **`TestRoles_OnlyInsideWithRoleTx` and `TestGrants` on `expires_at > created_at`: a fixture bug from 4.1, not 9.7-2's.** The `intent` fixture's expiry was the package's start time plus 2 minutes, while `created_at` is the database's `now()`; under today's load the package ran for 217s, so later intents were born expired. It's now a day; the rule under test is unchanged.
+      - `payments/store` then passed (39s).
+    - gitleaks 8.30.1, run from the repository root, found no leaks.
+  - **Not in 9.7-2:**
+    - the link in the invoice email (9.10);
+    - **an STK invoice payment whose C2B confirmation arrives first** is credited to the main wallet as a top-up (4.5's rule), not to the invoice: rare, recorded in §6;
+    - Pay now in billing's staging manifests (billing isn't there yet).
+  - **Deployment notes:** billing needs **`BILLING_PAY_BASE_URL`** (the gateway's public https URL) and serves gRPC on `BILLING_GRPC_ADDR`, reachable only from payments; payments gets **`PAYMENTS_BILLING_GRPC_ADDR`** once billing is deployed; payments' new migration; deploy billing (its proto) before payments.
+
+- **9.7b-1 Card payments: the port, a fake, saved cards and their uses** (data model §6 and §7; your answers of 7 Dec are **OQ-51**: two parts; **the client pays the card fee, not VASPRO**, each provider as it allows, booked as a pass-through; one live provider; cards saved only in the signed-in dashboard; refunds in the port, wired to nothing yet; step-up to save or remove a card).
+  - **Pack** (`packs/schema.json`, KE): card rails **`card_dpo`, `card_pesapal`, `card_paystack`** (kind card; verifying is a status query, a refund a reversal) and a **`cards`** block: each provider's rail, **`provider_adds_fee`** (Paystack true: its "pass fees to customers") and, where VASPRO adds it, **`fee_bps` and `fee_fixed_minor`**, **null for DPO and Pesapal until finance supplies them** (no card payment through them until then). `Cards.Fee` rounds up; `Cards.Provider`.
+  - **The port** (`payments/adapters/cards.go`, OQ-45): `CreateHostedCheckout`, `VerifyPayment` (the only thing applied), `ParseWebhook` (signature first), `ChargeSaved`, `Refund`, `SavedCards`, `Environment`; **`CheckCardProvider`**, the registry's guard (8.2a: a real provider live only, the fake sandbox only; `environment.ErrWrong`). **`cardcontract`**: the port's contract, every scenario a provider must pass, run on the fake now and on each adapter, over its wire, in 9.7b-2.
+  - **Fake** `tools/fakes/cardprovider`: outcomes by the amount's last whole digit (0 and 5–9 succeed, 1 insufficient funds, 2 pending, 3 cancelled, 4 3-D Secure failed); a hosted page stays pending until the test's payer pays; signed notifications; saved tokens; refunds up to what was paid; down on demand.
+  - **Schema** (payments' migration **`20261207110000_cards.sql`**): **`card_payment_methods`** as §7 has it (plus one card per first payment), RLS, the token never rewritten, a card removed and never deleted; **intents gain** `card_provider`, `provider_reference` (unique per provider), **`fee_minor`**, `save_card` with `requested_by`, `card_payment_method_id`, each tied to `method = 'card'`.
+  - **Payments:**
+    - **`StartCardTopup`** (billing:manage; **saving needs a fresh step-up**): the live provider's hosted page for the amount **plus the fee VASPRO adds** (none where the provider adds its own); no rate yet, or no merchant account, is unavailable; a provider down fails the intent (PAY-6507).
+    - **`PayInvoiceCheckoutByCard`**: Pay now by card, the balance as it is (cards take cents), the link's attempts shared with M-Pesa's, no saving.
+    - **Applied only after asking the provider** (`VerifyPayment`): on its notification (**`/v1/payments/callbacks/cards/{provider}/{token}`**: the path token, then the provider's signature; a payment VASPRO doesn't know acknowledged and ignored), on the payer's return (**`/pay/card/return/{intent}`**), or by **the sweep after 30 minutes** (expired PAY-6508 after the give-up time). Once, under the intent's lock: succeeded with a matched notice **for the base amount**, posted by M-Pesa's path, so Pay now's payment reaches billing; declined PAY-6505, cancelled PAY-6503, 3-D Secure and the rest PAY-6507; a different amount than asked opens `amount_mismatch`; **a card saved, its token sealed** (`payments-card-tokens`), with the consenting user.
+    - **`ListCards`** (brand, last 4, expiry; expired past its month), **`RemoveCard`** (step-up).
+    - **`HandleCardChargeRequested`**: billing's **`card_charge.requested`** (new internal event) charges the saved card, merchant-initiated, **once per invoice** (`auto_pay_card:<invoice>`), through the provider that saved it; a removed, expired or another account's card charges nothing; the answer is `invoice_payment.posted` with **`source: auto_pay_card`** (a new field; Pay now's is `pay_now`).
+    - **API:** **`createCardTopup`**, **`listCards`**, **`removeCard`**, the public **`createInvoiceCheckoutCardPayment`**; the providers' callbacks served raw (GET or POST, any body), documented in the spec and left out of code generation.
+    - **Service:** **`PAYMENTS_CARD_PROVIDER`** (optional; **the real adapters come with 9.7b-2**, so setting it refuses to start until then), **`PAYMENTS_CARD_TOKENS_KMS_KEY`** (required with a provider), `PAYMENTS_STREAM_RETRY` (5s); `Run` consumes `billing.card_charge.requested` (durable `payments-card-charges`, then `payments.dead_letter.card_charges`), waiting for billing's stream.
+  - **Billing:**
+    - **profiles:** `card` is a source when it names its card, **`auto_pay_card_id`, given with the sources** (cleared without a card source); 9.2's "not yet" refusal is gone (domain, app and API changed for the agreed model). Payments checks the card is the account's own, active one when it charges.
+    - **auto-pay** tries the sources in order: the wallet all or nothing (never for a top-up request); then the card: **`card_charge.requested`** with the balance and what it credits, and the attempt, in one transaction; nothing takes it, tried once and left for Pay now. **A top-up request is auto-paid by card only.** `invoice_payment.posted` with `auto_pay_card` is recorded as such.
+  - **Tests:**
+    - **pack:** KE's three providers and rails; Paystack's fee 0; DPO's none until a rate; **3.5% + 10.00 on 1,000.01 is 45.01**; a pack without cards; 8 refusals.
+    - **contract on the fake:** a live provider, one that doesn't save cards, the sandbox's: pending until paid, succeeded for the amount, declined, a webhook and a tampered one, a saved card charged and declined, an unknown token, refunds never more than paid.
+    - **adapters:** `TestCardProviders_RefuseTheOtherEnvironment`.
+    - **payments app:** **`TestCardTopup`** (Paystack: the base asked; a notification before paying applies nothing; the notification and the return, once; credited from `card_paystack`; `payment_intent.succeeded` method card. **DPO at 3.5% + 10.00: 1,045.00 asked, 1,000.00 credited, the fee recorded.** No rate: nothing recorded. Declined, cancelled, 3-D Secure with their codes. A wrong path token, a bad signature, an unknown provider refused; an unknown payment acknowledged. A reader, nothing, the provider down. **The sandbox's fake refused for live money**); **`TestSavedCards`** (step-up; the token sealed, not in the clear; consent by the user; once; a provider that doesn't save; expired; removed with step-up, not by another account, not twice); **`TestCardPayNow`** (350.64 asked as is; the receivable; `invoice_payment.posted` `pay_now`; the page's payment); **`TestCardAutoPay`** (the receivable, `auto_pay_card`; **three deliveries and another request for the invoice: one charge**; declined credits nothing; another account's, an unknown, an expired and a removed card charged nothing); **`TestCardSweep`** (not a second before 30 minutes; paid but unannounced applied; abandoned expired PAY-6508).
+    - **payments API:** the spec-driven test covers the 3 new tenant operations (10); **`TestCardsAPI`** (AUTH-4012 to save; the redirect; the callback route: a wrong token and a bad signature AUTH-4013, then 200; the return page and an unknown one; the card listed with no token, removed, VAL-4003 again; Pay now by card).
+    - **payments service:** `card_charge.requested` on billing's stream (created after payments started) charges the saved card once; an unconfigured provider and no token key stop `New`.
+    - **billing:** profiles (a card source naming its card, cleared by the wallet alone; 5 refusals in the domain); **`TestAutoPay_Card`** (the wallet short then the card; card only; **a funded wallet pays the rental while the top-up request still goes to the card**; the amounts, what each credits; tried once; payments' answer recorded `auto_pay_card`).
+  - **Order of work:** the pack, the contract (on the fake), payments' app and billing's auto-pay tests were seen failing first (build failures; billing's auto-pay asked for no charge); the rest came with their code. **Two of my test values were wrong:** 352.64's whole digit is 2, which the fake keeps pending by design (Pay now's test now pays 350.64); and the return page's own text isn't escaped, so it says "isn't". **`TestParse_Rails` expected M-Pesa as KE's only rail**; it now expects the three card rails too (the agreed model).
+  - **Mutation-checked**, 18; 17 fail their intended tests: the fee rounded down; any rail; the fee not asked; the fee credited too; pending taken as an answer; saved without step-up; the path token unchecked; the signature unchecked; an expired card charged; the sweep never asking; auto-pay's charge recorded as Pay now; the fake for live money; the wallet skipped; a card source naming no card; no card-charge consumer in `Run`; **two that first survived**: a rate beside a provider's own fee (my case also left the fixed part null, which another rule refuses; it now gives both) and **charged per event rather than per invoice** (the test redelivered one event; a second request for the invoice now charges nothing more). Three first didn't compile and were redone.
+    - **One equivalent:** a top-up request paid from the wallet it fills; `payFromWallet`'s own rule (`WalletMayPay`) refuses it too, so the guard in `autoPay` is a second one.
+  - **Store tests:** **`TestCardPaymentMethods`** (12 constraint cases both ways, among them the fake holding a live card and a real provider in sandbox; RLS; the token, provider and last four never rewritten and no delete, a removal allowed); **13 new intent cases** (a card intent's provider, fee, consent, saved card and reference, both ways). **The existing case "a card payment needs none" now names its provider** (the agreed model). **Mutation-checked:** the environment CHECK and the card-provider CHECK removed, each failing them.
+  - **Checks:** the pack changed, so the fast check ran over **the whole module** (`PKGS=./...`): gen-check, lint (0 issues), `make test`, **`make test-contract` (303s)** and **134 integration packages green except `payments/store`'s `TestConstraints`**, on the old card case above (my migration's new CHECK, as it should). With the case fixed and the store tests added, `payments/store` passed (39s). gitleaks 8.30.1, run from the repository root, found no leaks.
+  - **Not in 9.7b-1:** the DPO, Pesapal and Paystack adapters and their merchant accounts' set-up in the ops CLI (9.7b-2); a provider-specific answer to a notification (Pesapal's IPN acknowledgement, with its adapter); card payments' reconciliation (Phase 13); wiring `Refund` (Phase 13's pay-backs); sandbox card top-ups by API clients (none asked for).
+  - **Deployment notes:** payments' migration; `PAYMENTS_CARD_PROVIDER` stays unset until 9.7b-2; the gateway serves the callbacks and the return page publicly (`/v1/payments/callbacks/`, `/pay/`).
+
+- **9.7b-2 The DPO, Pesapal and Paystack adapters** (data model §7; your answers of 7 Dec, all as recommended, are added to **OQ-51**). This finishes 9.7b. **All three are built from the providers' documentation and are provisional** until each sandbox exchange is captured.
+  - **Your answers, as built:**
+    - **the payer's email goes to the provider:** the signed-in user's (identity's `GetUsers`, a new `UserEmail` on payments' adapter) for a dashboard top-up; **the account's billing email** for Pay now (billing's `ResolvePayLink` gains **`billing_email`**, field 19, which payments never shows); for auto-pay, the email a card was saved under (`card_payment_methods.payer_email`). No email: nothing started;
+    - **only Paystack saves cards;** Pesapal and DPO refuse to save (`ErrCardsUnsupported`) and charge no saved card;
+    - **Paystack's `requested_amount` is what VASPRO receives** when fees are passed to the customer;
+    - a nightly sandbox job; no fallback between providers.
+  - **The port** (`adapters/cards.go`): notifications arrive as **`CardNotification`** (headers, query, raw body) and `ParseWebhook` takes a context and returns **`CardWebhook`**: the payment, and **the answer the provider expects** (`CardAck`), which the callback route now sends. Also: `PayerEmail` on checkouts and charges, `SavedCard.Email`, **`CardCredentialSource`**, `CardCredentialChecker`, `CardNotificationRegistrar`, `ErrCardCredentials`; decimal amounts written and read by currency (KES, TZS and USD with 2 places, UGX with 0), **never through a float**; providers' reasons as stable codes.
+  - **Adapters** (`CardConfig`: base URL, the pack's card rail, credentials; errors never carry a URL):
+    - **Paystack:**
+      - **calls:** `transaction/initialize` (cents, the email, card only, the consent to save in the metadata), `transaction/verify`, `charge_authorization`, `refund`, and `balance` to check the key;
+      - **webhooks:** `X-Paystack-Signature`, HMAC-SHA512 of the body under the secret key, checked first; a missing key is an error (so Paystack retries), not a forgery;
+      - **reading verify:** "abandoned" is pending unless Paystack says the payer cancelled. A card is saved only when the payment asked for it and the authorization is reusable;
+    - **Pesapal API 3.0:**
+      - **calls:** a token reused for 4 minutes, fetched again once if refused; `SubmitOrderRequest` (amount as a decimal number, the registered IPN, the email in the billing address, the description cut to 100); `GetTransactionStatus` (1 completed, 2 failed or cancelled, 3 reversed, else pending); refunds by the payment's confirmation code; **`RegisterIPN`**, notified by POST;
+      - **its IPN:** read by GET or POST, only `IPNCHANGE`, and **answered with the JSON Pesapal expects**;
+    - **DPO, XML API v6:**
+      - **calls:** `createToken` (the final amount with VASPRO's fee, the email, the service type, everything XML-escaped), payment on `payv2.php?ID=`, `verifyToken` (000 paid; 900, 001, 003, 005 and 007 pending; 901 declined; 904 cancelled; 903 expired; 902 mismatch; 801 and 802 the company token refused), `refundToken`;
+      - **checking the company token:** verifying a token that can't exist (802 means the company token is refused);
+      - **its notification:** the transaction token by query or XML, **answered in XML**.
+  - **Fakes** speaking each wire format: `tools/fakes/paystack` (signed webhooks; **"pass fees to customers"** with both amounts; authorizations tied to their customer's email), `tools/fakes/pesapal` (tokens, IPNs, orders refused without a registered IPN or an email), `tools/fakes/dpo`. Outcomes follow `cardprovider.Outcome`, now exported. The in-process fake can answer with an acknowledgement (`WithAck`).
+  - **Schema** (this phase's card migration, not on `main`): **`card_payment_methods.payer_email`**; `rail_credentials.kind` gains **`secret_key`, `consumer_key`, `consumer_secret`, `ipn_id`, `company_token`, `service_type`** (Down removes those rows first).
+  - **Payments' app:**
+    - **`CredentialSource.CardCredentials`** (the rail's active merchant account, or a named one for the ops CLI);
+    - card rails' accounts are `merchant`;
+    - **credential kinds by rail**, from the packs' card rules: staff set only their provider's kinds, and `ipn_id` only by **`RegisterCardNotifications`** (the callback URL with its path token);
+    - `VerifyRailAccount` asks the card provider's own check, and requires each provider's kinds.
+  - **Service:**
+    - **configuration:** **`PAYSTACK_BASE_URL`, `PESAPAL_BASE_URL`, `DPO_BASE_URL`** (optional; a provider is configured by its URL, on its pack's rail); **`PAYMENTS_CARD_PROVIDER` now starts**, and must name a built provider. **The card-token key is required once any provider is configured**;
+    - **ops CLI:** **`vaspro payments register-card-notifications`**. `add-rail-account`, `set-rail-credential` and `verify-rail-account` take the card rails, and the CLI loads the packs (`PAYMENTS_PACKS_DIR`).
+  - **Nightly:**
+    - **the job:** `.github/workflows/card-sandbox-nightly.yml` (`-tags=integration,card_sandbox`, `TestCardSandbox_*`): the credentials, a payment of 100.00 created, and read back pending;
+    - **its secrets:** **each provider skips until you add** `PAYSTACK_SANDBOX_SECRET_KEY`, `PESAPAL_SANDBOX_CONSUMER_KEY`/`_SECRET`, `DPO_SANDBOX_COMPANY_TOKEN`/`_SERVICE_TYPE`;
+    - **checks:** seen skipping locally; actionlint passes.
+  - **Isolation test:** `paystack.go`, `pesapal.go`, `dpo.go` and `cardhttp.go` are split, with **`TestCardAdapters_ServeLiveOnly`**.
+  - **Tests:**
+    - **adapters (unit, against the wire fakes):**
+      - **the contract over each wire:** Paystack signed and saving cards; Pesapal and DPO unsigned. The contract now:
+        - checks the payer's email and the saved card's email;
+        - refuses an unreadable notification;
+        - never succeeds an unknown payment;
+      - **`TestPaystack_Wire`:** what's sent; no email refused before Paystack; **fees passed: 100,000 requested is received, not the charged amount**; outcomes; another key's signature and none refused; down; a wrong key; checking the key with the named account;
+      - **`TestPesapal_Wire`:** **1045.50 sent as a number**, the IPN, the email, the description cut; outcomes; the IPN by GET and POST with its answer, 2 refused; **a token reused for 3 calls and fetched again when refused**; no email, no IPN or saving refused before Pesapal; refunds by confirmation code, never unpaid or over; down; a wrong secret;
+      - **`TestDPO_Wire`:** the XML (1045.50, the escaped description, the service type, the email); DPO's page; outcomes; the notification by query and XML with its answer; a token too long; no service type or saving refused before DPO; refunds; down; a wrong company token;
+      - decimals (7 both ways, 9 refused) and failure codes.
+    - **payments app:**
+      - **`TestCardMerchantAccounts`** (real adapters, credentials through the ops path):
+        - **Paystack:** a Daraja kind refused; a wrong key leaves it pending; the right one is active; no registration needed;
+        - **Pesapal:** no IPN, not verifiable; an IPN ID typed in refused; non-staff refused; the IPN registered at the URL with its path token, stored sealed; then active;
+        - **DPO:** a wrong token, then right;
+        - no credential in the logs;
+      - **`TestCardProviders_ThroughPayments`:**
+        - **Paystack**, with fees passed: the email and amount sent; a forged notification refused; credited 5,000.00 once; the card saved; **auto-pay charges the authorization with its email**;
+        - **Pesapal**, at a test rate of 3%: **2,575.52 asked for 2,500.50**, the IPN answered, nothing before paying, the base credited, saving refused;
+        - **DPO**, at 3.5% + 10.00: **1045.00 in the XML**, its XML answer, 1,000.00 credited;
+        - no credential, card token or email in the logs;
+      - **the 9.7b-1 tests** now check the email sent: **the user's**; for Pay now, **the billing email**; for a saved card, **stored and charged**. A user with no email starts nothing.
+    - **payments API:** the provider's answer sent with its content type.
+    - **payments store:** 4 credential kinds; a card with its email.
+    - **billing:** `ResolvePayLink` gives the billing email (app and gRPC).
+    - **payments service:** a provider configured by its URL alone starts; with no token key or a URL that isn't one it doesn't.
+  - **Order of work:** the adapters' tests were written before each adapter (build failures first), the fakes before them; the app, API and service tests came with their code.
+  - **Mutation-checked**, 26, each failing its intended tests:
+    - **Paystack:** the charged amount received; the signature unchecked; a card saved without consent; a charge without the email; "abandoned" as cancelled;
+    - **Pesapal:** the amount as text; a refused token never fetched again; no IPN answer; any notification type; cancellation as a plain failure;
+    - **DPO:** not paid yet as an error; XML unescaped; an unknown company token as any failure;
+    - **decimals:** a third place accepted;
+    - **app:** the user's email not sent; Pay now without the billing email; the card's email not stored; auto-pay without it; the provider's answer dropped; any credential kind; card accounts verified without asking; the IPN registered without its path token;
+    - **elsewhere:** the billing email left off the link; the API not sending the answer;
+    - **a provider configured by URL with no adapter built, which first survived:** `New` checked `PAYMENTS_CARD_PROVIDER` against the URLs before building the adapters. It now checks the built adapters.
+    - **Redone:** six first didn't compile. One of my mutants added a paid code DPO doesn't have, so its test rightly passed; it was redone as "not yet paid read as an error".
+  - **Checks:** billing's proto reaches payments and the gateway, so the fast check covered `./internal/{payments,billing,gateway}/... ./tools/...`. **Gen-check, lint (0 issues), `make test`, `make test-contract` (313s) and all 71 integration packages in scope were green first time.** gitleaks 8.30.1, run from the repository root, found no leaks.
+  - **Not in 9.7b-2:**
+    - capturing each provider's real exchange (the nightly job's secrets; then the adapters stop being provisional);
+    - DPO's and Pesapal's fee rates (finance);
+    - saved cards on Pesapal or DPO;
+    - card reconciliation and refunds wired (Phase 13).
+  - **Deployment notes:**
+    - **setting up a provider:** set its URL; `vaspro payments add-rail-account -rail card_<provider>`, then its credentials; for Pesapal, `register-card-notifications` once the gateway's public URL is live; then `verify-rail-account`; then `PAYMENTS_CARD_PROVIDER` and `PAYMENTS_CARD_TOKENS_KMS_KEY`;
+    - **deploy order:** billing's proto changed, so deploy billing before payments; payments' card migration.
+
+- **9.8 Dunning, the staff suspension queue, and reactivation on payment** (data model §6; your answers of 7 Dec, all as recommended).
+  - **Your answers, as built:**
+    - **built on the due date, which only delivery sets (9.10):** live once 9.10 delivers invoices; the tests set due dates directly;
+    - **reminder emails now:** billing's own SMTP sender, reused by 9.10;
+    - **timing:** steps at 09:00 in the client's zone; overdue from the start of the day after the due date;
+    - **auto-pay tried again** at the due date and the final notice;
+    - **what's chased:** rental, one-off and usage invoices; **top-up requests are not chased**;
+    - **suspension:** only the invoice's unreleased assets; staff confirm or dismiss with step-up and a reason;
+    - **reactivation:** at once on payment or void, unless another unpaid invoice holds the asset;
+    - **a sweep every 5 minutes** on every replica.
+  - **Domain** (`domain/dunning.go`):
+    - **`DunningSchedule`:** the pack's days counted from the due date's day in the client's zone, each step at 09:00 there; a new **`overdue` step at midnight after**;
+    - **`DueSteps`:** of the reminders due at once, only the latest runs; the overdue change and the suspension always run;
+    - `SendsReminder`, `RetriesAutoPay`, `Dunned`.
+  - **Schema** (the 9.1 migration and §6, not on `main`):
+    - **dunning steps:** gain the step `overdue`; the outcomes `superseded`, `no_assets` and `skipped_void`; and a CHECK that a suspension's outcomes belong to its step;
+    - **assets name the invoice holding them** while queued or suspended (`suspension_invoice_id`; the CHECKs now say so);
+    - indexes for the queue and for holds.
+  - **New code VAL-4033** (409): asset isn't due for suspension.
+  - **Events:** `card_charge.requested` gains an optional **`attempt`** (the step); `invoice.overdue`, `asset.due_for_suspension`, `asset.suspended` and `asset.reactivated` are now written.
+  - **Adapters:** **`Mailer`** (`SMTPMailer`; `ReminderMessage` writes each step's subject and text: what's owed, the due date, the Pay now link; no header injection) and its fake in `billingdeps`.
+  - **App:**
+    - **`RunDunning`:** schedules open invoices with a due date, then runs due steps per invoice, under its lock, once:
+      - a paid or void invoice's steps are skipped;
+      - the latest reminder supersedes earlier ones;
+      - `overdue` sets the status and sends `invoice.overdue`;
+      - **the reminder is claimed in the transaction and emailed after it with a fresh Pay now link**; a failed email is recorded `failed`, not sent again;
+      - **auto-pay is retried first** at the due date and the final notice: the wallet, then the card with its attempt;
+      - **the suspension step:** the unreleased assets not already held are suspended (`auto_suspend`, `asset.suspended` with nobody as `suspended_by`) or queued (`asset.due_for_suspension`). An asset another invoice holds stays held by it; `no_assets` when there are none.
+    - **`releaseHolds`**, on any payment that clears the invoice (`recordPayment`) and on void: each held asset moves to another open invoice past its suspension step that bills it; otherwise it leaves the queue or is reactivated with `asset.reactivated`.
+    - **Staff:** **`ListSuspensionQueue`** (oldest first, across clients, with the invoice's number and balance, paged), **`ConfirmSuspension`** and **`DismissSuspension`** (staff, fresh step-up, a reason, an audit line).
+    - Payments charges a retry once per invoice and attempt (`auto_pay_card:<invoice>:<step>`).
+  - **API:** **`listSuspensionQueue`**, **`confirmSuspension`**, **`dismissSuspension`** under `/v1/billing/staff/`.
+  - **Service:**
+    - **settings:** **`BILLING_SMTP_ADDR` and `BILLING_EMAIL_FROM` (new, required)**, `BILLING_DUNNING_INTERVAL` (5m);
+    - **`Run`:** sweeps dunning;
+    - **the gateway's Pay now e2e** now gives billing the SMTP settings.
+  - **Tests:**
+    - **domain:** the schedule (09:00 Nairobi; a due time past local midnight; across a DST change in Los Angeles); `DueSteps` (5 cases); the rules.
+    - **adapters:** each step's reminder; a name with a line break kept out of the headers; 3 refusals.
+    - **app:**
+      - **`TestDunning_Steps`:**
+        - six steps scheduled; a top-up request none;
+        - nothing a second early; the first reminder with its fields and a link, once;
+        - the due date's with a new link, the old revoked;
+        - **overdue not a second before midnight**, then once, with a valid event;
+        - **a missed day's reminder superseded by the final notice**;
+        - **queued at the 14th day, not a second early**, with its event;
+        - no link in the logs;
+      - **`TestDunning_AutoPayRetries`:**
+        - no retry before the due date;
+        - **the funded wallet pays at the due date** and every later step is `skipped_paid`;
+        - the card asked with `due`, then `final_notice`, once each;
+      - **`TestDunning_ReactivatedOnPayment`:**
+        - auto-suspended, its event valid;
+        - **paying December's invoice leaves the asset held by January's; paying January's reactivates it**;
+        - voiding a queued invoice takes its asset out of the queue;
+      - **`TestDunning_UsageVoidAndFailures`:**
+        - a partly paid usage invoice chased for 38.64, `no_assets`;
+        - a void's steps `skipped_void`;
+        - **a failed email recorded and not sent again**;
+        - **four sweeps at once send each of five reminders once**;
+      - **`TestSuspensionQueue`:** a stranger refused; two pages; no step-up, no reason and an unknown asset refused; suspended with `suspended_by`; again VAL-4033; dismissed; again VAL-4033; the queue empty; the audit lines.
+    - **store:** 7 new cases (a suspension's invoice both ways, the overdue step, outcomes on their step).
+    - **API:** the spec-driven staff test covers the 3 new operations (11); `TestBillingAPI` lists, refuses, suspends, then VAL-4033 twice and a bad cursor.
+    - **payments:** a retry with `attempt` charges once more, once.
+    - **service:** `Run`'s loop marks an invoice due yesterday overdue and sends its reminder; no SMTP refused.
+  - **Earlier tests changed for the agreed model, not weakened:** 9.1's grant test now suspends an asset naming its invoice (the new CHECK); the old CHECK's case "an invoice with no queue time" became "an invoice while active and not queued".
+  - **Order of work:** the domain tests came with the code. The app, API and service tests were written before the app's dunning code and first run after it. Their first run failed on my test fixtures, not the code:
+    - an event check compared jsonb's text;
+    - void cases used an invoice KRA had accepted (the void rule rightly refused it);
+    - later subtests ran the billing run twice for one date (the run's claim rightly refused);
+    - auto-pay paid the service test's late invoice.
+
+    The mutations stand in for seeing them fail.
+  - **Mutation-checked**, 21, each failing its intended tests:
+    - **domain:** steps in UTC; overdue on the due date; every reminder sent; top-up requests chased;
+    - **app:**
+      - the schedule query chasing top-up requests; a paid invoice's steps still running;
+      - no auto-pay retry; the card retried with no attempt; the old link kept;
+      - a failed email recorded as sent; suspended though the pack queues; an asset held by another invoice taken over;
+      - paying or voiding not releasing holds; reactivated though another invoice holds it;
+      - no step-up for staff; a decision on an asset not queued; the queue open to anyone;
+    - **store:** the CHECK removed;
+    - **payments:** one charge per invoice for every retry;
+    - **service:** no dunning loop.
+  - **Checks:** VAL-4033 reaches every package that imports `problem`, so the fast check ran over the whole module.
+    - **The first run stopped at `test-contract`:** the isolation test (8.2a) found billing's new `email.go` with no row. The guard was doing its job: the file is now `event_driven` (billing's own sweep sends it, for live invoices only, and no API call reaches it).
+    - **The second was green:** gen-check, lint (0 issues), `make test`, `make test-contract` (455s) and all 135 integration packages.
+    - gitleaks 8.30.1, run from the repository root, found no leaks.
+  - **Not in 9.8:**
+    - delivering invoices and so setting due dates (9.10);
+    - credit notes releasing holds (9.9);
+    - suspending a whole account (`tenant.suspended`), which stays a staff action;
+    - USSD and messaging acting on `asset.suspended` (Phases 10–11);
+    - a production SMTP relay with auth.
+  - **Deployment notes:** billing needs **`BILLING_SMTP_ADDR`** and **`BILLING_EMAIL_FROM`**; payments reads `attempt` on `card_charge.requested`. Deploy payments before billing.
+
+- **9.9 Credit notes with maker-checker** (data model §6; your answers of 7 Dec, all as recommended).
+  - **Your answers, as built:**
+    - **by invoice line:** each line's VAT is its own share, rounded half up, and the last of a line takes the last of its VAT;
+    - **the split:** what's owed is credited first, the rest goes back to the main wallet;
+    - **an invoice left owing nothing is `paid`**;
+    - **which invoices:** rental, one-off and usage invoices; never top-up requests;
+    - **approval:** a finance lead at or above the pack's `reversal_finance_lead_minor` (KES 2,000); without it, always;
+    - **the client:** `credit_note.issued` comes with delivery (9.10); issued notes show on `getInvoice` and `listCreditNotes`;
+    - **staff:** create, list, approve and reject.
+  - **Schema** (the 9.1 migration and §6, not on `main`):
+    - **new `credit_note_lines`:** the invoice line, net and tax, each positive; never another client's line (`(id, tenant_id)` keys on lines and notes); once per line per note; RLS, and `billing_system`'s reads;
+    - **credit notes:** posted only once issued; the split (`receivable_minor`, `wallet_credit_minor`) updatable, since it's decided at approval; a pending queue index.
+  - **New code VAL-4034** (409): more than is left to credit. AUTH-4026's text now covers credit notes.
+  - **Domain** (`domain/credit.go`):
+    - **`CreditLineTax`:** exact, big integers;
+    - **`CreditSplit`;**
+    - **`Credited`:** paid less the wallet's part, credited by the whole credit, so paid and credited never pass the total;
+    - **`Creditable`;**
+    - **`CreditNotePosting`:** Dr revenue per code and VAT per tax code; Cr receivable, then the main wallet.
+  - **Adapters:** identity's `IsFinanceLead` (from `IsStaff`'s `finance_lead`), and the fake's `AddFinanceLead`.
+  - **App** (`app/creditnotes.go`):
+    - **`CreateCreditNote`:** staff with a fresh step-up and a reason, lines by number, under the invoice's lock, against what issued and pending notes have left;
+    - **`ApproveCreditNote`:**
+      - not its maker, with a fresh step-up, a finance lead at or above the threshold;
+      - under the invoice's lock: checked again against issued notes; numbered `VKE-CN-`; eTIMS pending; the split; the invoice credited; when it clears what's owed, links used and **dunning's holds released**;
+      - posted after commit;
+    - **`RejectCreditNote`:** not its maker, a reason;
+    - **the lists:** **`ListStaffCreditNotes`** (by status, across clients) and **`ListCreditNotes`** (the client's issued notes with their lines);
+    - **`getInvoice`:** gains line numbers and its credit notes;
+    - **the posting sweeper** posts issued credit notes (type `refund`, key `credit_note:<id>`), a rental invoice's only after its issue.
+  - **API:** **`createCreditNote`**, **`listStaffCreditNotes`**, **`approveCreditNote`** and **`rejectCreditNote`** under `/v1/billing/staff/`; **`listCreditNotes`** for clients; `line_no` and `credit_notes` on invoices.
+  - **Tests:**
+    - **domain:**
+      - **VAT:** 9 cases (half, a sliver, four units to 1, the rest after half, **a unit at a time with the last taking the 1**, a huge line exactly) and 5 refusals;
+      - **the split and the balance:** 4 and 5 cases, never past the total;
+      - **creditable:** 7 cases;
+      - **the posting** and 4 refusals.
+    - **app:**
+      - **`TestCreditNotes_MakerChecker`:**
+        - **refusals:** a stranger, no step-up, and 8 more, writing nothing;
+        - **counting what's left:** **a pending note counts against what's left**;
+        - **the first approval:** the maker refused; a plain checker approves 116.00 as `VKE-CN-000001` and a second approval is VAL-4014;
+        - **the posting:** exactly Dr revenue 100.00 and VAT 16.00, Cr receivable 116.00, posted once;
+        - **the finance lead:** **3,364.00 needs one**, then numbered 2, the invoice `paid` and wholly credited; nothing more creditable;
+        - **rejection:** needs a reason and not the maker, and frees its amount;
+        - **the lists:** staff's pending, the client's two notes, the invoice's notes, a stranger refused.
+      - **`TestCreditNotes_PaidAndUsage`:**
+        - **a paid invoice:** 116.00 back to the wallet, paid 1,044.00;
+        - **a partly paid usage invoice:** 38.64 off what's owed and 19.36 to the wallet, posted to `sms`;
+        - **20 raised at once against 10 tenths: exactly 10.**
+      - **`TestCreditNotes_WaitForTheIssuePosting`:** the ledger down at the run; the credit isn't posted alone; then the issue, then the credit.
+      - **`TestCreditNotes_ReleaseHolds`:** a queued asset back to active.
+    - **store:** 6 line cases, among them another client's line, and 2 posting cases; RLS on the new table.
+    - **API:** the spec-driven tests cover the 5 new operations (14 tenant, 15 staff). **`TestCreditNotesAPI`:** VAL-4034, VAL-4013, the approval, VAL-4014, AUTH-4026, the rejection, staff's list, the client's (a pending note not in it), the invoice with its note and line numbers, VAL-4003.
+  - **Order of work:**
+    - **seen failing first:** the domain tests (build failures);
+    - **with their code:** the app and API tests, which then passed on their first run, except one expectation of mine in the API test. A credit of 1,044.00 is below KES 2,000, so the checker rightly approved it; the invoice is now big enough to need a finance lead.
+  - **Mutation-checked**, 21, each failing its intended tests:
+    - **domain:** VAT rounded down; the last of a line not taking its last VAT; past what's left; the wallet first; paid not reduced by the wallet's part; the posting not checked to add up;
+    - **app:**
+      - pending notes not counted; no lock when raising; the maker approving or rejecting;
+      - no finance lead; the threshold exclusive;
+      - a clearing credit not releasing holds; the wallet's part posted to the receivable;
+      - a rental credit posted before its issue (the app's guard);
+    - **elsewhere:** the client's list showing pending notes; a line for another client's line (the key); VAL-4034 unmapped.
+    - **First survived, and fixed:**
+      - **the last of a line's VAT:** no case where the share and the remainder differ; the unit-at-a-time case was added;
+      - **the client's list showing pending notes:** no pending note existed when the client listed; the API test raises one first.
+    - **Removed:** **a top-up request's guard in `Creditable`** was dead code (the kind check refused it too).
+    - **Equivalent, kept as second guards:** the sweeper's query condition for a rental invoice's issue (the app's guard refuses it too); and the app's "already posted" check (the sweeper's query only returns unposted notes, and the ledger replays the key).
+    - **Redone:** three first didn't compile. One of my mutants still called `releaseHolds`, so its first survival meant nothing; it was redone to skip the call.
+  - **Checks:** VAL-4034 reaches every package that imports `problem`, so the fast check covered the whole module. **Gen-check, lint (0 issues), `make test`, `make test-contract` (365s) and all 135 integration packages were green first time.** gitleaks 8.30.1, run from the repository root, found no leaks.
+  - **Not in 9.9:**
+    - `credit_note.issued`, eTIMS and the email (9.10);
+    - money out of the wallet (a ledger reversal, as now);
+    - credit notes by clients (staff only).
+  - **Deployment notes:** none beyond billing's migration and API (no new settings).
+
+- **9.10a eTIMS: the adapter, a fake, submission with retries** (data model §6; your answers of 7 Dec, all as recommended: two parts; KRA's OSCU API, provisional; a device per country by the ops CLI; retries 1, 5 and 15 minutes then hourly for 24 hours; rejections and give-ups failed with an alert and resubmitted by staff; invoices of every kind but top-up requests, and credit notes; the buyer's PIN when there is one).
+  - **The adapter** (`adapters/etims.go`, `OSCU`), built from KRA's OSCU specification and **provisional**:
+    - **`InitDevice`** (`selectInitOsdcInfo`): KRA's communication key, its control unit and its MRC number.
+    - **`SaveSale`** (`saveTrnsSalesOsdc`):
+      - **headers:** the device's `tin`, `bhfId` and `cmcKey`;
+      - **the receipt type:** S for a sale, R for a refund naming `orgInvcNo`;
+      - **amounts:** decimal numbers written from minor units, with totals per tax type A to E;
+      - **times:** in Nairobi;
+      - **each item:** one unit at its amount with VAT.
+    - **Recording:** the request is kept for the record, without the key. KRA's receipt (number, internal data, signature, control unit, MRC, time) is read back.
+    - **Errors:** a refusal is `*ETIMSRejected` with KRA's code. **A timeout, a 5xx (whatever its body) or KRA's 999 is `ErrETIMSUnavailable`.**
+  - **Fake** `tools/fakes/etims`:
+    - **the device:** only VASPRO's TIN, branch and serial are initialised, and sales are checked against their headers;
+    - **sales:** totals are checked per tax type; **the same number with the same sale answers the same receipt, with another sale it's 924**; a refund of nothing is 922;
+    - **scripting:** answers can be scripted (a code, a status with a body, a delay).
+  - **Domain** (`domain/etims.go`):
+    - **`ETIMSTaxType`:** B 16%, E 8%, C 0%;
+    - **`ETIMSLines`:** each line's pack item code, its tax type and its amount with VAT; a missing code is `ErrNoItemCode`; names cut to 200;
+    - **`ETIMSRetry`.**
+  - **Schema** (the 9.1 migration and §6, not on `main`):
+    - **new `billing.etims_devices`** (country, KRA PIN, branch, serial, the key sealed, control unit, next number);
+    - **documents:** invoices and credit notes gain `etims_invoice_no`, `etims_receipt` and `etims_first_attempt_at`;
+    - **constraints:** **accepted requires KRA's number, signature, receipt and the device's number** (CHECKs); `(country, etims_invoice_no)` is unique on invoices;
+    - indexes for the sweep's work.
+  - **App** (`app/etims.go`):
+    - **`InitETIMSDevice`:** staff by email; KE's pack must use eTIMS; the PIN, branch and serial checked; KRA's key sealed under `billing-etims-devices`; initialising again keeps the numbers.
+    - **`SubmitETIMS`:** a sweep on every replica. Per document, two transactions:
+      - **first** (no KRA): no device waits an hour (`alert=billing_etims_no_device`); **a missing item code fails it** (`alert=billing_etims_failed`); a credit note waits 5 minutes at a time for its invoice's acceptance; **its number is taken once from the device's gapless sequence**;
+      - **then, under the document's lock:** the sale is sent, the attempt recorded, and KRA's answer applied. **Accepted** keeps `<control unit>/<receipt>`, the signature and the receipt. A refusal is **failed** with an alert. No answer is **retried** on the schedule, and **failed 24 hours after the first attempt**.
+    - **`ListETIMSFailures`** and **`ResubmitETIMS`** (staff; the resubmission needs a fresh step-up and keeps the document's number).
+    - Billing's identity adapter gains `StaffByEmail`.
+  - **API:** **`listEtimsFailures`**, **`resubmitEtims`** (204) under `/v1/billing/staff/`.
+  - **Service:**
+    - **settings:** **`BILLING_ETIMS_BASE_URL`** (optional; without it, eTIMS countries' documents wait, with a warning), **`BILLING_ETIMS_KMS_KEY`** (required with it), `BILLING_ETIMS_INTERVAL` (1m), `BILLING_ETIMS_TIMEOUT` (30s);
+    - **`Run`** sweeps.
+  - **Ops CLI:** **`vaspro billing etims-init -by <staff email> -country KE -tin <PIN> -branch 00 -serial <serial>`**.
+  - **Nightly:** `.github/workflows/etims-nightly.yml` (`-tags=integration,etims_sandbox`): KRA's sandbox initialises the device and **accepts an invoice and a credit note: Phase 9's exit-gate box**. **It skips until you add `KRA_SANDBOX_TIN`, `_SERIAL` and `_ITEM_CODE`** (and `_BRANCH`, `_BASE_URL` if not the defaults). It was seen skipping locally; actionlint passes.
+  - **Isolation test:** billing's `etims.go` is `event_driven` (only billing's own sweep calls it, for live documents).
+  - **Tests:**
+    - **domain:**
+      - tax types (5 rates, 4 refusals);
+      - items (2 lines exactly; no item code; no lines; an unknown rate; a long name);
+      - **the schedule:** 1, 5 and 15 minutes, then hourly; **a second before 24 hours still tried, at 24 hours given up**.
+    - **adapter, against the fake:**
+      - **`TestOSCU_Sales`:** every field KRA gets for a two-line sale (12.18 of VAT at B, the date and time in Nairobi); the receipt; **the key not in the recorded request**; the same sale again answering the same receipt; a refund naming its invoice; a refund of nothing (922); another sale under a used number (924);
+      - **`TestOSCU_Failures`:** a refusal with its code and the request and answer kept; **down, down with a refusal-looking body, too slow and 999 are all unavailable**; a wrong key and an unknown device refused.
+    - **app:**
+      - **`TestETIMS_Submission`:**
+        - **the device:** its key sealed, not in the clear; not staff, a device KRA doesn't know, and a malformed PIN refused;
+        - **the invoice:** accepted as `KRACU0100000001/1` with its signature and receipt, sent with the buyer's PIN, name and total; the request kept without the key;
+        - **the rest:** the top-up request never sent; nothing sent twice; **its credit note sent as a refund naming invoice 1, under number 2**; no key in the logs.
+      - **`TestETIMS_Retries`:**
+        - **retries:** down then 999 then accepted, **not a second early**, under its first number, **the device's counter moving once**;
+        - **a rejection:** failed with an alert; staff list it with KRA's last answer; resubmitting needs a fresh step-up, a known type and document; resubmitted once, then accepted;
+        - **24 hours without an answer** fails it.
+      - **`TestETIMS_Waits`:** a missing item code fails it before KRA is asked; no device waits; **a credit note waits for its invoice**; **four sweeps at once accept six invoices numbered 1 to 6, each sent once**.
+    - **store:** the accepted CHECK both ways; the device table (6 cases).
+    - **API:** the spec-driven staff test covers the 2 new operations (17). **`TestEtimsAPI`:** the failure with KRA's answer, 204, VAL-4014, VAL-4003, VAL-4000.
+    - **service:** `Run`'s loop submits the run's invoice to the fake; eTIMS with no key and at a URL that isn't one are refused.
+  - **Earlier fixtures changed for the agreed model, not weakened:** six tests marked an invoice accepted by eTIMS without KRA's receipt, which the new CHECK refuses. Each now gives the full receipt: dunning's delivery helper, its usage invoice, the void test's "accepted by eTIMS", two grant tests, and the service test's late invoice. **The constraint case "delivered with no due date" now uses not_required.**
+  - **Order of work:**
+    - **seen failing first:** the domain tests; my first tax-type map was keyed "16/100", which Go reduces to "4/25". The adapter tests came before the adapter.
+    - **with their code:** the app tests passed on their first run, after I rewrote the retries test so each case has its own invoice (one shared set made the scripted answers depend on ordering).
+  - **Mutation-checked**, 21, each failing its intended tests:
+    - **domain:** a line's VAT left out; no item code allowed; the 24 hours not counted; every retry an hour;
+    - **adapter:** 999 a rejection; times in UTC; a refund sent as a sale; the key in the recorded request;
+    - **app:**
+      - the device key unsealed; a credit note sent before its invoice; no second check under the lock;
+      - a rejection retried; a missing item code sent anyway; resubmitted without step-up; the buyer's PIN not sent;
+    - **elsewhere:** the store's CHECK; no eTIMS loop in `Run`; VAL-4014 unmapped.
+    - **First survived, and fixed:**
+      - **a 5xx read as a rejection:** the fake's 503 had no body; a refusal-looking body is now tested;
+      - **a new number on every attempt:** the document kept its first number, but the device's counter moved with each retry, leaving gaps. The test now checks the counter.
+    - **One equivalent:** the first transaction's "not due yet" check; the second transaction checks again under the lock. It stays because it saves a transaction.
+    - **Redone:** one first didn't compile.
+  - **Checks:** the fast check over `./internal/{billing,gateway}/... ./tools/...` (the gateway's Pay now test runs billing as a process): **gen-check, lint (0 issues), `make test`, `make test-contract` (255s) and all 65 integration packages in scope were green first time.** gitleaks 8.30.1, run from the repository root, found no leaks.
+  - **To confirm against KRA** (data model §6): the item classification code (the pack's code is sent as both), KRA's answer to a number used twice, the payment type (07) and refund reason (06), and how KRA rounds tax per item.
+  - **Not in 9.10a:** PDFs, emails, due dates and `invoice.issued`/`credit_note.issued` (9.10b); KE's item codes (finance); VASPRO's KRA registration and device serial (you).
+  - **Deployment notes:** billing's migration; for eTIMS, `BILLING_ETIMS_BASE_URL` and `BILLING_ETIMS_KMS_KEY`, then `vaspro billing etims-init`.
+
+- **9.10b PDFs, delivery emails and due dates** (data model §6; your answers of 7 Dec, all as recommended). This finishes 9.10 and makes dunning live: an invoice falls due only once delivered.
+  - **Delivery** (`app/delivery.go`, `DeliverDocuments`), a sweep on every replica (`BILLING_DELIVERY_INTERVAL`, 1m):
+    - **what goes:** issued invoices (not void) and issued credit notes not yet delivered, **once eTIMS accepted them or doesn't need them**, oldest first;
+    - **under the document's lock** (`FOR UPDATE SKIP LOCKED`, so two sweeps never both send one), in one transaction: the page rendered, **the PDF from Gotenberg**, **stored sealed** (Envelope, `billing-documents`) at `invoices/<tenant>/<id>.pdf` or `credit-notes/…` (no expiry: tax records), **a fresh Pay now link** for an invoice still owed (the old one revoked), **the email to the billing email with the PDF attached**;
+    - **then delivered:** `delivered_at`, `pdf_object_key`, and for an invoice **`due_at` = the client's payment terms from delivery** (the pack's, copied to its profile; KE 7 days) in its zone, which dunning schedules from; **`invoice.issued`** (top-up requests too) or **`credit_note.issued`** in the same transaction, with KRA's number;
+    - **a render, storage or email that fails rolls it all back** (no link, due date or event), alerts (`billing_delivery_failed`), and the next sweep tries again. A commit failing after the email could send it twice (rare).
+  - **The page** (`app/templates/document.html`, `app/document.go`): one self-contained HTML page, styles inline:
+    - **titles:** a tax invoice once KRA accepted it, else an invoice; a credit note naming its invoice and reason; **a top-up request, "not a tax invoice"**;
+    - **parties:** VASPRO (`BILLING_SELLER_NAME`) with **its KRA PIN from the eTIMS device**; the buyer as billed at issue (name, PIN, postal address);
+    - **lines** with their periods (the last day shown, periods being half-open), quantities, net, VAT and total; amounts with thousands separators, never a float (`domain.FormatAmount`); paid, credited and owed on invoices;
+    - **KRA's stamp:** the control unit's invoice number, receipt, its time, internal data, signature and **a QR code of KRA's verification link** (`rsc.io/qr` v0.2.0, a PNG data URI; the link's form provisional, `domain.ETIMSVerifyURL`).
+  - **Adapters:** `Gotenberg` (`/forms/chromium/convert/html`, A4; down, an error status or an answer that isn't a PDF is `ErrRenderer`); `Documents` (sealed puts and gets over object storage); the mailer's **`SendDocument`** (`DeliveryMessage`: a subject per kind, the total, the due date, the Pay now link, the PDF as a base64 attachment wrapped at 76; no header injection; no PDF, no email).
+  - **Domain:** `FormatAmount`, `ETIMSVerifyURL`, `DocumentTitle`, `DueAt`.
+  - **Schema** (the 9.1 migration and §6, not on `main`): `credit_notes.pdf_object_key` (invoices had it) and its grant; an index of invoices to deliver.
+  - **API:** **`getInvoicePdf`** and **`getCreditNotePdf`** (billing:read; not found until delivered).
+  - **Service:** **`BILLING_GOTENBERG_URL`** (optional: without it nothing is delivered, so nothing falls due, with a warning), and with it **`BILLING_OBJECT_STORAGE_*`** and **`BILLING_DOCUMENTS_KMS_KEY`** (required); `BILLING_SELLER_NAME` (VASPRO), `BILLING_DELIVERY_INTERVAL`; `Run` ensures the bucket and sweeps.
+  - **Compose:** a **`gotenberg`** service (`gotenberg/gotenberg:8.40.0`, 5 Nov, the newest over two weeks old; host port 3002). **`testkit.StartGotenberg`**.
+  - **Fakes:** `billingdeps.PDF` (the page's HTML behind a PDF header), the mailer's deliveries; the eTIMS fake dates receipts by a test's clock; the in-memory object store gains `Get`.
+  - **Tests:**
+    - **domain:** amounts (8: zero, cents, thousands, millions, negative, a currency without decimals); the verification link; titles (5); due dates (seven days on in Nairobi, no terms).
+    - **adapters:** `TestGotenberg_Request` (the route, the file, A4) and `_Failures` (down, an error, not a PDF, a PDF with a 500, too slow); **`TestDeliveryMessage`** (the headers and text, **the attachment decoded back to the PDF byte for byte**, lines of at most 76; a credit note and a top-up request; 4 refusals; a name with a line break kept out of the headers).
+    - **app:**
+      - **`TestDelivery_Invoices`:** the top-up request delivered at once (due 7 days on, its email and link, its page "not a tax invoice"); **the rental invoice not before KRA accepts it**, then delivered with its due date, email and link; **the PDF stored sealed** (no `%PDF` or number in the stored object) and read back as emailed; **the page** (16 values: the PINs, the address, the amounts, KRA's number, signature, internal data and QR) and **its HTML snapshot** (`testdata/invoice.html`); **dunning now schedules the delivered invoice**; **the email's Pay now link resolves live for 1,160.00**, its token not in the logs; **`invoice.issued` once each, valid, with KRA's number**; nothing sent again; **its credit note** waiting for KRA, then emailed with no link or due date, its page naming the invoice and reason, **`credit_note.issued` valid**.
+      - **`TestDelivery_Failures`:** **the renderer down** (not delivered, no email or event, the alert; back, delivered once); **the email failing** (no due date, **no Pay now link left**, no event; back, delivered exactly once with one active link); **paid: no link**, the page showing paid and nothing owed; **void: never delivered**; **four sweeps at once: five invoices, five emails, five events**.
+      - **`TestDelivery_RealPDF`:** **real Gotenberg**: one page, and **the stored PDF's text, read back with a PDF reader** (`ledongthuc/pdf`, a test dependency from February 2024), **is the golden text** (`testdata/invoice.pdf.txt`, top to bottom, reviewed).
+    - **API:** the spec-driven tenant test covers the 2 new operations (16); **`TestDocumentPDFsAPI`** (the PDF as emailed with its content type; not delivered, another account's and an unknown credit note VAL-4003).
+    - **service:** `Run`'s loop delivers the accepted invoice, **its PDF in real object storage**, the paid invoice's email with no link, and **`invoice.issued` reaches NATS**; 3 bad settings (no key, a URL that isn't one, no storage).
+    - **Isolation test:** billing's `pdf.go` is internal (VASPRO's own Gotenberg and storage).
+  - **Order of work:** the domain tests came with their code, not before, so the mutations stand in. The app tests were written before the delivery code ran, and failed first on my own fixture (billing runs once per date, so a helper making several invoices with a run each found none). **Found while building:** a pay link made in a separate transaction would wait on the delivery's own lock of the invoice, so the link is made inside it; KRA's receipt time showed raw, and now reads as a date and time; the PDF reader's rows came bottom-up, so the golden text is sorted top-down with cells spaced.
+  - **Mutation-checked**, 19, each failing its intended tests:
+    - **domain:** thousands every four digits; the payment terms ignored; a top-up request titled an invoice;
+    - **adapters:** a non-PDF answer taken; the PDF stored unsealed; no line-break check on headers; the attachment not wrapped;
+    - **app:** delivered before KRA accepts; no lock while delivering; a failed email ignored; a Pay now link for a paid invoice; no `credit_note.issued`; `invoice.issued` without KRA's number; the seller's PIN not shown; no QR code; the period's last day wrong; the due date from issue rather than delivery;
+    - **service:** no delivery loop.
+    - **Redone:** three first failed only by not compiling, which proves nothing; redone so they compiled, and each then failed its test.
+    - **One equivalent:** the PDF download's "not delivered" guard. A document's PDF key is set only by the delivery that sets `delivered_at`, so none can have one undelivered; the guard stays as a second one.
+  - **Checks:** testkit changed (`StartGotenberg`), so the fast check covered the whole module (`PKGS=./...`).
+    - **The first run stopped at lint:** gosec read the "top-up request" subject line as a credential (G101); it's marked with that reason.
+    - **The second:** gen-check, lint (0 issues), `make test`, **`make test-contract` (364s)** and **133 of 135 integration packages green**, `billing/app` among them (513s, with real Gotenberg). **The two real-ClamAV tests** (`accounts/adapters`, `platform/clamav`) **failed because their containers never came up in 3 tries**, at a load average of about 27; 9.10b doesn't touch them. **Rerun alone, both passed** (34s each).
+    - gitleaks 8.30.1, run from the repository root, found no leaks.
+  - **To confirm:** KRA's verification link's form; **VASPRO's legal name** for `BILLING_SELLER_NAME`; finance's sign-off of sample PDFs (the exit gate).
+  - **Not in 9.10b:** a staff resend of a document; the PDF in the client's dashboard (the frontend, with `getInvoicePdf`); a production SMTP relay with auth.
+  - **Deployment notes:** billing's migration; **Gotenberg**, reachable only from billing; `BILLING_GOTENBERG_URL`, `BILLING_OBJECT_STORAGE_*` (a bucket for billing's documents) and `BILLING_DOCUMENTS_KMS_KEY`. **Until Gotenberg is set, no invoice is delivered and none falls due.**
+
+- **9.11 The v3 billing importer: designed, not built** (ADR 0017; your answers of 8 Dec, all as recommended). No v3 export or anonymised copy exists (OQ-02), as for 2.11, 3.10 and 6.6.
+  - **ADR 0017**, `migrate-v3 billing`, run per wave after `accounts-clients` (ADR 0009) and `ledger` (ADR 0011):
+    - **inputs:** `invoices`, `invoice_status` and `client_billingmode` CSVs with assumed columns; an operator file mapping each v3 `service_id` to a revenue code or `skip` (P2P transfer records, which aren't money owed), unmapped ones flagged;
+    - **each invoice:** kind `one_off`, `pre_v4`, source key `v3:<id>`, number **`V3-<id>`** (never the gapless series), **eTIMS not required**, one line of a new item type **`v3`** with its revenue code and **no tax code**;
+    - **open invoices:** **Dr receivable, Cr `migration_clearing`** (`v3_invoice:<id>`), so Pay now, wallet and card payments and credit notes settle them as any invoice; **due at cut-over plus the client's payment terms**, then dunned; **no per-invoice email or `invoice.issued`**, but **one "your balance has moved" email per client** with each open invoice's Pay now link; auto-pay not tried at import (dunning's retries still try it); credit notes post to `migration_clearing`; **voiding refused**;
+    - **paid invoices:** `paid` history with no posting; their payments in a new **`billing.v3_invoice_payments`** (not `invoice_payments`, which needs a v4 ledger transaction);
+    - **found while designing it:** three of Phase 9's sweeps would act on imported invoices: **delivery** would email every one, paid history included; **posting** would post a paid one; **auto-pay** would charge an open one at once. The build excludes `pre_v4` from delivery and posting, and sets auto-pay's attempt at import;
+    - **post-paid clients refused** and flagged until **OQ-46** has a v4 answer;
+    - **idempotent:** a re-run skips what's unchanged, clears an invoice paid since in v3 (a `migration` posting back), and refuses any other change;
+    - **the dry run:** open and paid counts, flags, the open total against v3's balances, and **the receivable after the run beside v3's**, so nothing is counted twice; read back after a real run, and the nightly rebuild must pass.
+  - **OQ-52:** the columns, which services are fees, whether statuses and balances agree, **whether v3's `client_balance` already nets unpaid invoices** (it would double-count with ADR 0011's opening balance), and resellers' clients.
+  - **Docs:** data model §6's "From v3" points to the ADR; ROADMAP 9.11 is `[>]`.
+  - No code. **Checks:** the fast check (gen-check, lint 0 issues, `make test`, `make test-contract` 286s) green; gitleaks 8.30.1 found no leaks.
+
+- **Phase 9's gate checks** (8 Dec, the machine quietened by you, load average 2.5–4.5):
+  - **`make check` green** (9.5 min): gen-check, lint 0 issues, 256 packages passing (most integration packages from Go's cache of the whole-module fast check on the same code; the two real-ClamAV tests ran fresh and passed), `make test-contract` 233s.
+  - **`make test-perf` green:** `TestCampaign_MillionRecipients` **1,000,000 recipients in 2m24s, 22.1 MB peak heap growth** (targets 10 minutes, 64 MB); `TestCheckConsent_Latency` **p95 65ms** (target 200ms).
+  - **Your edits in the phase's commit (your call):** the load test moved to `make test-perf` (`campaigns_load_perf_test.go`, `integration && perf`), CLAUDE.md's fast-check and phase rules, and `.gitignore`'s Postman line.
+  - gitleaks 8.30.1 found no leaks.
+  - **Exit gate, open:** finance signs off sample invoices; KRA's sandbox accepts an invoice and a credit note (the nightly job, once the `KRA_SANDBOX_*` secrets exist).
+- **PR #12** (`p9/phase-9` into `main`, opened 8 Dec): **its first Integration runs (push and PR) failed**: `billing/app` timed out at 25 minutes, hung in `TestAutoPay_LedgerDown`'s `warmPool(8)`. **A test bug, not the code:** billing's harness didn't pin its pool, and pgx's default is the larger of 4 and the CPUs, so 8 connections asked of CI's 4 waited forever (this Mac has 10). **Fixed in a second commit:** the harness pins `pool_max_conns=10`, as the ledger's and messaging's do, and `warmPool` now fails at once when asked for more than the pool holds (checked with the pool set to 4: it fails in 5s naming both numbers). `billing/app` alone then passed (103s), and the fast check was green.
+
+## Phase 9 merged (2026-12-08)
+- **PR #12** `p9/phase-9` into `main`, merged with your confirmation at `882aa1f` (merge `c3e44d5`), after its CI was green on that commit: Fast, Integration (21m and 23m), Security, Build, Staging, SDKs, Developer site, End to end. Its first Integration runs had failed on a test-harness bug (the pool's size, fixed in `882aa1f`).
+- **Release:** `git push release` (yours to run; the push was refused to me) brings `techplain-ltd/vaspro_v4` from `015a0a0` to `c3e44d5`, a fast-forward.
+- **Dev server:** unchanged; billing isn't in its stack or in staging's manifests yet.
+- **Still open from Phase 9:** finance's sign-off of sample invoices; KRA's sandbox (the `KRA_SANDBOX_*` secrets); eTIMS, DPO, Pesapal and Paystack provisional until captured against their sandboxes; KE's KRA item codes, DPO's and Pesapal's fee rates, VASPRO's legal name for documents; OQ-46 and OQ-52.

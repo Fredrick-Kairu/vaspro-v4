@@ -1,0 +1,524 @@
+# Phase 8: build history
+
+Moved word for word from docs/STATUS.md on 2026-12-09 (the restructure). Section headings are as they were there.
+
+## Phase 8 merged and deployed (2026-12-03)
+- **PR #11** `p8/phase-8` into `main`, merged with your confirmation at `e62a1d9` (merge `015a0a0`), after its CI was green: Fast, Integration (23m, after one rerun: Maven Central answered **429 Too Many Requests** to the Java SDK smoke test's plugin download; the push run of the same commit had passed), Security (trivy now scanning every image), Build, Staging, SDKs, Developer site, End to end. It carried 6.2a's test fix (`72c5d6c`).
+  - **Not rerun before the commit:** messaging's 1,000,000-recipient load test alone (your call).
+  - **The Java smoke test downloads from Maven Central on every run**, so a rate limit can fail CI again; caching the Maven repository in CI would fix it.
+  - From now on, every push to `main` publishes the images to GHCR (`ghcr.io/fredrick-kairu/vaspro-<name>`); check the packages' visibility on GitHub.
+- **Release:** `git push release` brought `techplain-ltd/vaspro_v4` from Phase 3 (`46760ec`) to `015a0a0`, a fast-forward of Phases 4–8.
+- **Dev environment:** `ops/dev-environment` at `808d6eb` (`main` merged in, messaging added; that branch's STATUS has the details):
+  - the gateway's CORS is Phase 8's `GATEWAY_CORS_ORIGINS`, fed from the server's existing `GATEWAY_CORS_ALLOWED_ORIGINS`; its trusted-proxy setting is kept;
+  - messaging runs with an empty RabbitMQ standing in for the engine's broker: sandbox sends work in full, live sends are never handed off;
+  - **a bug found and fixed there:** the dev images (Alpine) had no time-zone data, so messaging wouldn't start and the ledger's sandbox credit and webhooks' daily report failed. Every dev image now installs `tzdata`. `main`'s distroless images already include it;
+  - on the server: `git pull`, `deploy/compose/dev-secrets.sh --add-missing`, `make dev-up`.
+
+## Phase 8 plan (proposed 2026-12-01)
+Your answers are OQ-34: **backend only** (the frontend team builds the portal screens from `docs/frontend/portal-handoff.md` and a generated TypeScript client); staging as manifests, a compose profile and a runbook; sandbox wallets with the pack's free credit, kept apart from live money. Order: the sandbox first (the kickoff prompt's 8.2), then the docs, the portal's APIs, SDKs and staging.
+
+| # | Task | Tests first |
+|---|---|---|
+| 8.0 | **Design:** data model updates for sandbox wallets (the ledger's environment on accounts and postings; free credit from the pack; no transfer, conversion, withdrawal or carry-over; no VAT; out of revenue, reconciliation and exports), webhook endpoints' environment, payments' sandbox intents; the pack's `sandbox` credit; the adapter registries per service | pack refusals |
+| 8.2a | **Isolation:** every adapter registry (SMS engine, Daraja, KYC vendor, registry lookup, object storage where it matters) chooses a fake for sandbox and refuses the mix both ways; **one test walks them all** | the registry table; each refusal |
+| 8.2b | **Sandbox wallets:** the ledger's sandbox accounts and free credit (topped up monthly), sandbox token holds and captures, the exclusions (VAT, revenue, reconciliation, exports, transfers, conversion, withdrawal, carry-over); messaging's sandbox sends hold and capture from them (replacing 7.13's uncharged path; the daily cap stays) | the ledger's invariants per environment; every exclusion refused or left out; a sandbox send's hold and capture |
+| 8.2c | **Payments sandbox:** sandbox credentials' top-ups and checkout through the Daraja fake (amounts ending .00 succeed, .01 insufficient funds, .02 no callback), crediting the sandbox wallet; never the real rail | each amount ending; a live credential never reaching the fake, a sandbox one never the rail |
+| 8.2c-1 | (OQ-37) Sandbox only. **Simulator** (`payments/adapters`, scripted by the amount's last digit from `packs/ke/sandbox.yaml`, reserved payers only); **sandbox intents** (`payment_intents.environment`, XTS, the simulator's callbacks through the real callback path); **API client access** (`clientToken` + `payments:topup`/`payments:checkout` on top-ups and links); checkout links and their page in the link's environment; the isolation test's payments row | each digit; a sandbox credential never reaching Daraja and a live one never the simulator; XTS credited once |
+| 8.2c-2 | **Live API top-up guardrails** (OQ-37): a payer allowlist per account (dashboard, step-up), a rate limit and a per-request maximum from the pack | each refusal; the allowlist's permission and step-up |
+| 8.2d | **Webhook endpoints by environment:** an endpoint is live or sandbox; events go only to endpoints of their environment | fan-out per environment; isolation |
+| 8.1 | **API reference and guides:** a static site generated from the OpenAPI specs; guides per use case (send an SMS and get its DLR webhook first); changelog and versioning policy; **every operation's example run against the sandbox in CI** | each example green; the site builds |
+| 8.3 | **Explorer's API:** what a portal needs to run calls with the user's sandbox key (to be designed: short-lived sandbox tokens for a dashboard session, CORS at the gateway) | sandbox only; scopes; expiry |
+| 8.4 | **Webhook inspector's API:** Phase 5's delivery log by environment, with live updates (polling or SSE, to decide) | isolation; updates |
+| 8.5 | **Go-live checklist API:** KYC tier, first top-up, sender ID, a verified callback URL; then live credentials | each item; live credentials refused until done |
+| 8.6 | **SDKs** for Go, PHP, Node, Python and Java from OpenAPI, a Postman collection, and **`make gen-ts`** (a typed TypeScript client for the frontend) | a smoke test per language in CI |
+| 8.7 | **Staging (OD-02's default, an ADR):** container images per service, Kustomize manifests, CI publishing images, a compose staging profile, `docs/runbooks/staging.md` | manifests validate; the compose profile starts |
+| H | **`docs/frontend/portal-handoff.md`**: per screen (explorer, inspector, go-live checklist, sandbox keys, sandbox wallet) | |
+| Gate | "Backend complete; portal screens pending frontend team" | |
+
+**Questions for each task come with it,** as in earlier phases (8.3's token design, 8.4's live updates and 8.6's generator among them).
+
+**Local only (your call, 1 Dec):** Phase 8 isn't pushed. The dev server and the release repo are updated at its end, with Phase 7's settings.
+
+## Done in Phase 8
+- **8.0 The sandbox design** (your answers of 1 Dec are OQ-35): **data model §12 "Sandbox"** (new; "Next parts" is now §13). Docs and one pack field.
+  - **Money:**
+    - **sandbox wallets are XTS** (ISO 4217's test currency), with `ledger.accounts.environment`, `sandbox` exactly when XTS. The ledger's per-currency invariants keep the two apart, so no transfer, conversion or withdrawal is possible; reversals and payouts refuse XTS.
+    - **prices:** sandbox purchases use the account's KES price 1:1 in XTS.
+    - **display:** the portal shows "KES (test)" with a sandbox badge, never a bare XTS.
+  - **Free credit:** the month's first sandbox operation tops the sandbox main wallet up to the pack's level, a `sandbox_credit` posting from VASPRO's new `sandbox_issuance` account, once a month. Clients buy sandbox tokens with it.
+  - **Charging:** sandbox messages will hold and capture from the XTS SMS wallet, replacing 7.13's uncharged path in 8.2b. Settlement is to an XTS revenue account with no VAT. Revenue, tax and finance reports, reconciliation and exports are live only.
+  - **Payments:** sandbox API clients may top up and use checkout through a Daraja simulator (.00 succeeds, .01 insufficient funds, .02 no callback), crediting the XTS wallet; dashboard top-ups stay live.
+  - **Webhooks:** endpoints are live or sandbox; **`environment` is required on every client event**, and an event without it is dead-lettered and alerted. ClickHouse's business reports are live only, and a developer sees their own sandbox history filtered by environment.
+  - **The adapter registry table** and its one isolation test (8.2a); the tables' changes as new migrations (these schemas are on `main`).
+  - **Pack:** `packs/sandbox.schema.json` and `packs/ke/sandbox.yaml` gain **`monthly_credit_minor`** (KE 100000, 1,000.00 XTS).
+  - **Tests:** KE's value; 5 refusals (missing, 0, negative, text, fractional). Seen failing first (a build failure). **Mutation-checked:** a minimum of 0 accepted the 0 case.
+  - **`make check`:**
+    - **the first run failed** on 7.11's `TestCampaign_MillionRecipients`: 957,000 of 1,000,000 recipients handed off at its 10-minute limit, with 11.6 MB of peak heap growth, under a load average of 15–16 from other work on the machine. 8.0 changes no messaging code.
+    - `messaging/app` alone then passed in 664s (load average about 13).
+    - **The second run was green:** lint 0 issues; 25 runs fresh, 196 from the cache; no container retries.
+    - gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+    - **The load test's margin is thin on a busy machine:** 10 minutes is the target (OQ-30), and with events on it took 5–7 minutes on a quieter one. Run it alone before the phase's commit.
+
+- **8.2a Sandbox isolation, the first part** (data model §12; your go-ahead of 1 Dec: the rest arrives with 8.2c and 8.2d).
+  - **`internal/platform/environment`:** `Live` and `Sandbox`, `Parse` (exactly `live` or `sandbox`, else `ErrUnknown`), and **`Check(serves, got)`**, an adapter's guard (anything but its own environment, an empty one included, is `ErrWrong`).
+    - Messaging's `ErrWrongEnvironment` now wraps `environment.ErrWrong`, and its `EnvLive`/`EnvSandbox` come from the package; the gateway's live-only check uses it. Payments (8.2c) and webhooks (8.2d) will use it too.
+  - **The isolation test** (`test/contract/isolation_test.go`, `make test-contract`):
+    - **every adapter file** in `internal/<service>/adapters` has a row saying how it stands: `internal` (VASPRO's own services and infrastructure), `split` (a live adapter and its fake, each refusing the other environment, **naming the tests that show it**, which must exist), `dashboard_only` (reached only from live dashboard sessions: KYC, email, Google, and Daraja until 8.2c) or `event_driven` (webhooks' sender, until 8.2d). A new or removed adapter file fails it;
+    - **every operation open to API clients** (`clientToken` in any spec) is listed, and **its service's adapters must all be `internal` or `split`**. So when 8.2c opens top-ups to sandbox clients, the test fails until Daraja has its simulator and refusal tests.
+    - Today: messaging's 12 client operations; its engine split with `TestEngine_RefusesSandboxMessages` and `TestSimulator_RefusesLiveMessages`.
+  - **`TestSimulator_RefusesLiveMessages`:** 7.13's refusal subtest moved into its own test, now also checking the shared error. Nothing weakened.
+  - **Tests:** the isolation test was seen failing first (the simulator's refusal had no test of its own); the environment package's tests failed to build first.
+  - **Mutation-checked**, 7, each failing its intended test, then restored: a payments adapter's row removed; the engine classed dashboard-only; an open operation left out of the list; a refusal test renamed; the simulator taking live work; `Check` passing an empty environment; the engine's error not wrapping the shared one.
+  - **Also:** gofmt formatted `messaging/domain/shadow_test.go` (7.14's), which it had missed.
+  - **`make check`** (after staging): green first time. Lint 0 issues; 29 runs fresh, 196 from the cache; no container retries. gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+
+- **8.2b-1 Sandbox wallets in the ledger** (data model §12; your answers of 1 Dec are OQ-36). 8.2b is in two parts: this is the ledger; 8.2b-2 is messaging charging sandbox sends.
+  - **Domain** (`domain/sandbox.go`):
+    - **`XTS`** is sandbox money; a new account type **`sandbox_issuance`** (VASPRO's, debit-normal, XTS only) and transaction type **`sandbox_credit`**.
+    - **a posting is all XTS or none:** each currency balancing isn't enough (XTS and KES could each balance and still turn one into the other);
+    - the credit is drawn only from issuance, only into a main wallet, and issuance is used for nothing else; **no tax account in XTS**; **sandbox money is never reversed**;
+    - **`SandboxCredit`** (up to the level, never beyond it) and **`SandboxMonth`** (the month in the account's zone, and when the next starts).
+  - **Migrations** `20261201090000_sandbox_types.sql` (XTS and the two enum values, alone, since a new value can't be used in its own transaction) and `20261201091000_sandbox.sql`:
+    - `normal_side` gains issuance;
+    - **`accounts.environment`, generated from the currency** (§12 had a column and a CHECK; generated can't disagree);
+    - CHECKs: issuance in XTS only, no XTS tax payable;
+    - **a deferred trigger refusing a transaction that mixes XTS with another currency**;
+    - **`ledger.sandbox_credits`** (one per account and month, RLS, insert-only for the service).
+  - **App** (`app/sandbox.go`):
+    - **a sandbox hold or purchase** first asks accounts (new `DescribeTenant` on the ledger's adapter) for the account's country, currency and zone, then **credits the month**: the XTS main wallet's balance is locked, and if the month isn't recorded it's topped up to the pack's level from issuance (or recorded at 0 if already there), and **the starting auto-buy rule** (1,000 tokens under 100) is written **only if the account has none**;
+    - **prices mirror the account's live currency:** an XTS purchase pays its KES price (deal or list), the same number;
+    - **a hold's auto-buy purchase is returned** (`HoldResult.AutoBuy`; gRPC `PlaceHoldResponse.auto_buy`) for messaging to show;
+    - **a balance read** (`TenantBalances`) tops up only an account that already has sandbox money, **never fails for it** (it logs and leaves it to the next hold) and returns **`sandbox_credit_resets_at`** (the API's `BalanceList` gains it);
+    - **settlement of XTS usage is all revenue, with no pack, no VAT and no tax account.**
+    - It all runs on the primary pool (the ledger has no read replica).
+  - **`packs.LoadSandboxes`** (shared now by messaging and the ledger); the ledger loads `packs/<cc>/sandbox.yaml` from `LEDGER_PACKS_DIR`.
+  - **Tests:**
+    - **domain:** XTS; 4 account keys; 10 postings (the credit, a sandbox top-up, purchase and usage; **XTS and KES each balanced in one posting refused**; the credit into a service wallet, from elsewhere, in KES; issuance for anything else; an XTS reversal); the credit (5 cases); the month (Nairobi's midnight both sides, the year turning); an XTS reversal refused.
+    - **store:** the environment follows the currency and can't be written; 3 refused accounts; the credit posting; **a mixed transaction refused at commit**; credits once per month (and `ON CONFLICT DO NOTHING` carrying on), RLS, 5 constraints, no update or delete.
+    - **app:**
+      - **a first sandbox hold:** 1,000.00 credited, the rule written, 1,000 tokens bought at the mirrored 0.80, the hold returning that purchase, no live wallet opened; a second hold credits nothing;
+      - **the month:** 20:59:59 UTC on 30 Nov is November, 21:00 is December; **topped up by 88,000 to the level, not by 100,000**; a wallet above the level recorded at 0 with no posting;
+      - **20 concurrent first requests, twice** (as the wallet opens, and a later month with it open): one posting each month, none failing;
+      - **balance reads:** none for an account without sandbox money; the next month's read tops up and says it resets 1 Jan 00:00 Nairobi; **with accounts unable to describe the account, the read still answers** and the next hold tops up;
+      - a client's KES deal applies to its sandbox purchases; a country with no sandbox file refused, nothing credited;
+      - **settlement: 380 tokens at 0.80 are 304.00 of XTS revenue and no VAT line**;
+      - **a developer's rule (turned off) kept**: their hold is BAL-4002, and the credit still arrives;
+      - a live hold touches no sandbox.
+    - **gRPC:** a sandbox hold's response carries its auto-buy; one that bought nothing doesn't.
+    - **The whole ledger suite passes** (property, rebuild and reversal tests included). The currency-seed test now lists XTS, as agreed.
+  - **Order of work:** the domain, app and `LoadSandboxes` tests were seen failing first (build failures, then "VASPRO accounts to open"); the store tests were written after the migrations, so mutations stand in.
+  - **Fixture fixes while writing them:** the holds' expiry was relative to the harness's start, and two tests move the clock months on.
+  - **Mutation-checked**, 14, each failing its intended tests:
+    - **domain:** postings mixing environments (**first survived**: its case also used issuance outside a credit, which another rule refuses; the case now isolates the mixing rule); credited by the level rather than to it; the month in UTC; sandbox money reversible;
+    - **database:** no environment guard;
+    - **app:** sandbox prices not mirrored; the starting rule replacing the developer's; VAT on sandbox usage; a read crediting an account with no sandbox money; a read failing with its top-up; the hold hiding its auto-buy;
+    - **the credit's serialisation:** the wallet lock removed, alone and with the loser erroring (**both first survived**: in a first month, opening the account already serialised the requests; the test's second round in a later month now fails them).
+  - **`make check`:**
+    - **the first run stopped at `gen-check`**, since the regenerated files weren't staged.
+    - **The second, after staging, was green:** lint 0 issues; 70 runs fresh (the ledger's proto, the packs and the tenantcheck fake reach many packages), 155 from the cache; no container retries.
+    - gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+
+- **8.2b-2 Sandbox sends charged from sandbox wallets** (OQ-36). This finishes 8.2b and replaces 7.13's uncharged sandbox (OQ-32).
+  - **Messaging:**
+    - **a sandbox send holds sandbox money (XTS)**, a campaign's batch too, and every one is captured or released through the ledger, as live ones are (7.13 skipped the ledger for both);
+    - the sandbox daily cap stays;
+    - **a sandbox campaign isn't checked for tokens up front**: each batch's hold auto-buys from the month's credit, and one that can't be paid stops the campaign there, BAL-4002. Live campaigns' up-front check is unchanged.
+  - **Auto-buys shown, never silent:**
+    - the ledger adapter's `HoldTokens` returns what the hold's auto-buy bought;
+    - **new `messaging.auto_buys`** (migration `20261201100000_auto_buys.sql`, since messaging's schema is on `main`): one per message or batch, referenced with its tenant, RLS, insert-only;
+    - **on the message:** `auto_buy` (tokens, cost, currency, the ledger's transaction) on the send's answer and on reads, for its own hold or its batch's;
+    - **in the timeline:** an `auto_buy` entry, first (the purchase came before the hold);
+    - **every message now has `links`** (`self`, `timeline`, and with an auto-buy, the ledger's `balances`).
+  - **The fake ledger** keeps live and sandbox tokens apart and buys 1,000 into an empty sandbox wallet, as the ledger's starting rule does (`NoSandboxAutoBuy` for a developer who turned it off).
+  - **Tests:**
+    - **app:** the 6 scripted outcomes now each hold 1 XTS token, one auto-buy among them, and settle through the ledger (delivered charged 1, failures and the expiry released); a sandbox campaign holds one XTS batch, settled for 1 token and 1 event (one delivered, one failed), and **its message shows the batch's auto-buy, first in its timeline**; **`TestSandbox_AutoBuyIsShown`**: the first send's answer, its read and its timeline show 1,000 tokens for 800.00 XTS; the second shows none; **with the rule off, BAL-4002**.
+    - **API:** `TestSendShowsItsAutoBuyAndLinks`: `auto_buy` and the three links over HTTP, the timeline's first entry, and a send that bought nothing with no `auto_buy` or `balances` link.
+    - **adapter:** a hold answering its auto-buy, one answering none.
+    - **store:** `auto_buys` (a message's and a batch's, never another client's message, RLS, 6 constraints, no update or delete).
+    - **Earlier tests changed to the agreed model, not weakened:** 7.13's "holds nothing" and "settled without the ledger" checks now check the XTS holds and their settlement.
+  - **Order of work:** the app, API and adapter tests were changed or written before the code and failed to build first; the store tests came after the migration, so mutations stand in.
+  - **Mutation-checked**, 10, each failing its intended tests: sandbox sends holding live money; a send's and a batch's auto-buy not recorded; the auto-buy not first in the timeline; a message read without it; sandbox holds and batches not settled through the ledger; the balances link always given; a plain foreign key to messages; no one-parent CHECK.
+  - **For 8.5 (go-live checklist):** it must say that live accounts have no auto-buy rule unless the client sets one (OQ-36).
+  - **`make check`** (after staging): green first time. Lint 0 issues; 24 runs fresh (`messaging/app` among them, its load test included), 201 from the cache; no container retries. gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+
+- **8.2c-1 The payments sandbox** (data model §12; your answers of 1 Dec are OQ-37).
+  - **Sandbox file:** `stk_outcomes` in `packs/sandbox.schema.json` and `packs/ke/sandbox.yaml`, all ten digits required: 0 success, 1 insufficient funds, 2 no callback, 3 cancelled, 4 wrong PIN, 5 timeout, 6–9 success. `Sandbox.STKOutcome(amount)`.
+  - **New code PAY-6508** (504): no result from the rail. **It replaces PAY-6504 for a live intent never answered** too, so "the payer didn't respond" (a rail's 1037) and no answer at all are told apart.
+  - **Migration** `20261201110000_sandbox.sql`: rail kind `simulator`; **the built-in rail `sandbox`** and **VASPRO's sandbox paybill** (active, no credentials; the rail sync never retires it); `payment_intents.environment`, generated from the currency.
+  - **Adapters:**
+    - **`STKSimulator`** (`adapters/simulator.go`): sandbox pushes only, reserved payers only, whole amounts; scripted by the last digit; its callbacks are Daraja's JSON, handed to the app's intake before the push's answer (as Daraja's sometimes are); a query on an unanswered push stays pending;
+    - **Daraja refuses a sandbox push** before calling out; both refusals wrap `environment.ErrWrong`.
+  - **App:**
+    - a top-up or link carries its environment: sandbox is XTS, the sandbox paybill and the simulator, payer reserved (VAL-4029);
+    - **API clients:** `StartClientTopup`, `GetClientTopup` (its own account and environment only), `CreateClientCheckoutLink`, using accounts' user-free `DescribeTenant` (new on payments' adapter and the `tenantinfo` fake); **a live client is AUTH-4016** until 8.2c-2;
+    - **`ReceiveSandboxSTKCallback`**: the simulator's callbacks through the same record-and-apply intake as Daraja's (`HandleSTKCallback` is now its source and token check followed by that intake), for the sandbox paybill only;
+    - a sandbox link's page finds the account's country through accounts (XTS has no pack).
+  - **API:** `createTopup`, `getTopup` (`payments:topup`) and `createCheckoutLink` (`payments:checkout`) also take `clientToken`; payments reads the gateway's client headers; VAL-4029 and AUTH-4016 mapped.
+  - **Gateway:** `/v1/payments` now takes a session or an API client's token where the spec allows (as `/v1/messaging`), with the operation's scopes.
+  - **Service:** the simulator is a rail answering from KE's file (as messaging's), its callbacks wired to the app's intake; `PAYMENTS_PACKS_DIR` gives the sandbox files.
+  - **Isolation test:** payments' three client operations listed; `daraja.go` and `simulator.go` split with `TestDaraja_RefusesSandboxPushes` and `TestSTKSimulator_Refusals`. **It failed until they were**, which is the guard doing its job.
+  - **Tests:**
+    - **pack:** the ten digits' outcomes; 4 refusals.
+    - **adapters:** each digit through the simulator, its callback read by Daraja's own parser, the query; 3 refusals; Daraja refusing a sandbox push without a request.
+    - **app:** **`TestSandboxTopup_EachDigit`**: amounts 100–109, each its scripted outcome (102 expiring PAY-6508 after the sweep gives up), credited only for 0 and 6–9, all in XTS from the sandbox rail, **Daraja never called**; **`TestSandboxTopup_Rules`**: a payer outside the block VAL-4029, a live client AUTH-4016, another account not found, nothing recorded; the intake refusing the live paybill; a dashboard top-up staying live on Daraja and unseen by a sandbox client; **`TestSandboxCheckout`**: an XTS link, its page naming VASPRO Sandbox, a payer outside the block refused, paid through the simulator, the link paid, Daraja never called.
+    - **API:** `TestClientCallers` (live AUTH-4016, another account VAL-4003, incomplete headers AUTH-4010, a client on a session-only operation finding nothing).
+    - **gateway:** `TestGatewayBackends_PaymentsClients`: a signed client token with `payments:topup` reaches payments with its client, account and sandbox forwarded (and a spoofed copy replaced); a top-up without the scope, a link without its scope and top-up details (session only) AUTH-4014, never reaching payments. **It failed (AUTH-4010) before the gateway change.**
+    - **Earlier tests changed for the agreed model, not weakened:** 4.4's never-answered top-up now expects PAY-6508; three API fixtures picked "the first rail account", which can now be the seeded sandbox paybill, so they name M-Pesa's.
+  - **Order of work:** the pack, app, isolation and gateway tests were seen failing first (build failures, SYS-9000 from the missing rail pack, the isolation rows, AUTH-4010). The simulator's unit tests were written after it, so mutations stand in.
+  - **Found by the tests:** the callback intake looked up the rail's pack, and no pack lists the built-in sandbox rail; it now uses the sandbox country's (KE). The checkout test's harness lacked the checkout secret.
+  - **Mutation-checked**, 11, each failing its intended tests: any payer in sandbox; sandbox top-ups on the live rail; a digit's script wrong; never-answered given PAY-6504; a sandbox client reading live top-ups; live clients' top-ups allowed; Daraja taking sandbox pushes; the simulator taking live ones; sandbox links in live money; the intake taking any paybill; the gateway's payments route back to sessions only.
+  - **Not in 8.2c-1:** live API top-ups (8.2c-2); C2B (paybill) payments in sandbox; the portal guide's table of digits (H).
+  - **`make check`:**
+    - **the first run failed** in three tests, all from the seeded sandbox paybill:
+      - **a real bug:** the daily statement check (4.6) went through every active top-up paybill, the sandbox's included, and failed looking for its pack. **Reconciliation is live money's:** the check skips the sandbox paybill, and importing a statement for it is refused (VAL-4000). A test imports a valid, empty statement for it and is refused; **mutation-checked**: without the refusal it imports;
+      - **two fixtures** counted every rail account; they now leave out the seeded sandbox paybill.
+    - **The second, after staging, was green:** lint 0 issues; 53 runs fresh, 172 from the cache; no container retries.
+    - gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+
+- **8.2c-2 Live API top-ups' guardrails** (data model §12; your answers of 1 Dec are OQ-38). Live API clients' top-ups and links, refused (AUTH-4016) in 8.2c-1, now go through these.
+  - **Pack:** an optional `api_topups` block (`max_amount_minor`, `per_hour`); **KE 15,000,000 (KES 150,000) and 10**. A country without it takes no live API top-ups (AUTH-4016).
+  - **New codes:** **VAL-4030** (422, payer not on the allowlist), **VAL-4031** (409, allowlist full), **PAY-6509** (422, over the API top-up maximum). RATE-4290 for the hour's limit.
+  - **`platform/problem`:** `Problem.RetryAfter`, sent as a Retry-After header in whole seconds, rounded up, never in the body.
+  - **The payer allowlist:**
+    - migration `20261201120000_payer_allowlist.sql` (`payments.payer_allowlist`, unique per account and number, RLS; the service may select, insert and delete);
+    - `ListPayers` (billing:read), `AddPayer` and `RemovePayer` (billing:manage and a fresh step-up), at most 20 under a per-account advisory lock, E.164 mobiles of the account's country (`domain.ValidatePayer`, split out of `ValidateTopup`); a number already listed is answered as it is;
+    - **event `payer_allowlist.changed`** (sent to clients; no number; entry, action, who, how many now); webhooks' client list has it;
+    - **API:** `listPayers`, `addPayer` (201, or 200 already listed), `removePayer` (204), dashboard sessions only.
+  - **The guardrails** (`StartClientTopup` live): the country takes API top-ups; **the amount at most the maximum**; **the payer on the allowlist**; then **a rolling hour per account** (`adapters.RedisTopupLimiter`: a sorted set per account, checked and added to in one Lua script, so several keys or concurrent requests can't pass it). **A replayed key isn't counted again; a top-up refused before its push gives its count back.** A live link is held to the maximum and counted with them; the allowlist doesn't apply (its payer is whoever pays it).
+  - **Service:** the limiter in payments' Redis.
+  - **Tests:**
+    - **pack:** KE's values; a pack without the block; 5 refusals.
+    - **problem:** Retry-After rounded up and kept out of the body; none when unset.
+    - **limiter** (real Redis): 3 in an hour then refused with the exact wait; another account's count separate; no room a second early, room at the hour; a count given back; **50 at once against 10: exactly 10**.
+    - **app:** **the allowlist**: added with its event (no number), again with no second event, 5 refusals writing nothing (a reader, no step-up, a stranger, another country's number, not E.164), **the 21st VAL-4031**, removal needing step-up with its event, another account seeing none; **30 concurrent adds: exactly 20**. **The guardrails**: a payer not listed VAL-4030 before any push; **KES 150,000.01 PAY-6509, exactly 150,000 goes**; 10 an hour then the 11th RATE-4290 with its wait, **another client of the account sharing the count**, **a replay not counted**, room again an hour on; **10 refusals by the top-up's own rules leave the hour unused**; dashboard top-ups unlimited; a live link held to the maximum.
+    - **API:** the spec-driven test covers the three new operations; `TestPayerAllowlistAPI` (AUTH-4012 without step-up, 201, 200, VAL-4000, the list, 204, VAL-4003); `TestClientCallers` now shows a live client's VAL-4030, then **RATE-4290 with Retry-After: 90**.
+  - **Order of work:** the pack and problem tests failed first (build failures); the catalogue contract test failed until webhooks listed the event; the spec-driven test failed until the new operations had cases. The limiter and the app's code came before their tests, so the mutations stand in.
+  - **Fixture fixes while writing them:** the outbox's column is `event_type`; two events for one entry share the fake clock's time, so the removal test moves the clock on before looking for the newest.
+  - **Mutation-checked**, 12, each failing its intended tests: the payer not checked; the maximum exclusive; the limit off by one; a replay counted again; refusals keeping their count; 21 allowed; no step-up to add; no event when added; no per-account lock; no Retry-After on RATE-4290; Retry-After rounded down; live links unlimited.
+  - **`make check`:**
+    - **the first run stopped at `test-contract`**: the isolation test (8.2a) found `topuplimit.go`, a new adapter file, unaccounted for. It's internal (VASPRO's own Redis) and now has its row: the guard catching what it's meant to.
+    - **The second, after staging, was green:** lint 0 issues; 54 runs fresh, 171 from the cache; no container retries.
+    - gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+
+- **8.2d Webhook endpoints by environment** (data model §9 and §12; your answers of 1 Dec are OQ-35). This finishes 8.2.
+  - **`environment` on every client event:** the 25 client schemas require it, with an enum. Seven may be sandbox: `wallet.credited`, `tokens.purchased`, `usage.posted`, `autobuy.triggered`, `payment_intent.succeeded`/`.failed` and `webhook_endpoint.disabled`. The rest are always live. The catalogue contract test now refuses a client event without it. Messaging's (7.13) and the payer allowlist's (8.2c-2) had it already.
+  - **Producers:**
+    - the ledger, from the currency (XTS is sandbox);
+    - payments, from the intent (C2B is always live);
+    - accounts, contacts and messaging's limit event, always live;
+    - webhooks' disabled event, from its endpoint.
+  - **`platform/bus`:** **`ErrDeadLetter`**: a Consume handler's error wrapping it goes to the dead-letter subject on its first delivery, with no retries.
+  - **Webhooks:**
+    - migration `20261202090000_endpoint_environment.sql` (`endpoints.environment`, default live, and the tenant index by environment); the service still has no UPDATE on it;
+    - `domain.EventEnvironment` and `ErrNoEnvironment`;
+    - **create** takes `environment` (live by default; anything else VAL-4000); **at most 16 of each**;
+    - **the fan-out matches the event's environment**. A client event that doesn't say it is **logged as an alert** (`alert=webhooks_event_without_environment`), **written nowhere and dead-lettered at once** (`webhooks.dead_letter.fanout`);
+    - **API:** `environment` on `createWebhookEndpoint`'s request and on every endpoint.
+  - **ClickHouse:** migration `20261202090000_events_environment.sql`, a MATERIALIZED `environment` column (sandbox only when the data says so). **`getDailyActivity` and the two staff reports count live events only.** The developer's own sandbox history in the portal is 8.4's.
+  - **Tests:**
+    - **contract:** every client schema requires `environment` with only live and sandbox; it failed on 25 schemas first.
+    - **bus:** `TestConsume_ErrDeadLetterSkipsRetries` (dead-lettered after one attempt with 5 allowed).
+    - **domain:** `EventEnvironment`, 8 cases.
+    - **store:** a live endpoint never listed for a sandbox event.
+    - **app** (`TestEndpointEnvironment`): live by default and sandbox read back; **each environment's events reach only its endpoint**; an event with no environment, or another value, is `ErrNoEnvironment`, delivered nowhere, not recorded as processed, and alerted; an internal event needs none; **the cap per environment** (2 live then refused, a second sandbox one still fits); another environment refused, creating nothing; the service can't change an endpoint's environment.
+    - **reports:** sandbox money added to the fixture leaves every total unchanged.
+    - **service:** a `message.delivered` with no environment reaches `webhooks.dead_letter.fanout` and never the endpoint; the handler answers `bus.ErrDeadLetter`.
+    - **producers:** the ledger's sandbox events (`tokens.purchased`, `autobuy.triggered`) say sandbox; a sandbox top-up's `payment_intent.succeeded` and `.failed` say sandbox and match their schemas; accounts' tests validate every event against the changed schemas.
+  - **Fixtures changed for the agreed model, not weakened:** the webhooks tests' events now carry `environment` (the fan-out refuses them without it); the store fixture creates a live endpoint.
+  - **Order of work:** the contract test, the bus test and the domain test were seen failing first; the app, service and producer tests came with their code, so the mutations stand in.
+  - **Mutation-checked**, 13, each failing its intended tests:
+    - **fan-out:** the environment ignored; no alert; not dead-lettered at once;
+    - **domain:** an event with none taken as live;
+    - **bus:** `ErrDeadLetter` retried;
+    - **endpoints:** the cap across environments; sandbox by default;
+    - **reports:** the business and staff reports counting sandbox;
+    - **contract:** the check removed, so a schema without it passes;
+    - **producers:** the ledger and payments always saying live; the disabled event without it.
+    - The first fan-out mutation didn't compile and was redone.
+  - **`make check`** (after staging): green first time. Lint 0 issues; 77 runs fresh (the 25 schemas reach every package that validates events, and `platform/bus` changed), 150 from the cache; no container retries.
+  - gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+  - **Deployment notes:**
+    - run `make migrate` for webhooks and with `CLICKHOUSE_URL` for ClickHouse;
+    - existing endpoints are live; a client wanting sandbox events adds a sandbox endpoint;
+    - **alert on `alert=webhooks_event_without_environment`** and on `webhooks.dead_letter.fanout` (Phase 16 pages on them).
+
+- **8.1 The API reference, guides, versioning and the docs as tests** (your answers of 2 Dec are OQ-39).
+  - **a. The public spec:**
+    - 58 operations are marked `x-vaspro-public`:
+      - 16 `client`: the 15 API-key operations and `createOAuthToken`;
+      - 42 `portal`: API clients and step-up; the account, its services and KYC checks; wallets, statements, prices and auto-buy; top-up details and payers; webhook endpoints and the delivery log; messaging limits; notices.
+    - **`tools/publicspec`** (run by `make gen`) merges them into **`docs/portal/openapi.public_gen.yaml`**:
+      - API-key sections, and portal ones grouped under "Account and portal: dashboard session only" (`x-tagGroups`);
+      - each description starts with its auth method;
+      - a component defined differently by two services is renamed with the service's name;
+      - it validates with kin-openapi and renders with Redocly.
+    - **Contract tests** (`public_spec_test.go`):
+      - nothing internal: no staff, callback, DLR or vendor-webhook route; no staff permission; nothing callable by anyone but the token endpoint; no portal operation taking a client token;
+      - every `clientToken` operation marked, and every marked one in the generated spec;
+      - **no internal notes in public text** (task, phase, OQ, ADR, OD, migration, data model, system design, §, v3, v4).
+    - **Public text rewritten:** internal references stripped from public operations and shared components, parentheticals by script and the rest by hand. `createOAuthToken`'s and `createApiClient`'s descriptions were rewritten: the old ones said scopes and the IP allowlist weren't enforced.
+  - **b. Examples** (`examples_test.go`):
+    - every example in all 183 operations matches its schema;
+    - phone numbers only +254700000001–099 (payments' Safaricom sandbox number and identity's +254700000000 replaced);
+    - every public operation has its request example and a successful answer's (26 answers and the token request written).
+  - **c. Versioning and deprecation:**
+    - **ADR 0015** (Accepted):
+      - additive changes in /v1; breaking ones need a new version and an ADR;
+      - 6 months' notice for an operation or field, 12 for a version;
+      - email to technical contacts (members with `credentials:manage`) and a portal banner;
+      - every deprecated call recorded per caller;
+      - `410 Gone` for 3 months after a sunset (not built: the first sunset brings it).
+    - **The gateway** (`deprecation.go`):
+      - a deprecated operation (`deprecated: true`, `x-vaspro-deprecated-at`, `x-vaspro-sunset`, optional `x-vaspro-replacement`) is answered as usual with **`Deprecation: @<seconds>`** (RFC 9745) and **`Sunset`** (RFC 8594);
+      - each call is recorded with its caller, by wrapping every backend's proxy after authentication. The account comes from the forwarded headers or the path;
+      - **`BusRecorder`** publishes **`api.deprecated_call`** (new internal event) on `gateway.api.deprecated_call`, ensuring **`GATEWAY_EVENTS`**. It queues up to 10,000 and drops what doesn't fit, so a call never waits;
+      - a variadic `New` option keeps every existing caller unchanged;
+      - **`GET /v1/notices`**: active deprecations from the specs, soonest sunset first, for a dashboard session. Its spec is the new **`docs/api/gateway.yaml`** (models generated into `internal/gateway/noticesapi`); it's in the public spec as a portal operation.
+    - **New settings:**
+      - `GATEWAY_NATS_URL`, optional: without it calls get their headers but aren't recorded, and startup warns;
+      - `GATEWAY_GATEWAY_OPENAPI_PATH`, defaulting to beside identity's spec.
+    - **Webhooks:**
+      - the ClickHouse sink reads `GATEWAY_EVENTS`;
+      - **`DeprecatedCalls`**, a staff report (no API yet, like the other staff reports): per operation and caller, sandbox and live, calls, first and last.
+    - **Contract test** (`deprecation_test.go`): a deprecated operation carries both dates with its sunset at least 6 months on; dates on one that isn't deprecated are refused.
+    - **`docs/portal/changelog.md`**, from Phase 8 back to November.
+  - **d. Guides** (`docs/portal/guides/`):
+    - the quickstart (send an SMS and get its DLR webhook);
+    - authentication and scopes;
+    - the sandbox (money, the monthly credit, auto-buy, the test-number and top-up-digit tables, the daily cap);
+    - webhooks (environments, the challenge, headers, verification with 5.7's snippets, retries, disabling, the log, rotation);
+    - errors (the families, retrying, and every code generated from the catalogue);
+    - idempotency; rate limits; going live (live accounts have no auto-buy unless set, OQ-36);
+    - **`docs/portal/versioning.md`**, ADR 0015 for developers.
+  - **e. The site:**
+    - **`make docs`** builds `dist/docs/`, plain static files (`dist/` is already ignored):
+      - **`tools/docsite`** renders the guides, changelog and versioning page with **goldmark v1.8.7** (new; 30 Oct, the only new dependency);
+      - a page per error code, where every problem's `type` URL points;
+      - the webhook snippets with their README;
+      - **`openapi.public.yaml` as a download**;
+      - then **Redocly CLI 1.34.5** in Docker renders `reference.html`.
+    - **CI's new `docs` job** uploads the site as an artifact (14 days); hosting comes with staging (8.7). actionlint passes.
+    - **Test** (`docsite_test.go`): the site builds with Redocly in a container; every page it promises exists (each guide, each error code, the reference, the spec, the snippets); **every link inside the site resolves**.
+  - **f. The docs as tests** (`TestGateway_DocsExamples_RunInTheSandbox`):
+    - **a throwaway stack the test starts itself**: identity, accounts, the ledger, contacts, payments, webhooks and messaging, as built binaries, against fresh containers, behind the gateway;
+    - staff set up a KES list price (maker and checker), the account's live money and VASPRO's paybill;
+    - then **every public operation runs its own example** in dependency order, API-client operations with a **sandbox** client's token. Each answer must be a documented one matching its schema (`openapi3filter.ValidateResponse` against the public spec). An example is overridden only where it names something that must exist, a URL or an environment, and each step says so;
+    - **the quickstart runs too:** the SMS to `0700000001` comes back as `message.delivered` at a sandbox endpoint served by the Go snippet's receiver, which verifies every delivery (none refused);
+    - **it fails if a public operation has no step.** All 58 ran, in about a minute; no secret or token in the gateway's log.
+  - **Order of work:**
+    - seen failing first: the public spec's contract tests (internal notes, missing markers), the examples test (four numbers, 27 missing answers), the deprecation unit tests and the report test (build failures), the bus test;
+    - the live run passed on its first run; it was confirmed to run all 58 steps, and the mutations below stand in.
+  - **Mutation-checked:**
+    - a: a staff operation marked portal; `sendMessage` unmarked; a callback marked client;
+    - b: an amount as text; a status outside its enum; a missing answer example;
+    - c: no Sunset header; the call not recorded (the first try didn't compile and was redone); the path's account ignored; a full queue blocking; notices without a session; 5 months allowed; the sink not reading `GATEWAY_EVENTS`; **repeats counted twice (first survived: both copies were in one insert, which ClickHouse already collapses; the repeat now comes in another batch)**;
+    - e and f: an answer the spec doesn't allow (`accepted` dropped from `MessageStatus`); a step left out; the snippet's receiver given the wrong secret; a guide linking a page that isn't there; no error pages.
+  - **`make check`:**
+    - **the first run stopped at lint**: three gosec false positives, two path warnings on files `tools/docsite` writes under its own output folder, and the OAuth flow's `tokenUrl` read as a credential. Each is marked with its reason. gofmt then formatted the Phase 8 files it named; the older `httpx`, `money` and fake object store ones are left alone, as before.
+    - **The second, after staging, was green:** lint 0 issues; 40 runs fresh, 187 from the cache; no container retries.
+    - **gitleaks 8.30.1 then found 46 "leaks", all made-up examples**:
+      - 44 in the built site (`dist/docs`, ignored by git): mostly the webhook snippets' test vectors, which `tools/docsite` had copied with them. The site no longer ships `testdata/`.
+      - one in the generated public spec, whose `# gitleaks:allow` markers don't survive the merge;
+      - one in the idempotency guide's example key, now `$(uuidgen)`.
+      - `.gitleaks.toml` allowlists the generated spec and `dist/` (build output from scanned sources).
+      - The tree then scans clean.
+    - These changes came after the green `make check`: lint (0 issues) and the site test were rerun on them.
+  - **Deployment notes:**
+    - **the gateway may get `GATEWAY_NATS_URL`** to record deprecated calls; `docs/api/gateway.yaml` ships with the specs;
+    - webhooks reads `GATEWAY_EVENTS` once it exists;
+    - the site is CI's `developer-site` artifact until 8.7 hosts it.
+  - **Not in 8.1:** hosting the site (8.7); the deprecation emails (Phase 16) and the `410 Gone` rule (with the first sunset); a staff API for the deprecated-calls report (the console, Phase 10); the frontend's banner (handoff H).
+
+- **8.3 The explorer's API** (your answers of 2 Dec are OQ-40).
+  - **Identity:**
+    - **`createExplorerToken`** (`POST /v1/auth/explorer-tokens`, portal, credentials:read): a token for one of the selected account's **sandbox** clients, without its secret. It's the client's own JWT (scopes, or fewer with `scope`; its IP allowlist), **lasting an hour**, with three more claims: `sid` (the session), `uid` (the user), `via: explorer`. A live client is **AUTH-4016**; another account's, revoked, expired or unknown client VAL-4003. Stored idempotency answers have `access_token` null.
+    - **gRPC `CheckExplorerSession`** (`ExplorerSessionValid`): the user's own session, still signed in, **and the user still has credentials:read in the account**; anything else not valid; an error checking is INTERNAL.
+    - The token exchange and the explorer share `signClientToken`.
+  - **Gateway:**
+    - **an explorer token on every call**: a sandbox one (AUTH-4016 otherwise), and identity says its session holds (AUTH-4010 otherwise, **identity unreachable included**; a resolver that can't ask refuses them all);
+    - forwarded as the client, with **`X-Vaspro-Explorer-User-Id`** (stripped from every incoming request);
+    - **the audit line** now has `client_id` (it never had: authentication set it on a copy of the request audit couldn't see) and, for the explorer, `via` and `explorer_user_id`, through a note in the context.
+    - **CORS:** `GATEWAY_CORS_ORIGINS` (new, comma-separated, exact origins). On every route, before any credential: GET, POST, PUT, PATCH and DELETE; Authorization, Content-Type and Idempotency-Key; **Retry-After, Deprecation, Sunset and Location exposed** (`httpx.CORSConfig.ExposedHeaders`, new); no cookies; preflights cached 10 minutes. None configured, no CORS headers.
+  - **Messaging:**
+    - migration `20261202100000_explorer_user.sql`: `messages.explorer_user_id`, set at insert, never updated, **only on sandbox messages** (a CHECK);
+    - single and batch sends from the explorer record it, refused ones included;
+    - `explorer_user_id` on `Message`.
+  - **Docs:** the authentication guide's explorer section; the changelog.
+  - **Tests:**
+    - **identity:**
+      - `TestExplorerToken`: the claims, verified against the published keys, an hour; fewer scopes, an unknown scope refused; a live client; another account's, unknown, revoked and expired clients;
+      - `TestExplorerSessionValid`: valid, another user, an unknown session, without credentials:read, after removal, after signing out;
+      - the gRPC check's mapping;
+      - `TestOneTimeCredentials` now covers the explorer token (null on replay, never stored), AUTH-4016 and VAL-4003 over HTTP.
+    - **gateway:**
+      - `TestExplorerTokens`: forwarded as the client and marked, the audit line; an ordinary client unmarked with a spoofed mark dropped; a signed-out session, another user's, none at all, a live token, identity down, and a resolver that can't ask all refused, the backend never reached;
+      - `TestGatewayBackends_CORS` (a preflight answered before any credential and never reaching messaging, an unlisted origin, exposed headers, no credentials header, a refusal still carrying CORS) and `TestGatewayBackends_NoCORSByDefault`; the origins setting parsed.
+    - **httpx:** exposed headers only for a listed origin.
+    - **messaging:** `TestExplorer_MessagesRecordWhoSentThem` (single and batch, an ordinary send unmarked, the CHECK, no role can rewrite it).
+    - **The docs run** has 59 operations now, and sends a message with an explorer token through the real gateway and identity, which records `explorer_user_id`.
+  - **Order of work:** every test was seen failing first (build failures for identity, the gateway, httpx and the gateway's CORS); messaging's came with its code.
+  - **Mutation-checked**, 10, each failing its intended tests:
+    - **identity:** a live client's token; access to the account not checked; **another user's session accepted (first survived: that user had no access to the account either, so the account check refused it; the test now makes them a member)**; the token kept for replays;
+    - **gateway:** the session never checked; a live explorer token allowed; a spoofed explorer user kept; Retry-After hidden from pages;
+    - **messaging:** the explorer user not stored; no sandbox-only CHECK.
+    - One first didn't compile and was redone.
+  - **`make check`** (after staging): green first time. Lint 0 issues; 83 runs fresh (identity's proto, the gateway and messaging's schema reach many packages), 144 from the cache; no container retries. `gofmt` then aligned `messaging/api/routes.go`'s constants (whitespace only), and lint was rerun (0 issues). gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+  - **Deployment notes:**
+    - **`GATEWAY_CORS_ORIGINS`** for the portal's origins, when it isn't served from the gateway's own;
+    - identity's proto gained `CheckExplorerSession`: deploy identity before the gateway;
+    - messaging's new migration.
+
+- **8.4 The webhook inspector's API** (your answers of 2 Dec are OQ-41). No new operation: Phase 5's delivery log, extended.
+  - **By environment:** each delivery carries its endpoint's `environment` (on the log's rows, a delivery's detail, a replay and a test event), and the log takes `environment=live|sandbox`, both when left out. This is the developer's sandbox history; ClickHouse's business reports stay live only (8.2d).
+  - **Each row's `last_attempt`** (attempt, start, duration, outcome, status), read for the page in one query.
+  - **The change feed** (polling, as you chose):
+    - migration `20261202110000_inspector.sql`: `deliveries.change_xid`, **stamped by a trigger with the writing transaction's ID** on every insert and update;
+    - every page of the log answers a **`changes_cursor`**: the snapshot's xmin, read before the rows;
+    - **`changed_since=<cursor>`** answers the deliveries stamped from there on, in stamp order, with the log's filters, `more` when a page is full (and a position inside it), and the next cursor;
+    - **a transaction still open when the client reads has an ID at or above that xmin, so its rows come in a later poll: none is missed.** A delivery may come twice; the guide says to keep the latest. A long transaction anywhere holds the xmin back, so polls repeat rows until it ends (data model §9);
+    - `changed_since` with `cursor` is VAL-4000, and so is a cursor the log didn't give.
+  - **Retention** (enforced; §9 had it as a proposal):
+    - an attempt's answer (body and headers) is **cleared 30 days after it started**, keeping its status, outcome, timing and request headers, with `trimmed_at` (a CHECK ties them; `trimmed_at` on the API);
+    - **a finished delivery and its attempts are deleted 90 days after `completed_at`**, an original only once no replay refers to it (the sweep repeats until nothing is due, so a replay and its original go together). **Pending deliveries are never deleted.** Both count by the app's clock (`created_at` is the database's);
+    - `webhooks_system` gets DELETE on deliveries and attempts and UPDATE on the four answer columns, with their policies. **The service itself still deletes nothing there**;
+    - `SweepDeliveryLog` runs at startup and every **`WEBHOOKS_RETENTION_INTERVAL` (1h)** in batches of 1,000, on every replica (`SKIP LOCKED`). **New settings:** `WEBHOOKS_ATTEMPT_BODY_RETENTION` (720h), `WEBHOOKS_DELIVERY_RETENTION` (2160h; never shorter than the first).
+  - **App:** `ListDeliveries` now answers a `DeliveryPage` (rows, the next page, the changes cursor); `DeliveryChanges` is the feed.
+  - **Docs:** the operation's description (polling every 2 to 5 seconds, repeats, retention); the webhooks guide; the changelog; data model §9 (the feed, retention, who deletes); ROADMAP 8.2, 8.3 and 8.4 ticked (**8.2's and 8.3's boxes had been left unticked**).
+  - **Tests:**
+    - **`TestDeliveryLog_ByEnvironment`:** sandbox, live and both, each row saying which; an unknown environment refused; a detail's and a replay's environment.
+    - **`TestDeliveryLog_LatestAttempt`:** a 500-then-200 delivery's latest attempt is the second; one never attempted has none.
+    - **`TestDeliveryChanges`:** nothing new, nothing back; a new delivery, then its move with its attempt; another account's never; filtered by environment; **5 changes in pages of 2: more, more, done, each once**; **a write still open when the client polled arrives in the next poll**; **a write committed between the feed's two reads arrives in that poll or the next** (a test-only hook, `app.SetFeedHook`, commits it there); refusals (a bad cursor, a page cursor, 101 rows, a stranger), a reader allowed.
+    - **`TestDeliveryLogRetention`:** nothing a second before 30 days; at 30 days the answer cleared with status, outcome and request headers kept; not again; **an original kept while a replay sent 60 days on refers to it**, nothing a second before 90 days; the pending delivery kept; **at 150 days the replay and then its original deleted with their attempts, in one sweep**; the service can't delete or trim.
+    - **API:** the flow reads the live log's row (environment, latest attempt), an empty sandbox log, then a poll with nothing and a poll with the next test event; 3 more refusals.
+    - **service:** 3 bad retention settings.
+    - **The docs' live run** validates the new answers against the public spec (59 operations).
+  - **Order of work:** the app tests were written before the code but first run after it, and passed; the API and service tests came with their code. The mutations stand in.
+  - **Mutation-checked**, 12, each failing its intended tests:
+    - **the log:** the environment filter ignored; an unknown environment allowed; the earliest attempt shown as the latest;
+    - **the feed:** updates not stamped; the next poll starting after the newest row seen rather than at the xmin; a full page not continued; `changed_since` with `cursor` allowed; **the horizon read after the rows (first survived: no test committed a write between the two reads, which is exactly when that order skips it for good; the hook's test was added and now fails it)**;
+    - **retention:** trimmed a second early; an original deleted while its replay refers to it; the delete not repeated; pending deliveries deleted.
+  - **`make check`** (after staging): green first time. Lint 0 issues; 19 runs fresh, 210 from the cache; no container retries. gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+  - **Deployment notes:**
+    - webhooks' new migration; the retention settings have defaults;
+    - **the first sweep after deploying deletes deliveries finished more than 90 days ago, and clears answers older than 30**.
+  - **Not in 8.4:** the inspector's screen (H, the frontend team); server-sent events (polling chosen); retention of ClickHouse's events.
+
+- **8.5 The go-live checklist's API** (your answers of 2 Dec are OQ-42).
+  - **The rules** (`accounts/domain/golive.go`): four items, all required, in order:
+    - `kyc_tier`: Starter or above (an unknown tier isn't);
+    - `first_topup`: a real live top-up;
+    - `sender_id`: done, on VASPRO's shared sender ID (the client's own are Phase 12);
+    - `callback_url`: a live webhook endpoint that has passed its challenge.
+    - Plus a notice: **live wallets have no auto-buy rule unless the client sets one** (OQ-36).
+  - **The ledger:** **`HasLiveTopup`** (app, query and gRPC): a `topup` credited to the tenant's **live** main wallet, from M-Pesa or out of suspense. **A staff dev top-up counts only where `LEDGER_DEV_TOPUPS` is on**, so the dev server can be taken live; sandbox (XTS) top-ups never count.
+  - **Webhooks' first gRPC API** (`proto/webhooks/v1`, `internal/webhooks/grpc`): **`HasVerifiedEndpoint(tenant, environment)`**: active, verified and not deleted. **New setting `WEBHOOKS_GRPC_ADDR` (`:9094`)**, served by `Run` beside HTTP.
+  - **Accounts:**
+    - **`getGoLiveChecklist`** (`GET /v1/accounts/tenants/{id}/go-live`, portal, account:read): `complete`, the four items with what each means or what to do, and the notices;
+    - **gRPC `CheckGoLive`** for identity, with no user: complete, or what's missing. An unknown account NOT_FOUND; **the ledger or webhooks unreachable UNAVAILABLE**;
+    - **worked out on every read**: the tier from its own row, and the ledger and webhooks asked at once (`adapters.GRPCGoLive`). Either failing fails the checklist; it never says done on a guess;
+    - **new required settings `ACCOUNTS_LEDGER_GRPC_ADDR` and `ACCOUNTS_WEBHOOKS_GRPC_ADDR`**, dialled lazily.
+  - **Identity:** **creating a live API client asks accounts first**: incomplete is **AUTH-4027** (new, 403), its detail naming what's still to do; accounts unreachable refuses (SYS-9000). **Sandbox clients never wait for it; existing live clients keep working, and rotating their secrets isn't gated.** No staff override.
+  - **Fake** `tools/fakes/golive`; `tenantaccess` gains `GoLiveMissing` and `GoLiveFailWith` (an account not set is complete, so earlier tests are unchanged).
+  - **Isolation test:** accounts' `golive.go` has its row (internal). It failed until it did.
+  - **Docs:** the going-live guide (the four items and AUTH-4027); the changelog; ROADMAP 8.5 ticked.
+  - **Tests:**
+    - **ledger:** `TestHasLiveTopup` (nothing; a sandbox top-up, with dev top-ups off or on; a dev top-up with dev top-ups off and on; M-Pesa; out of suspense; another account's not counting) and over gRPC.
+    - **webhooks:** `TestHasVerifiedEndpoint` (sandbox only, pending, verified, another account's, disabled, deleted, an unknown environment) and over gRPC.
+    - **accounts:** the rules (7 cases, the sender ID always done); **`TestGoLiveChecklist`** (a new account missing three, on Starter two, done; the dashboard's and identity's answers always equal; a reader; a stranger and an unknown account; a source down failing both); `CheckGoLive` over gRPC (missing, done, NOT_FOUND, INVALID_ARGUMENT, UNAVAILABLE).
+    - **identity:** `TestCreateApiClient_LiveNeedsTheGoLiveChecklist` (refused naming both items, nothing created; sandbox not gated; an existing live client's rotation; complete then allowed; accounts down refused).
+    - **The docs run, through the real services**: the checklist reports `kyc_tier` and `callback_url` missing (the staff dev top-up counts there), and a live client is AUTH-4027 naming `callback_url`, identity asking accounts asking the ledger and webhooks. 60 operations.
+  - **Order of work:** every test was seen failing first (build failures) except the gRPC tests and the docs run's checks, which came with their code; the mutations stand in.
+  - **Mutation-checked**, 14, 13 failing their intended tests:
+    - **ledger:** dev top-ups always counting (the first try didn't compile and was redone); **sandbox wallets counting (first survived: a sandbox top-up also comes from the sandbox rail, which the dev top-up rule already leaves out, so it only shows with dev top-ups on; the test now asks with them on too)**;
+    - **webhooks:** a pending, a sandbox-for-live or a deleted endpoint counting;
+    - **accounts:** the sandbox tier passing; an unknown tier passing; the endpoint never asked; a source's error ignored; a source down answered INTERNAL rather than UNAVAILABLE;
+    - **identity:** live clients not gated; sandbox clients gated too; accounts down allowing.
+    - **One equivalent mutant survived:** the query's own tenant filter removed. It runs in the account's transaction, where row-level security already hides every other account's postings; the filter stays as a second guard.
+  - **`make check`** (after staging): green first time. Lint 0 issues; 121 runs fresh (AUTH-4027 reaches every package that imports `problem`, and three protos changed), 110 from the cache; no container retries. `go mod tidy` moved no version: against the last commit, `go.mod` lists 8.1's goldmark and lists excelize as a direct dependency (contacts has imported it directly since 6.2; it was marked indirect). gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+  - **Deployment notes:**
+    - **accounts needs `ACCOUNTS_LEDGER_GRPC_ADDR` and `ACCOUNTS_WEBHOOKS_GRPC_ADDR`**; webhooks serves gRPC on `WEBHOOKS_GRPC_ADDR`, reachable only from VASPRO services;
+    - proto changes in accounts, the ledger and webhooks: deploy the ledger and webhooks, then accounts, then identity;
+    - **on the dev server, `LEDGER_DEV_TOPUPS=true` lets a staff dev top-up count as the first top-up.**
+  - **Not in 8.5:** the checklist's screen (H); client sender IDs (Phase 12); a staff override.
+
+- **8.6 The SDKs, the portal's TypeScript client and the Postman collection** (your answers of 2 Dec are OQ-43).
+  - **The SDKs' spec:** `tools/publicspec -only client` writes the API-key operations alone (16, the token exchange included), with no portal tag group, to `dist/sdks/openapi.client.yaml`.
+  - **`make sdks`** (`sdks/generate.sh`): **OpenAPI Generator v7.27.0** in Docker (v7.28.0 is six days old) from `sdks/config/<lang>.yaml`:
+    - Go (`github.com/vaspro/vaspro-go`, package `vaspro`), PHP (`vaspro/vaspro-php`), Node (`@vaspro/sdk`, typescript-fetch), Python (`vaspro`) and Java (`io.vaspro:vaspro-java`, java.net.http);
+    - its 3.1 support is "beta": the generated code builds in all five, and the smoke tests run it;
+    - each SDK's version is the spec's (`1`).
+  - **A hand-written token helper in each** (`sdks/helpers/<lang>/`, copied in): it exchanges the client's ID and secret and **renews the token a minute before it expires**:
+    - Go: an `oauth2.TokenSource` for `ContextOAuth2` (kept as `token.go.in`, so the main module never builds it alone: **found when `go build ./...` failed on it**);
+    - PHP: `TokenSource->configuration()`;
+    - Node: `tokenConfiguration` (a token function the generated client asks on every call);
+    - Python: `TokenConfiguration` (a property the client reads on every request);
+    - Java: a request interceptor.
+    - Each SDK also ships `VASPRO.md` (authenticating, idempotency, errors, and the webhook snippets).
+  - **`make gen-ts`** (`clients/ts`, built in `dist/ts`): **openapi-typescript 7.13.0** types the whole public spec, portal operations included, and **openapi-fetch 0.17.0** gives `createVasproClient(baseUrl, token)` (a token or a function, as a bearer on every call); typescript 5.9.3. **`dist/` ships `schema.d.ts` beside `index.d.ts`**: tsc doesn't emit it, and without it the package's types wouldn't resolve.
+  - **`make postman`:** openapi-to-postmanv2 6.4.3 (6.4.4 onwards are under two weeks old): **all 60 public operations, foldered like the reference**.
+  - **Nothing generated is committed**: all of it goes to `dist/`. **CI's new `sdks` job** uploads the SDKs, the client and the collection as the `sdks` artifact (14 days). actionlint passes.
+  - **The smoke tests** (`test/contract/sdks_test.go`, in `make test-contract`):
+    - the test generates everything from the specs as they are, and checks the TypeScript client's declaration files are there;
+    - **Prism 5.15.10** serves the public spec on a Docker network. It's started single-process, since its multi-process start fails in its own image, and as amd64 (its only build). **The test first checks the mock is a fair test**: a good send 202, **no token 401, a purpose the spec doesn't allow 422, no Idempotency-Key 422**;
+    - then each SDK, in its language's official image (golang 1.26.11, composer 2.11.1, node 22.23.5, python 3.13.18, maven 3.9.16 on Temurin 21), installs its dependencies, gets a token through its helper, sends an SMS to +254700000001 and reads it back. The TypeScript client reads the go-live checklist with a session token and sends with a client token;
+    - **about 3.5 minutes**, mostly Java's and Python's installs, which pull from the package registries.
+  - **`TestClientSpec_HasExactlyTheAPIKeyOperations`:** the SDKs' spec has exactly the operations marked client.
+  - **Order of work:** each generator was run and its output built in its image before the smoke programs were written; the smoke tests then failed on the test's own setup (Prism's start, where testcontainers puts a folder, the default one-minute wait) and on the Node helper using `Promise.finally`, which the generated SDK's compile target lacks, before passing. The mutations stand in for the helpers.
+  - **Mutation-checked**, 8, each failing its intended tests: each of the five helpers not putting its token on the call (Prism's 401); the TypeScript client without its token; its build not shipping `schema.d.ts`; the SDKs' spec taking the portal operations too.
+  - **`make check`** (after staging): green first time. Lint 0 issues; 7 runs fresh (`test/contract` 228s with the smoke tests), 224 from the cache; no container retries. gitleaks 8.30.1 through Docker, from the repository root, found no leaks.
+  - **Still open (OQ-43):** the package names and registry accounts (npm, PyPI, Packagist, Maven Central, the Go module path) to publish them.
+  - **Not in 8.6:** publishing; webhook verification inside the SDKs (the snippets stay the one copy, linked from `VASPRO.md`).
+
+- **8.7 The first staging environment** (your answers of 3 Dec are OQ-44; **ADR 0016**, OD-02's default made a decision). Images, manifests, a compose profile and a runbook. **Deploying to a cluster waits for one.** Eight services exist today, so the manifests have eight, not fifteen.
+  - **Images** (`deploy/docker/Dockerfile`, `make images`):
+    - one per command (the eight services, `vaspro-migrate`, and `vaspro-cli` from `tools/vaspro`), 26 to 56 MB;
+    - static Go 1.26.11 on **distroless static nonroot, pinned by digest**;
+    - the packs, the API specs and the migrations under `/app`.
+  - **`cmd/vaspro-migrate`:** every schema's migrations in one database, each with its own goose table (`public.goose_<schema>`), and ClickHouse's. Then **a login role per service** (`vaspro_<schema>`, its password from the environment): its service role, or for identity and accounts their tables and narrow roles **without inheritance**. **No service connects as the owner.** Statements are built by the database (`format` with `%I`/`%L`). Safe to run again.
+  - **Kubernetes** (`deploy/k8s`):
+    - **the base:** a Deployment and Service per service, settings in a generated ConfigMap, a Secret by name, `/readyz` and `/healthz` probes, not root, a read-only filesystem, no escalation, no capabilities, no service-account token; the migrations Job;
+    - **the staging overlay:** namespace `vaspro-staging`, the GHCR images (tag `main`, or a commit's), staging's settings (Mailpit, dev top-ups on, Daraja's sandbox, CORS for the portal), single-replica Postgres, Redis, NATS, ClickHouse, SeaweedFS, ClamAV and Mailpit, and the gateway's Ingress;
+    - **the host is a stand-in** (`*.staging.example.invalid`) until staging has one;
+    - **no Secret in the repo.** Each Deployment declares its Secret's keys (`vaspro.io/secret-keys`). Safaricom's callback ranges and the engine's report ranges are among them: not secret, but not ours to know;
+    - **`make staging-check`:** kustomize 5.8.3 and kubeconform 0.8.0 against Kubernetes 1.31, in Docker: 41 resources valid.
+  - **The compose staging profile** (`deploy/compose/staging.yml`, used with the stack's own file):
+    - the migrations, then the eight services from their images, each `/readyz` on 127.0.0.1;
+    - `make staging-env` writes fresh keys and passwords to `dist/` (never committed);
+    - the stack's host ports are now variables (defaults unchanged), so a copy can run beside a dev stack;
+    - **kept in its own file** after a first try in `docker-compose.yml` broke plain `make up`: compose checks every variable in a file, whatever the profile.
+  - **CI:**
+    - **security:** the trivy step now scans every image (`aquasec/trivy:0.76.2`; HIGH or CRITICAL with a fix fails it). **It had scanned nothing**: it looked for Dockerfiles under `cmd/`, which never existed, and installed trivy from an unpinned script;
+    - **build:** `make images`; **from main only, pushed to GHCR** tagged with the commit and `main`, with the job's own token (`packages: write`);
+    - **staging (new):** `make staging-check` and `make test-staging`.
+    - actionlint passes.
+  - **Found by the scan: go-jose v4.1.4 (through go-oidc, identity's Google sign-in) had a HIGH denial of service (CVE-2026-116587); bumped to v4.1.6** (14 Oct). Nothing else moved; identity's Google tests pass, and the rebuilt images scan clean.
+  - **`docs/runbooks/staging.md`:**
+    - every Secret and its keys, and how to make them from the secrets manager;
+    - the host, deploying, releases and rolling back;
+    - the first steps (staff, the sandbox paybill through `vaspro-cli`), checking it;
+    - what isn't there yet.
+  - **Tests:**
+    - **`TestMigrate_AllSchemasAndTheirLoginRoles`** (real Postgres and ClickHouse): all schemas twice; each login role signs in, owns nothing, reads its own outbox and **not another schema**; **only its service role inherited**; a missing password stops it, naming the schema.
+    - **`TestStagingManifests`** (contract): the overlay validates; every service from GHCR, not root, read-only, with its `/readyz`; no Secret; **every setting a service requires (`env:"…,required"` in its code) is in its ConfigMap or its Secret's keys, and the runbook names every key**; the Job, the infrastructure and the Ingress.
+    - **`TestStagingProfile_StartsAndServes`** (`make test-staging`, an isolated copy on free ports):
+      - every service ready from its image as its own login role;
+      - **a person signs up (the code read from Mailpit), sets a password, signs in through the gateway, creates an account and reads its go-live checklist** (accounts to the ledger and webhooks over gRPC);
+      - about a minute once the images are built.
+  - **Order of work:** the migration test was seen failing first (a build failure) and passed with the code; the manifests and profile tests came with them, so the mutations stand in. The start test passed on its first run.
+  - **Mutation-checked**, 9, each failing its intended tests:
+    - **migrations:** narrow roles inherited; one goose table for every schema; the service role not granted; passwords not required;
+    - **manifests:** a required setting left out; a writable root filesystem; a Secret key the runbook doesn't name; an image not from GHCR;
+    - **the compose profile:** the gateway missing a backend's address.
+  - **`make check`** (after staging, with H): green first time. Lint 0 issues; 25 runs fresh (`test/contract` with the manifests' test, `cmd/vaspro-migrate`, and identity's packages after the go-jose bump), 207 from the cache; no container retries. gitleaks 8.30.1 through Docker, from the repository root, found no leaks. `make test-staging` and `make staging-check` passed separately (above).
+  - **Not in 8.7:** a cluster to deploy to, and staging's host; Secrets by an operator (External Secrets), network policies, mTLS, replicas and managed infrastructure (Phase 17); observability (Phase 16).
+
+- **H The frontend handoff** (`docs/frontend/portal-handoff.md`). Docs only.
+  - **Calling the API:** the generated client (`make gen-ts`); sign-in staying in `identity.yaml` (**not in the public spec, so not in that client**: the frontend generates its types from identity's spec if the portal shares the dashboard's sign-in); the session token; the selected account; an Idempotency-Key per action, reused on retry; problems by `code` with their pages, and AUTH-4012's step-up, AUTH-4024 and RATE-4290's `Retry-After`; CORS by configured origin; minor units.
+  - **Everywhere:** the deprecation banner from `listNotices` and the `Deprecation`/`Sunset` headers.
+  - **Per screen**, with the operations each calls, what it must show and must never do:
+    - **sandbox keys:** the secret shown once, `null` on a retry;
+    - **the explorer:** the hour-long token tied to the session; sandbox only; the request and answer shown; `explorer_user_id`; **the reserved-number and top-up-digit tables** from `packs/ke/sandbox.yaml`;
+    - **the sandbox wallet:** **"KES (test)" with a badge, never "XTS"**; the monthly credit and `sandbox_credit_resets_at`; auto-buy (on in sandbox, **off in live unless set**) and `auto_buy` on messages;
+    - **the webhook inspector:** the polling recipe (`changes_cursor`, `changed_since` every 2–5 seconds, at once while `more`, merge by ID); the detail, `trimmed_at`, replays;
+    - **the go-live checklist:** each item and where it links, the notices, live credentials when complete (AUTH-4027 before).
+  - **Phase 8's exit gate** stays open: the backend's flow runs in the docs run, and ROADMAP's phase tests now cite their evidence.
