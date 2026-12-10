@@ -1,6 +1,6 @@
 # Dev environment
 
-A shared environment where testers exercise the APIs and the frontend team builds against them. It runs what's built so far: **identity**, **accounts**, the **ledger**, **payments**, **webhooks**, **contacts** and **messaging** behind the **gateway**, with a fake KYC vendor, ClickHouse for webhooks' reports and an empty RabbitMQ standing in for the SMS engine's broker, on a private Docker network.
+A shared environment where testers exercise the APIs and the frontend team builds against them. It runs what's built so far: **identity**, **accounts**, the **ledger**, **payments**, **webhooks**, **contacts**, **messaging**, **billing** and **applications** behind the **gateway**, with a fake KYC vendor, ClickHouse for webhooks' reports and an empty RabbitMQ standing in for the SMS engine's broker, on a private Docker network.
 
 Only three ports are published, all on the host's loopback:
 
@@ -155,6 +155,7 @@ Nothing else is published. Everything else is reachable only on the `vaspro-dev`
 | contacts | `contacts:8086` HTTP, `contacts:9093` gRPC | Contacts, groups, segments, imports, consent, preference pages (`/p/`) |
 | messaging | `messaging:8087` HTTP | SMS sends, campaigns, the timeline, delivery reports (`/v1/messaging/dlr/`) |
 | billing | `billing:8088` HTTP, `billing:9095` gRPC | Billing profiles, plans, subscriptions, invoices, credit notes, dunning; Pay now links (payments asks it over gRPC) |
+| applications | `applications:8089` HTTP | Sender IDs, shortcodes and USSD codes: the client's wizard, staff's console APIs, notifications |
 | gotenberg | `gotenberg:3000` | Renders billing's invoice PDFs |
 | rabbitmq | `rabbitmq:5672` | Messaging's broker stand-in; none of the engine's exchanges (see "Messaging") |
 | clickhouse | `clickhouse:9000` | Every event, for webhooks' reports |
@@ -189,14 +190,14 @@ Compose enforces it with `depends_on`:
 
 1. postgres, redis, nats, rabbitmq, object-storage, clamav, clickhouse, mailpit and gotenberg become healthy;
 2. `db-setup` runs once and must exit 0;
-3. identity, accounts, ledger, payments, webhooks, contacts and messaging start; each waits for its own infrastructure and reports ready; billing starts once identity, accounts and the ledger are ready;
-4. the gateway starts once all eight are ready, and the kyc-vendor starts alongside it.
+3. identity, accounts, ledger, payments, webhooks, contacts and messaging start; each waits for its own infrastructure and reports ready; billing starts once identity, accounts and the ledger are ready; applications once identity, accounts and billing are;
+4. the gateway starts once all nine are ready, and the kyc-vendor starts alongside it.
 
 Identity and accounts dial each other's gRPC lazily, so neither waits for the other; payments, webhooks, contacts and messaging dial theirs lazily too, and so does accounts' go-live checklist (the ledger and webhooks). Webhooks waits for each service's event stream to exist, retrying, so start order doesn't matter there. The host's nginx is independent and only needs the two loopback ports.
 
 ## Database
 
-`db-setup` runs as the PostgreSQL superuser and can be run again safely. For each of `identity`, `accounts`, `ledger`, `payments`, `webhooks`, `contacts`, `messaging` and `billing`, it creates:
+`db-setup` runs as the PostgreSQL superuser and can be run again safely. For each of `identity`, `accounts`, `ledger`, `payments`, `webhooks`, `contacts`, `messaging`, `billing` and `applications`, it creates:
 
 - `<svc>_owner`: runs the goose migrations, so it owns the schema and its tables. It has `CREATEROLE`, because the migrations create their own narrow roles, and `BYPASSRLS`, because migrations seed rows no tenant may write (accounts' built-in roles). Nothing else connects as it.
 - `<svc>_app`: the service's login role. It owns nothing, so row-level security and the ledger's grants bind it.
@@ -378,7 +379,7 @@ SMS sends, batches, campaigns and each message's timeline are under `/v1/messagi
 Billing (Phase 9) is under `/v1/billing/tenants/{tenantId}/` for clients (a dashboard session) and `/v1/billing/staff/` for staff.
 
 - **Profiles** are made from `tenant.created`, so every account created here gets one (billing day 1, KE's payment terms of 7 days).
-- **The daily run** bills due assets and subscriptions at `BILLING_RUN_AT` (21:30 UTC, 00:30 Nairobi). Assets come from staff for now (`POST /v1/billing/staff/assets`): Applications and USSD, which will announce them, are later phases.
+- **The daily run** bills due assets and subscriptions at `BILLING_RUN_AT` (21:30 UTC, 00:30 Nairobi). Assets come from applications once a paid code goes live (Phase 10), and from staff (`POST /v1/billing/staff/assets`); USSD is Phase 11.
 - **Paying:** auto-pay from the main wallet (a dev top-up funds it), and **Pay now** links, served by payments' checkout through M-Pesa's sandbox (the same Daraja set-up as top-ups, "Payments"). Card payments are off: no card provider is configured here.
 - **Emails** (invoices, credit notes, dunning reminders) go to Mailpit, from `BILLING_EMAIL_FROM`.
 - **eTIMS is off until you have KRA's sandbox credentials.** Kenya's pack requires eTIMS, so until then **every Kenyan rental, one-off and usage invoice stays "issued, pending eTIMS": it is never emailed, never falls due and is never dunned.** Top-up requests don't need eTIMS and are delivered. To turn it on:
@@ -386,8 +387,19 @@ Billing (Phase 9) is under `/v1/billing/tenants/{tenantId}/` for clients (a dash
   2. initialise VASPRO's sandbox device (staff only): `$DC run --rm vaspro billing etims-init -by <staff email> -country KE -tin <sandbox PIN> -branch 00 -serial <sandbox device serial>`;
   3. **KE's KRA item codes must be real**: they're null in `packs/ke/pack.yaml` until finance supplies them, and an invoice line without one fails eTIMS (`alert=billing_etims_failed`), visible to staff at `GET /v1/billing/staff/etims-failures`.
   Once KRA accepts an invoice, its PDF (with KRA's number, signature and QR code) is rendered by Gotenberg, stored sealed in the `billing-documents` bucket, and emailed with a Pay now link; it then falls due 7 days on and dunning starts.
-- **Its log** warns once a minute that `APPLICATIONS_EVENTS` and `USSD_EVENTS` don't exist (`can't consume a stream yet`): Applications and USSD, which publish billable assets, are Phases 10 and 11. Harmless; it stops once they exist.
+- **Its log** warns once a minute that `USSD_EVENTS` doesn't exist (`can't consume a stream yet`): USSD, which publishes billable assets, is Phase 11. Harmless; it stops once it exists.
 - **Secrets:** `BILLING_ETIMS_KMS_KEY` (seals KRA's device key) and `BILLING_DOCUMENTS_KMS_KEY` (seals the PDFs), made by `dev-secrets.sh --add-missing`.
+
+## Applications
+
+Applications (Phase 10) is under `/v1/applications/` for clients (a dashboard session or an API client) and `/v1/applications/staff/` for staff (a dashboard session, after `make dev-staff`). The staff console's screens are the frontend team's (`docs/frontend/console-handoff.md`); testers use the API.
+
+- **A sender ID, shortcode or USSD code** is drafted, given its networks and KYB documents (an account's documents, by ID), and submitted; staff move it on from their queue: options for a code, applying, the document checklist (every line verified before approval), approve or reject.
+- **KE's values are placeholders** (networks, documents, the 7-day payment window, SLAs) until ops and finance confirm them (`packs/ke/pack.yaml`).
+- **Paying:** approval with a setup fee asks billing for a one-off invoice; Kenya's needs eTIMS, so **until eTIMS is on (see "Billing") an approved code waits in `approved_awaiting_payment` and never goes live.** A code with no setup fee is live at once and billing bills its monthly fee.
+- **Sandbox applications** move through every state on their own in seconds, with no invoice.
+- **Emails** (status changes a client must act on) go to Mailpit, from `APPLICATIONS_EMAIL_FROM`; their links open `APPLICATIONS_DASHBOARD_URL` (`http://localhost:5173` unless set).
+- **Operator batches'** CSV columns are a placeholder until ops give each operator's format.
 
 ## The developer portal's APIs (Phase 8)
 

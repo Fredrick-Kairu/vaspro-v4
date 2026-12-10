@@ -1,5 +1,5 @@
 # Dev environment: identity, accounts, the ledger, payments, webhooks,
-# contacts, messaging and billing behind the gateway, on a private network, for testers and the
+# contacts, messaging, billing and applications behind the gateway, on a private network, for testers and the
 # frontend team. Only three ports are published, on loopback: the gateway,
 # Mailpit's web UI, and object storage for browsers' signed uploads
 # (contacts' imports). The host's own nginx serves them on the API and
@@ -442,8 +442,8 @@ services:
       BILLING_OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-vaspro-local-secret}
       BILLING_OBJECT_STORAGE_BUCKET: ${BILLING_OBJECT_STORAGE_BUCKET:-billing-documents}
       BILLING_DOCUMENTS_KMS_KEY: ${BILLING_DOCUMENTS_KMS_KEY:?run deploy/compose/dev-secrets.sh --add-missing}
-      # Applications' and USSD's streams don't exist until Phases 10-11;
-      # billing retries them, once a minute here rather than every 5s.
+      # USSD's stream doesn't exist until Phase 11 (applications' does
+      # from Phase 10); billing retries it, once a minute here rather than every 5s.
       BILLING_STREAM_RETRY: ${BILLING_STREAM_RETRY:-1m}
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8088/readyz || exit 1"]
@@ -457,6 +457,32 @@ services:
       identity: { condition: service_healthy }
       accounts: { condition: service_healthy }
       ledger: { condition: service_healthy }
+
+  applications:
+    <<: *service
+    image: vaspro-dev/applications
+    build: { context: ../.., dockerfile: deploy/docker/applications.Dockerfile }
+    environment:
+      APPLICATIONS_DATABASE_URL: postgres://applications_app:${APPLICATIONS_DB_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}@postgres:5432/${POSTGRES_DB:-vaspro}?sslmode=disable&search_path=applications,public
+      APPLICATIONS_HTTP_ADDR: ${APPLICATIONS_HTTP_ADDR:-:8089}
+      APPLICATIONS_NATS_URL: ${APPLICATIONS_NATS_URL:-nats://nats:4222}
+      APPLICATIONS_ACCOUNTS_GRPC_ADDR: ${APPLICATIONS_ACCOUNTS_GRPC_ADDR:-accounts:9091}
+      APPLICATIONS_IDENTITY_GRPC_ADDR: ${APPLICATIONS_IDENTITY_GRPC_ADDR:-identity:9090}
+      APPLICATIONS_BILLING_GRPC_ADDR: ${APPLICATIONS_BILLING_GRPC_ADDR:-billing:9095}
+      APPLICATIONS_PACKS_DIR: ${APPLICATIONS_PACKS_DIR:-packs}
+      APPLICATIONS_SMTP_ADDR: ${APPLICATIONS_SMTP_ADDR:-mailpit:1025}
+      APPLICATIONS_EMAIL_FROM: ${APPLICATIONS_EMAIL_FROM:-applications@vaspro.io}
+      APPLICATIONS_DASHBOARD_URL: ${APPLICATIONS_DASHBOARD_URL:-http://localhost:5173}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8089/readyz || exit 1"]
+      <<: *readyz-timing
+    depends_on:
+      db-setup: { condition: service_completed_successfully }
+      nats: { condition: service_healthy }
+      mailpit: { condition: service_healthy }
+      identity: { condition: service_healthy }
+      accounts: { condition: service_healthy }
+      billing: { condition: service_healthy }
 
   gateway:
     <<: *service
@@ -473,6 +499,7 @@ services:
       GATEWAY_CONTACTS_BASE_URL: ${GATEWAY_CONTACTS_BASE_URL:-http://contacts:8086}
       GATEWAY_MESSAGING_BASE_URL: ${GATEWAY_MESSAGING_BASE_URL:-http://messaging:8087}
       GATEWAY_BILLING_BASE_URL: ${GATEWAY_BILLING_BASE_URL:-http://billing:8088}
+      GATEWAY_APPLICATIONS_BASE_URL: ${GATEWAY_APPLICATIONS_BASE_URL:-http://applications:8089}
       GATEWAY_NATS_URL: ${GATEWAY_NATS_URL:-nats://nats:4222}
       GATEWAY_REDIS_URL: ${GATEWAY_REDIS_URL:-redis://redis:6379/1}
       # The .env keeps its name from before Phase 8; the gateway reads it as GATEWAY_CORS_ORIGINS.
@@ -494,6 +521,7 @@ services:
       contacts: { condition: service_healthy }
       messaging: { condition: service_healthy }
       billing: { condition: service_healthy }
+      applications: { condition: service_healthy }
 
   # --- Fakes and tools -------------------------------------------------------
 

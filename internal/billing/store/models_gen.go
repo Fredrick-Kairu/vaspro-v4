@@ -214,7 +214,7 @@ type BillingCreditNote struct {
 	Status              string             `json:"status"`
 	EtimsStatus         pgtype.Text        `json:"etims_status"`
 	EtimsNumber         pgtype.Text        `json:"etims_number"`
-	CreatedBy           uuid.UUID          `json:"created_by"`
+	CreatedBy           pgtype.UUID        `json:"created_by"`
 	ApprovedBy          pgtype.UUID        `json:"approved_by"`
 	IssuedAt            pgtype.Timestamptz `json:"issued_at"`
 	ReceivableMinor     int64              `json:"receivable_minor"`
@@ -232,6 +232,7 @@ type BillingCreditNote struct {
 	DeliveredAt         pgtype.Timestamptz `json:"delivered_at"`
 	CreatedAt           time.Time          `json:"created_at"`
 	Version             int64              `json:"version"`
+	RaisedBy            string             `json:"raised_by"`
 }
 
 type BillingCreditNoteLine struct {
@@ -328,6 +329,7 @@ type BillingInvoice struct {
 	PreV4               bool                 `json:"pre_v4"`
 	CreatedAt           time.Time            `json:"created_at"`
 	Version             int64                `json:"version"`
+	PaymentTermsDays    pgtype.Int2          `json:"payment_terms_days"`
 }
 
 type BillingInvoiceLine struct {

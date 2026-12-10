@@ -22,7 +22,7 @@
 # never printed.
 set -eu
 
-SERVICES="identity accounts ledger payments webhooks contacts messaging billing"
+SERVICES="identity accounts ledger payments webhooks contacts messaging billing applications"
 MIGRATIONS_DIR="${MIGRATIONS_DIR:-/app/migrations}"
 
 for svc in $SERVICES; do
@@ -108,6 +108,9 @@ GRANT contacts_service TO contacts_app;
 GRANT messaging_service TO messaging_app;
 -- Billing (task 9.1): billing_service reaches billing_system itself.
 GRANT billing_service TO billing_app;
+-- Applications (task 10.1): applications_service reaches
+-- applications_system itself.
+GRANT applications_service TO applications_app;
 SQL
 
 echo "db-setup: dev-only sandbox SMS"

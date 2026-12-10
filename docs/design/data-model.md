@@ -89,7 +89,7 @@ Each of the 14 services owns one schema; only high-volume event data and short-l
 | Messaging orchestrator | `messaging` | Message requests, campaigns, routes, client limits, MT subscriptions | ClickHouse: per-message events; Redis: limit counters | Part 3 |
 | USSD gateway | `ussd` | Codes, apps, menu versions | Redis: live sessions; ClickHouse: session events | Part 3 |
 | Contacts and consent | `contacts` | Contacts, groups, consents, suppression lists | — | Part 3 |
-| Applications | `applications` | Applications, per-network items, MNO options, ops tickets | Object storage | Part 3 |
+| Applications | `applications` | Applications, per-network items, MNO options, ops tickets | Object storage | Part 3: section 13 |
 | Verify and lookup | `verify` | Verifications, lookups | Redis | Part 4 |
 | Journeys and AI agents | `journeys` | Flows, runs, conversations | — | Part 4 |
 | Surveys and rewards | `surveys` | Surveys, questions, responses, incentives | — | Part 4 |
@@ -1232,6 +1232,7 @@ The issue posting is a new ledger transaction type, **`invoice`** (OQ-45; Dr rec
 - **Dunning as built (task 9.8, your answers of 7 Dec):** a sweep on every replica (`BILLING_DUNNING_INTERVAL`, 5 minutes) gives each open rental, one-off or usage invoice **with a due date** (set at delivery, 9.10) its steps from its pack's days, **each at 09:00 in the client's zone on its day**, and **`overdue` at the start of the day after the due date** (the status, and `invoice.overdue` to the client). **Top-up requests aren't chased.** Each invoice's due steps run in its client's transaction under its lock, once: a paid or void invoice's steps are `skipped_paid` or `skipped_void`; of reminders due at once only the latest is sent, earlier ones `superseded`. **Reminders** go to the billing email (SMTP, `BILLING_SMTP_ADDR`, `BILLING_EMAIL_FROM`) with what's owed, the due date in the client's zone and **a fresh Pay now link** (revoking the last; only its hash is kept), at most once: the step is claimed in the transaction and a failed email is recorded `failed`, not sent again. **Auto-pay is tried again** at the due date's and the final notice's steps, before the email: the main wallet, then the saved card (`card_charge.requested` gains `attempt`, the step; payments charges once per invoice and attempt, `auto_pay_card:<invoice>:<step>`). **The suspension step** takes the unreleased assets the invoice bills that nothing holds yet; an invoice with none is `no_assets`. **An asset names the invoice holding it** (`suspension_invoice_id`) while queued or suspended. **Paying (any route) or voiding the invoice releases its holds at once:** another open invoice past its suspension step that bills the asset holds it instead; otherwise it leaves the queue, or is reactivated with `asset.reactivated`. **Staff** read the queue across clients (oldest first, with the invoice's number and balance) and confirm (`asset.suspended`, naming them) or dismiss each asset, with a fresh step-up and a reason, in an audit line; an asset not queued is **VAL-4033**.
 - **Suspension queue.** At the `suspend_assets` step, a country whose pack has `auto_suspend` false puts each unpaid asset of the invoice in staff's due-for-suspension queue (`suspension_due_at`, `suspension_invoice_id`, outcome `queued_for_staff`) and emits `asset.due_for_suspension`; a staff member confirms the suspension. With `auto_suspend` true the asset is suspended at once. Paying the invoice clears the queue entry or reactivates the asset at once.
 - **Auto-pay** tries the main wallet, all or nothing, then a saved card (`card` in the profile's sources with `auto_pay_card_id`, task 9.7b); a recurring top-up's request is never paid from the wallet. Anything auto-pay can't pay falls back to the Pay now email.
+- **Another service's one-off invoices (task 10.5, OQ-54):** applications asks billing over gRPC (`IssueSourceInvoice`) for an approved code's setup fee: a `one_off` invoice under source key `application_item:<item>`, once per key (a second call answers the first's), one line with the code's revenue code and VAT as the pack says, numbered from the invoice series, eTIMS as the pack says, **with its own payment terms** (`invoices.payment_terms_days`, the pack's payment window): delivery takes its due date from them instead of the profile's. An account with no billing profile is refused (retried by the caller). **One-off invoices are posted like rental invoices** (`domain.Posted`: the issue posting, the sweeper, a wallet payment posting the issue first, auto-pay and a credit note waiting for the issue posting). **A lapse** (`CreditSourceInvoice`): an unpaid source invoice is cleared by **a full credit note billing raises and issues itself** (`credit_notes.raised_by = 'lapse'`: no maker or checker, never approved or rejected), numbered, sent to eTIMS as a refund and posted like any credit note; once anything is paid it's refused; a second call answers the first's note. **Billing's `asset.*` events carry `source_type` and `source_id`**, so a producer finds its record.
 - **The asset register** is fed by `billable_asset.activated` and `billable_asset.released` (with `asset_type`), which Applications and USSD will publish on their own streams (`applications.billable_asset.*`, `ussd.billable_asset.*`; billing waits for them), and by a staff route until they exist (step-up, `source_type = staff`, an audit line; OQ-50). Each event applies once; an activation for an account with no billing profile yet, or a fee in another currency, is retried and then dead-lettered (`billing.dead_letter.assets`). A fee is fixed at activation: a new fee is a release and a new activation. A release is on or after billing started; the run never bills after `released_on`, and a period already billed isn't credited automatically (a credit note, 9.9). Clients read their register.
 - **Plans** are billed; granting a plan's included tokens is deferred, and no plan with included tokens is sold until it exists (staff can't enter one).
 - **Plans by maker-checker (OQ-49):** a version is entered pending by one staff member and approved or rejected by another with step-up; two active versions of one code never overlap (an exclusion constraint), so a new price waits for the old version to end. Clients see the active versions in force for their country. **Existing subscriptions keep their version** until staff move them; new ones take the version in force.
@@ -2677,12 +2678,351 @@ ALTER TABLE webhooks.endpoints
 - Sandbox wallets have no expiry or clean-up for accounts that never go live (system design §2's 60-day archiving covers the accounts themselves).
 - A sandbox for collections and payouts (Phase 13) follows this pattern when those rails exist.
 
-## 13. Next parts and open points
+## 13. Applications (applications)
+
+Drafted for Phase 10 (OQ-53), ahead of the rest of Part 3's USSD section. Sender IDs, shortcodes and dedicated USSD codes are applied for here, tracked through an ops ticket, approved by each operator, paid for after approval and then billed through billing's asset register (section 6). The state machine came first (task 10.3), then the flow, the tables, the pack's `applications` block and the events (task 10.0).
+
+### State machine (task 10.3, OQ-53)
+
+**One state per network item.** An application names its kind (`sender_id`, `shortcode`, `ussd_code`: billing's asset kinds) and one item per operator network; each item moves on its own, so a code can be active on Safaricom while still pending on Airtel (system design §7). The application shows a **summary**: the state of whichever item it waits on, in this order: what waits on the client (`client_choosing`, `approved_awaiting_payment`, `suspended`, `draft`), then staff's work (`submitted`, `sourcing_options`, `applying`), then `active`, then the endings (`rejected`, `lapsed`, `expired`, `withdrawn`); marked partly when the items differ.
+
+**States.** The main path is `draft → submitted → sourcing_options → client_choosing → applying → approved_awaiting_payment → active`. **Sender IDs skip sourcing and choosing**: the client proposes the name, so staff apply at once. The side states are `rejected`, `lapsed`, `suspended`, `expired`, and **`withdrawn`** (OQ-53; system design §7 offers a withdraw call). Every side state but `suspended` is an ending: **reapplying is a new application**, never a move back.
+
+| Event | From | To | Who | Kinds |
+| --- | --- | --- | --- | --- |
+| `submit` | draft | submitted | client | all |
+| `start_sourcing` | submitted | sourcing_options | staff | shortcode, USSD |
+| `offer_options` | sourcing_options | client_choosing | staff | shortcode, USSD |
+| `request_more` | client_choosing | sourcing_options | client | shortcode, USSD |
+| `choose_option` | client_choosing | applying | client | shortcode, USSD |
+| `start_applying` | submitted | applying | staff | sender ID |
+| `approve` | applying | approved_awaiting_payment | staff (the operator approved) | all |
+| `reject` | submitted, sourcing_options, client_choosing, applying | rejected | staff (the operator or VASPRO refused; a reason) | all (the middle two codes only) |
+| `withdraw` | any state before `active` | withdrawn | client | all |
+| `pay` | approved_awaiting_payment | active | system (the invoice is paid) | all |
+| `lapse` | approved_awaiting_payment | lapsed | system (the payment window passed) | all |
+| `suspend` | active | suspended | staff (misuse) or system (an unpaid invoice) | all |
+| `reactivate` | suspended | active | staff or system | all |
+| `expire` | active, suspended | expired | staff or system (not renewed) | all |
+
+- **Who:** the client is an account member with `applications:manage`; staff are VASPRO staff (identity's `IsStaff`); the system is the service itself (payments, timers, billing's suspension events). **Only the system activates on payment and lapses a window.** An approved code isn't rejected: it lapses or is paid.
+- **Refusals,** in this order: an unknown value; a step the kind doesn't have; a step the item's state doesn't allow; someone else's step.
+- **Sandbox** items run through every state unattended (system design §7): the system may take staff's and the client's steps, never touching billing or an operator. Nobody else gains a step in the sandbox.
+- **Renewal** changes no state: staff record the operator's new expiry date on an active item (task 10.7).
+- `internal/applications/domain` (`Decide`, `Summarise`) is the one source; the migration's state CHECK is tested equal to it.
+
+### The flow (task 10.0, OQ-53)
+
+- **Who may apply.** An account on **Business or above** (requirements, 29–30 Sep: Tier 1 sends on VASPRO's sender ID, so a client's own codes and names follow KYB); below it, submitting is KYC-4020. Drafting needs only `applications:manage`. **Sandbox applications need neither the tier nor the documents** (task 10.2: a developer tries the flow before KYB), and never reach staff, billing or an operator. A sandbox API client's applications are sandbox; a dashboard user chooses (live by default).
+- **The wizard is the pack.** Each kind the country offers (`applications.kinds`) names its networks and the documents an application must reference. An application names one kind, at least one of the kind's networks (an item each), and for a sender ID its name (1–11 letters, digits and spaces, at least one letter; the operators' rule); for a code, an optional preference. It references the account's documents by ID (task 2.8, through a new accounts gRPC call, `ListDocuments`); **submitting** checks every required type is there and neither rejected nor expired (VAL-4000 naming what's missing, as KYB does), then opens the ops ticket and moves every item to `submitted`. Staff see the documents through accounts' staff download (task 2.9). The networks are checked against `internal/routing` at startup; one routing doesn't know stops the service.
+- **The ops ticket is the workspace.** One per application, numbered from a sequence; **its reference, `APP-` and six digits, is what the client is given**. It has an assignee (any staff member), notes (staff-only unless marked for the client) and, per item, the operator's reference. Moving an item is the only way the client-facing state changes, so the two never disagree.
+- **Options.** For codes, staff record each operator's options per network (the code, its setup fee and monthly or yearly fee in the account's currency, VAT inclusive or not, and how long the operator holds it), as one round; the client chooses one (`client_choosing → applying`), or asks for more, which supersedes the round. **For a sender ID**, staff record the one option (the name and its fees) when they start applying. So **every applied-for item has its chosen option, and the option carries the price.**
+- **SLA timers** (the pack's `applications.sla`, in working days, Monday to Friday in the client's zone; public holidays are an open point): **sourcing** runs from submission (codes) until options are offered, and starts again when the client asks for more; **applying** runs from the choice (codes) or submission (sender IDs) until approval or rejection. A sweep on every replica sends `application.sla_crossed` at the warning (the assignee) and at the breach (escalated: an alert line `alert=applications_sla_breached`), once each; leaving the step stops the timer.
+- **Payment window.** On approval, applications asks billing (a new billing gRPC call, `IssueSourceInvoice`, once per source key `application_item:<item>`) for a **one-off invoice for the option's setup fee**; it keeps the invoice's ID. The window, the pack's `payment_window_days`, **starts when billing delivers the invoice** (`invoice.issued`; an invoice still pending eTIMS can't be paid). Billing's dunning sends the reminders. **`invoice.paid` makes the item active**: in one transaction under the item's lock, the state, `activated_at`, `application.status_changed` and **`billable_asset.activated`** (asset type `application_item`, source the item, its kind, label, network, the option's recurring fee and interval, the revenue code by kind, billing starting the client's date of payment); `pay` is only allowed from `approved_awaiting_payment`, so a payment event delivered twice activates once (and billing applies an activation once per source). **A setup fee of zero issues no invoice**: the item is paid at approval. **At the window's end** (the invoice's due date, OQ-54) a sweep asks billing to clear the invoice with a full credit note (`CreditSourceInvoice`, refused once anything is paid: its payment activates instead) and lapses the item, releasing the option. Withdrawing while awaiting payment voids it too.
+- **Suspension and expiry.** Billing's `asset.suspended` and `asset.reactivated` move the item (they gain `source_type` and `source_id`, additive, task 10.5); staff may suspend for misuse and reactivate (billing still bills a suspended asset, OQ-47). Staff record the operator's expiry date on an active item; renewal is due the pack's `renewal_notice_days` before it (a reminder, task 10.7); at the date, unrenewed, it expires, with **`billable_asset.released`** (released on the expiry date).
+- **Sandbox:** the system takes every step after submission on a short timer, offers made-up options, and pays without an invoice; the events are real, `environment: sandbox`; no billable asset.
+- **Who:** `applications:read` (all four built-in roles) reads; `applications:manage` (Admin and Developer) drafts, submits, chooses and withdraws. API clients may do the same with scopes `applications:read` and `applications:manage` (system design §7's API parity). Staff routes need staff, and a fresh step-up to reject, suspend or expire.
+
+### The ops workflow as built (task 10.4)
+
+- **Staff** (identity's `IsStaff`, asked on every call) work from a queue of live applications' open tickets, oldest first, optionally their own; open a ticket with its options, notes, history and timers; assign it; write notes (about one network or all, staff-only unless marked for the client); record the operator's reference per network. Moves: start sourcing; **offer a round of options** (1 to 10, each code once, fees 0 or more, monthly or yearly, in the application's currency); for a sender ID, **start applying, recording its one option (the name and its fees) as chosen**; approve; **reject with a reason and a fresh step-up**, the network's options released.
+- **The client** chooses one offered option (only from `client_choosing`, only an offered option of that network; two choices at once, one wins) or asks for more (the round superseded, sourcing again). The chosen code becomes the item's label.
+- **SLA deadlines,** in the country's zone: a step started on a Saturday or Sunday counts from the Monday's start; each working day moves the deadline to the same local time on the next weekday (Friday 10:00 plus one is Monday 10:00). A move within one step (submitted to sourcing; a sender ID's submission to applying) keeps its timer. A sweep on every replica finds due timers across clients, and each is warned, then escalated (`application.sla_crossed`; a breach also logs `alert=applications_sla_breached`), once, under its lock; a late sweep may do both at once.
+- **The ticket closes** once every network is active or ended.
+- **Sandbox:** a sweep takes each sandbox item's step once it has waited (`APPLICATIONS_SANDBOX_DELAY`): sourcing, two made-up options (shortcodes `20001`, `20002`; USSD `*384*001#`, `*384*002#`), the first chosen, a sender ID's own name, approval. No timers, never in staff's queue.
+
+### The payment window as built (task 10.5)
+
+- **Invoicing:** a live network approved with a setup fee is invoiced by a sweep on every replica (`RunPayments`), never inside the approval's transaction: billing's `IssueSourceInvoice` with source key `application_item:<item>`, the option's setup fee, VAT treatment and currency, the kind's revenue code (`sender_id`, `shortcode`, `ussd`) and **the pack's payment window as the invoice's payment terms**; the invoice's ID is stored on the item once. Billing answers a source's own invoice again, so a sweep that dies after billing answered just records it next time. No billing profile yet, or billing down, waits for the next sweep.
+- **The window:** `invoice.issued` (billing's delivery, once eTIMS accepts) sets `payment_due_at` to the invoice's `due_at` (OQ-54).
+- **Payment:** `invoice.paid` with something paid and not wholly credited moves the item to active (`pay`, by the system) and writes `billable_asset.activated` (`asset_type` `application_item`, `source_id` the item, the option's recurring fee, interval and VAT treatment, the operator, `billing_starts_on` the client's date of payment) in the same transaction, once (the inbox, then the item's state). A credit note that clears the invoice also sends `invoice.paid`; it activates nothing. A payment for an item no longer awaiting payment is logged.
+- **A zero setup fee** activates at approval, with no invoice.
+- **The lapse:** at `payment_due_at` the sweep asks billing to clear the invoice (`CreditSourceInvoice`, a full credit note billing raises itself); a payment on it (billing refuses) leaves the item to its `invoice.paid`. Then the item lapses (`lapse`, by the system, with a reason), its options are released, and `application.status_changed` goes to the client. Billing down waits for the next sweep.
+- **Withdrawing** a network awaiting payment clears its invoice first; one with a payment can't be withdrawn (VAL-4035).
+- **Billing's suspension:** `asset.suspended` and `asset.reactivated` naming `source_type` `application_item` move the item between active and suspended, by the system, once; another producer's are ignored.
+- **The sandbox** pays on its own: its sweep moves an approved sandbox item to active with no invoice and no `billable_asset.activated`.
+- **Consumers:** `BILLING_EVENTS` (`billing.invoice.>`, durable `applications-invoices`; `billing.asset.>`, durable `applications-assets`), waiting for the stream, 10 deliveries then `applications.dead_letter.billing`.
+
+### Notifications as built (task 10.6, OQ-55)
+
+- **One per change:** every move writes, in its transaction, its `state_changes` row, `application.status_changed` and one `notifications` row (unique per change). A redelivered event that moves nothing writes none of them.
+- **The dashboard's list:** `listApplicationNotifications` (newest first, a `(created_at, id)` cursor, `unread`, `environment`) and `markApplicationNotificationRead`, dashboard sessions only (an API client has webhooks), `applications:read` for both. Read is per account, not per member.
+- **Email:** a live move the client didn't make to `client_choosing`, `approved_awaiting_payment`, `active` (from payment, or reactivation), `rejected`, `lapsed`, `suspended` or `expired` is due an email (`email_status` `pending`, `email_next_at` the move's time); every other move is `none`. Sandbox applications are never emailed.
+- **Sending:** a sweep on every replica (`RunNotifications`, `APPLICATIONS_NOTIFY_INTERVAL`) finds due emails as `applications_system`, then each in its client's transaction under its row's lock (`FOR UPDATE SKIP LOCKED`): the recipient is looked up, the email sent, and the row marked `sent` in that transaction, so it's at least once (a commit failing after a send could repeat it). **The recipient** is the application's creator (identity), else the account's billing email (accounts); with neither, `skipped`. Applications never stores it and never logs it.
+- **Failures:** a lookup or send that fails is tried again 1, 5 and 15 minutes on, then hourly; 24 hours after it was first due it's `failed`, with `alert=applications_notification_failed`. The cause isn't logged (an SMTP reply may carry the address).
+- **Webhooks** read `APPLICATIONS_EVENTS` (`applications.application.>`) and `BILLING_EVENTS` (`billing.invoice.>`, `billing.credit_note.>`, `billing.asset.>`) for the fan-out, and those plus `applications.billable_asset.>`, `billing.billing.>` and `billing.card_charge.>` for ClickHouse: each stream's event families, never its dead letters (`platform/bus` `FilterSubjects`).
+
+### The console's steps, renewals and bulk updates as built (task 10.7a, OQ-56)
+
+- **Staff suspend** a live network for misuse and **expire** one, each with a reason the client is told and a fresh step-up; **reactivate** only what staff suspended (the latest suspension's actor). Billing's suspension (`asset.suspended`, by the system) is lifted only by billing's `asset.reactivated`, which in turn never lifts staff's.
+- **Expiry releases once:** expiring a live network, by staff or the sweep, writes `billable_asset.released` in the move's transaction (`released_on` today for staff, the operator's expiry date for the sweep); the move happens once, so the release does.
+- **The operator's expiry date** (`operator_expires_on`) is recorded by staff on an active or suspended network, today or later; a new date is a renewal and clears `renewal_notified_at`. A network with no date never expires on its own.
+- **Renewals and expiry** (`RunRenewals`, `APPLICATIONS_RENEWAL_INTERVAL`, every replica): candidates found across clients as `applications_system` with a day's margin, then each judged in its country's zone under its application's lock. The renewal falls due at the start of the day `renewal_notice_days` before the date: `renewal_notified_at` and the internal **`application.renewal_due`**, once per date; staff see it in `listApplicationRenewals`. At the start of the date, an unrenewed network expires (by the system, `Not renewed with the operator by its expiry date.`). The client is told only of the expiry (an emailed state).
+- **Bulk updates:** one of staff's steps (or the operator's references) on up to 100 networks across accounts, **in one transaction**: each application locked in ID order (two bulk updates never deadlock), its account's rows under its own row-level security (`platform/db.SwitchTenant`), each network in a savepoint so every refusal is collected, and the database's deferred history check run before switching accounts (`SET CONSTRAINTS ALL IMMEDIATE`; it reads under RLS). Any refusal rolls everything back: VAL-4000 when something was asked wrongly (an unknown or sandbox application, a network it isn't for), else VAL-4035, naming every refused network.
+
+### Checklists, operator batches and the queue's filters as built (task 10.7b, OQ-56)
+
+- **The checklist** (`ticket_checks`): one line per document type the pack requires for the kind, the latest check counting (verified, or not with a note saying why); **staff approval needs every line verified**, one at a time, in bulk or from a results file (VAL-4035 naming what's left). The sandbox's own approval has no checklist. The ticket shows each line, `null` until checked.
+- **Operator batches:** a batch (`operator_batches`, VASPRO's, no tenant or RLS) takes every live network of a kind on one operator in `applying` and in no batch (`operator_batch_items`, per account under RLS, one batch per network; up to 500, longest waiting first), across accounts in one transaction (`SwitchTenant`). Two at once share the networks out. **The filing** is a CSV, a row per network (`reference, network, kind, name_or_code, purpose, account_id, operator_reference`; a placeholder until the operators' formats are known), cells a spreadsheet would run as formulas written as text. **The operator's results** (`reference,network,result,operator_reference,reason`, approved or rejected with a reason, each network once, at most 500 rows) are applied through the bulk update's core, all or nothing: each row's reference recorded, then the network approved or rejected; a row for a network not in the batch refuses the file; a rejection needs step-up; the batch records `results_applied_at` in the same transaction.
+- **The queue's filters:** an account, a kind, a network and/or state (tickets with such a network), and a reference, which finds the ticket open or closed.
+
+### Tables (task 10.1)
+
+```sql
+CREATE SCHEMA applications;
+
+CREATE TYPE applications.kind AS ENUM ('sender_id', 'shortcode', 'ussd_code');
+CREATE TYPE applications.item_state AS ENUM (
+  'draft', 'submitted', 'sourcing_options', 'client_choosing', 'applying',
+  'approved_awaiting_payment', 'active',
+  'rejected', 'lapsed', 'suspended', 'expired', 'withdrawn');  -- equal to internal/applications/domain (tested)
+
+CREATE TABLE applications.applications (
+  id              uuid PRIMARY KEY,
+  tenant_id       uuid NOT NULL,
+  environment     text NOT NULL CHECK (environment IN ('live', 'sandbox')),
+  kind            applications.kind NOT NULL,
+  country_code    char(2) NOT NULL,
+  currency        char(3) NOT NULL,
+  name            text CHECK (char_length(name) BETWEEN 1 AND 11),   -- a sender ID's proposed name
+  preference      text CHECK (char_length(preference) <= 200),       -- a code: what the client would like
+  purpose         text NOT NULL CHECK (char_length(purpose) BETWEEN 1 AND 1000),
+  document_ids    uuid[] NOT NULL DEFAULT '{}',                       -- accounts' documents (task 2.8), checked at submission
+  created_by      uuid NOT NULL,                                       -- user or API client
+  submitted_at    timestamptz,
+  created_at      timestamptz NOT NULL,
+  updated_at      timestamptz NOT NULL,
+  UNIQUE (id, tenant_id),
+  CHECK ((kind = 'sender_id') = (name IS NOT NULL)),
+  CHECK (kind <> 'sender_id' OR preference IS NULL)
+);
+
+CREATE TABLE applications.application_items (
+  id                  uuid PRIMARY KEY,
+  tenant_id           uuid NOT NULL,
+  application_id      uuid NOT NULL,
+  network             text NOT NULL CHECK (network ~ '^[A-Z][A-Z0-9_]{1,31}$'),
+  state               applications.item_state NOT NULL DEFAULT 'draft',
+  state_changed_at    timestamptz NOT NULL,
+  chosen_option_id    uuid,
+  label               text CHECK (char_length(label) BETWEEN 1 AND 64),   -- the name or code, once chosen
+  mno_reference       text CHECK (char_length(mno_reference) <= 100),
+  reason              text CHECK (char_length(reason) <= 500),             -- rejected, suspended, expired
+  invoice_id          uuid,                                                 -- billing's one-off invoice
+  payment_due_at      timestamptz,                                          -- from the invoice's delivery
+  activated_at        timestamptz,
+  operator_expires_on date,
+  renewal_notified_at timestamptz,
+  UNIQUE (id, tenant_id),
+  UNIQUE (application_id, network),
+  FOREIGN KEY (application_id, tenant_id) REFERENCES applications.applications (id, tenant_id),
+  CHECK (state NOT IN ('applying', 'approved_awaiting_payment', 'active', 'suspended', 'expired')
+         OR (chosen_option_id IS NOT NULL AND label IS NOT NULL)),
+  CHECK (payment_due_at IS NULL OR invoice_id IS NOT NULL),
+  CHECK ((activated_at IS NOT NULL) = (state IN ('active', 'suspended', 'expired')))
+);
+
+CREATE TABLE applications.mno_options (
+  id                 uuid PRIMARY KEY,
+  tenant_id          uuid NOT NULL,
+  item_id            uuid NOT NULL,
+  round              smallint NOT NULL CHECK (round >= 1),
+  code               text NOT NULL CHECK (char_length(code) BETWEEN 1 AND 64),
+  currency           char(3) NOT NULL,
+  setup_fee_minor    bigint NOT NULL CHECK (setup_fee_minor >= 0),
+  recurring_fee_minor bigint NOT NULL CHECK (recurring_fee_minor >= 0),
+  interval           text NOT NULL CHECK (interval IN ('month', 'year')),
+  prices_include_tax boolean NOT NULL,
+  held_until         timestamptz,                                   -- the operator's hold, if it said
+  status             text NOT NULL DEFAULT 'offered'
+                     CHECK (status IN ('offered', 'chosen', 'superseded', 'released')),
+  offered_by         uuid NOT NULL,                                 -- staff
+  created_at         timestamptz NOT NULL,
+  UNIQUE (id, tenant_id),
+  UNIQUE (id, item_id),                                             -- for the item's chosen option
+  UNIQUE (item_id, round, code),
+  FOREIGN KEY (item_id, tenant_id) REFERENCES applications.application_items (id, tenant_id)
+);
+CREATE UNIQUE INDEX mno_options_one_chosen ON applications.mno_options (item_id) WHERE status = 'chosen';
+
+-- An item's chosen option is one of its own.
+ALTER TABLE applications.application_items ADD FOREIGN KEY (chosen_option_id, id)
+  REFERENCES applications.mno_options (id, item_id);
+CREATE INDEX application_items_by_application ON applications.application_items (application_id);
+CREATE INDEX application_items_payment_due ON applications.application_items (payment_due_at)
+  WHERE state = 'approved_awaiting_payment';
+CREATE INDEX application_items_expiring ON applications.application_items (operator_expires_on)
+  WHERE state IN ('active', 'suspended');
+
+CREATE SEQUENCE applications.ticket_number_seq;
+
+CREATE TABLE applications.ops_tickets (
+  id              uuid PRIMARY KEY,
+  tenant_id       uuid NOT NULL,
+  application_id  uuid NOT NULL UNIQUE,
+  number          bigint NOT NULL UNIQUE DEFAULT nextval('applications.ticket_number_seq')  -- APP-000123
+                  CHECK (number >= 1),
+  assignee_id     uuid,                                              -- staff
+  opened_at       timestamptz NOT NULL,
+  closed_at       timestamptz,                                       -- every item active or ended
+  UNIQUE (id, tenant_id),
+  FOREIGN KEY (application_id, tenant_id) REFERENCES applications.applications (id, tenant_id),
+  CHECK (closed_at IS NULL OR closed_at >= opened_at)
+);
+CREATE INDEX ops_tickets_open ON applications.ops_tickets (opened_at) WHERE closed_at IS NULL;
+
+CREATE TABLE applications.ticket_notes (                            -- insert-only
+  id                uuid PRIMARY KEY,
+  tenant_id         uuid NOT NULL,
+  ticket_id         uuid NOT NULL,
+  item_id           uuid,                                            -- a note about one network
+  author_id         uuid NOT NULL,                                   -- staff
+  body              text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 4000),
+  visible_to_client boolean NOT NULL DEFAULT false,
+  created_at        timestamptz NOT NULL,
+  FOREIGN KEY (ticket_id, tenant_id) REFERENCES applications.ops_tickets (id, tenant_id),
+  FOREIGN KEY (item_id, tenant_id) REFERENCES applications.application_items (id, tenant_id)
+);
+
+CREATE TABLE applications.sla_timers (
+  id           uuid PRIMARY KEY,
+  tenant_id    uuid NOT NULL,
+  item_id      uuid NOT NULL,
+  phase        text NOT NULL CHECK (phase IN ('sourcing', 'applying')),
+  started_at   timestamptz NOT NULL,
+  warn_at      timestamptz NOT NULL,
+  breach_at    timestamptz NOT NULL,
+  warned_at    timestamptz,
+  breached_at  timestamptz,
+  stopped_at   timestamptz,
+  FOREIGN KEY (item_id, tenant_id) REFERENCES applications.application_items (id, tenant_id),
+  CHECK (started_at < warn_at AND warn_at < breach_at),
+  CHECK (warned_at IS NULL OR warned_at >= warn_at),
+  CHECK (breached_at IS NULL OR (breached_at >= breach_at AND warned_at IS NOT NULL)),
+  CHECK (stopped_at IS NULL OR stopped_at >= started_at)
+);
+CREATE UNIQUE INDEX sla_timers_one_running ON applications.sla_timers (item_id, phase) WHERE stopped_at IS NULL;
+CREATE INDEX sla_timers_due ON applications.sla_timers (warn_at) WHERE stopped_at IS NULL AND breached_at IS NULL;
+
+CREATE TABLE applications.state_changes (                           -- insert-only; the item's history
+  id          uuid PRIMARY KEY,
+  tenant_id   uuid NOT NULL,
+  item_id     uuid NOT NULL,
+  from_state  applications.item_state NOT NULL,
+  to_state    applications.item_state NOT NULL,
+  event       text NOT NULL,
+  actor       text NOT NULL CHECK (actor IN ('client', 'staff', 'system')),
+  actor_id    uuid,                                                  -- the user, API client or staff member
+  reason      text CHECK (char_length(reason) <= 500),
+  at          timestamptz NOT NULL,                                  -- the app's clock
+  recorded_at timestamptz NOT NULL DEFAULT now(),                    -- the transaction's: ties it to the state change
+  UNIQUE (id, tenant_id),
+  FOREIGN KEY (item_id, tenant_id) REFERENCES applications.application_items (id, tenant_id),
+  CHECK (from_state <> to_state),
+  CHECK (event ~ '^[a-z][a-z0-9_]{1,39}$'),
+  CHECK ((actor = 'system') = (actor_id IS NULL))
+);
+
+CREATE TABLE applications.notifications (                            -- the dashboard's list and the email (task 10.6)
+  id               uuid PRIMARY KEY,
+  tenant_id        uuid NOT NULL,
+  state_change_id  uuid NOT NULL UNIQUE,
+  read_at          timestamptz,                                       -- per account, not per member
+  email_status     text NOT NULL CHECK (email_status IN ('none', 'pending', 'sent', 'skipped', 'failed')),
+  email_attempts   smallint NOT NULL DEFAULT 0 CHECK (email_attempts >= 0),
+  email_next_at    timestamptz,                                       -- the next try, while pending
+  emailed_at       timestamptz,
+  created_at       timestamptz NOT NULL,
+  FOREIGN KEY (state_change_id, tenant_id) REFERENCES applications.state_changes (id, tenant_id),
+  CHECK ((email_status = 'pending') = (email_next_at IS NOT NULL)),
+  CHECK ((email_status = 'sent') = (emailed_at IS NOT NULL)),
+  CHECK (email_status <> 'none' OR email_attempts = 0)
+);
+CREATE INDEX notifications_by_tenant ON applications.notifications (tenant_id, created_at DESC, id DESC);
+CREATE INDEX notifications_email_due ON applications.notifications (email_next_at) WHERE email_status = 'pending';
+CREATE TABLE applications.ticket_checks (                            -- the ticket's document checklist (task 10.7b)
+  id             uuid PRIMARY KEY,
+  tenant_id      uuid NOT NULL,
+  ticket_id      uuid NOT NULL,
+  document_type  text NOT NULL CHECK (document_type ~ '^[a-z][a-z_]{1,39}$'),   -- one the pack requires for the kind
+  verified       boolean NOT NULL,
+  note           text CHECK (char_length(note) BETWEEN 1 AND 500),
+  checked_by     uuid NOT NULL,                                       -- staff
+  checked_at     timestamptz NOT NULL,
+  UNIQUE (ticket_id, document_type),
+  FOREIGN KEY (ticket_id, tenant_id) REFERENCES applications.ops_tickets (id, tenant_id),
+  CHECK (verified OR note IS NOT NULL)                                -- not verified says why
+);
+
+CREATE TABLE applications.operator_batches (                         -- staff's filings with an operator (task 10.7b): VASPRO's, no tenant
+  id                  uuid PRIMARY KEY,
+  network             text NOT NULL CHECK (network ~ '^[A-Z][A-Z0-9_]{1,31}$'),
+  kind                applications.kind NOT NULL,
+  created_by          uuid NOT NULL,                                  -- staff
+  created_at          timestamptz NOT NULL,
+  results_applied_at  timestamptz                                     -- the operator's results, last applied
+);
+
+CREATE TABLE applications.operator_batch_items (
+  batch_id   uuid NOT NULL REFERENCES applications.operator_batches (id),
+  tenant_id  uuid NOT NULL,
+  item_id    uuid NOT NULL UNIQUE,                                    -- a network is filed in one batch
+  PRIMARY KEY (batch_id, item_id),
+  FOREIGN KEY (item_id, tenant_id) REFERENCES applications.application_items (id, tenant_id)
+);
+-- plus outbox_events, processed_events (billing's events) and idempotency_keys
+```
+
+- **Guards** (as tiers' in section 4): **a new item starts in `draft`**; **an item's state changes only with its `state_changes` row in the same transaction** (from and to matching, `recorded_at = now()`), a deferred constraint trigger checked at commit. A violation is `check_violation`.
+- **RLS** on every table above (standard policy). **Roles:** `applications_service` (column-limited updates; `state_changes`, `ticket_notes` and `notifications` other than `read_at` insert-only; nothing deleted but idempotency keys) and **`applications_system`** (NOLOGIN, `WITH INHERIT FALSE`): staff's queue across clients, the sweeps (SLA, payment windows, renewals, the sandbox) and billing's events.
+- The state's CHECKs are the minimum; `Decide` is the rule.
+
+### Events (task 10.0)
+
+| Event | To clients | When |
+| --- | --- | --- |
+| `application.status_changed` | yes, `environment` live or sandbox | every item's state change: the item, its network, label, from and to, the event, the application's summary, a reason |
+| `application.sla_crossed` | no | a staff step's warning or breach (level), with the assignee |
+| `billable_asset.activated`, `billable_asset.released` | no (billing's) | an item paid; an item expired. On `APPLICATIONS_EVENTS`, subjects `applications.<event>` |
+
+Applications consumes `invoice.issued`, `invoice.paid`, `asset.suspended` and `asset.reactivated` from `BILLING_EVENTS`.
+
+### Codes, permissions and other services (built with their tasks)
+
+- **New code VAL-4035** (409): application can't change this way (any refusal of `Decide`); with task 10.2. Missing documents and a network the pack doesn't offer are VAL-4000; below Business, KYC-4020.
+- **Accounts:** `applications:read` and `applications:manage` (an accounts migration, task 10.2); gRPC `ListDocuments(tenant, ids)`: type and status, never content.
+- **Billing:** gRPC `IssueSourceInvoice` (a one-off invoice for another service, once per tenant and source key, with its own payment terms) and `CreditSourceInvoice` (a lapse's full credit note, refused once paid; OQ-54); the `asset.*` events gain `source_type` and `source_id` (task 10.5).
+- **Webhooks** fan out and sink `APPLICATIONS_EVENTS` and `BILLING_EVENTS` (task 10.6; their event families only, never their dead letters).
+- **Messaging** accepts a client's active sender ID in Phase 12 (OQ-53).
+
+### From v3 (task 10.8)
+
+v3's sender IDs with their per-network settings, shortcodes and USSD codes: **designed in ADR 0018** (task 10.8, OQ-57), built with v3's status values and an export (OQ-53).
+
+| v3 | v4 | Notes |
+|---|---|---|
+| `sender_id`, shortcode and USSD code rows | `applications` (live, `v3_source` unique, purpose "Imported from v3") | One application per v3 record, in its client's tenant (ADR 0009's map) |
+| `sender_id_network` and each code's network | `application_items` | v3's numeric status → a state by the operator's `v3_statuses.csv` (`submitted`, `applying`, `active`, `suspended`, `rejected`, `expired`, `withdrawn`, or skipped); unmapped: reported, not imported |
+| the code itself | `mno_options` (one, chosen) | From `applying` on; no setup fee; the recurring fee from `v3_fees.csv` |
+| `reference`, `expires_on` | `mno_reference`, `operator_expires_on` | |
+| (none) | `state_changes` | One row, `draft` → the state, event `imported`; a suspension recorded as staff's |
+| (none) | `ops_tickets` | Open for in-flight items (SLA from cut-over), else opened and closed at import |
+| v3's staff rental debits | `billable_asset.activated` | Per live or suspended item, billing from the wave's cut-over |
+
+The import is silent: no notification, email or `application.status_changed`.
+
+### Open points
+
+- Public holidays in the SLA's working days (a per-country list in the pack).
+- KE's values (payment window, SLAs, renewal notice, networks and documents per kind): pending ops' and finance's confirmation.
+- Whether an operator's code may be held for the client while choosing (`held_until` is recorded, not enforced).
+
+## 14. Next parts and open points
 
 | Part | Services | Why in this order |
 | --- | --- | --- |
 | 2 | Billing and invoicing, Payments | Done: sections 6 and 7 |
-| 3 | Messaging, USSD, Contacts and consent, Applications | The core traffic, including the ClickHouse event tables and the ops-ticket workflow. Contacts done first, for Phase 6: section 10; messaging drafted for Phase 7: section 11 |
+| 3 | Messaging, USSD, Contacts and consent, Applications | The core traffic, including the ClickHouse event tables and the ops-ticket workflow. Contacts done first, for Phase 6: section 10; messaging drafted for Phase 7: section 11; applications' state machine for Phase 10: section 13 |
 | 4 | Verify, Journeys, Surveys and rewards, Webhooks, Monitoring, sales and referrals | Built on top of Parts 1 to 3. Webhooks done first, for Phase 5: section 9 |
 
 **Open points raised by Part 1**

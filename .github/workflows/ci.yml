@@ -57,8 +57,8 @@ jobs:
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
 
-      - name: make gen-check lint test
-        run: make gen-check lint test
+      - name: make status-size gen-check lint test
+        run: make status-size gen-check lint test
 
   integration:
     name: Integration (test-int, test-contract, test-contract-provisional)

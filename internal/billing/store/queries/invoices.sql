@@ -44,7 +44,7 @@ RETURNING *;
 -- issue posting, or void posting, the ledger hasn't got yet (task 9.6),
 -- oldest first. Usage invoices and top-up requests are never posted.
 SELECT id, tenant_id FROM billing.invoices
-WHERE kind = 'recurring' AND status <> 'draft' AND total_minor > 0
+WHERE kind IN ('recurring', 'one_off') AND status <> 'draft' AND total_minor > 0
   AND (ledger_transaction_id IS NULL OR (status = 'void' AND void_transaction_id IS NULL))
 ORDER BY issued_at, id
 LIMIT $1;
@@ -92,7 +92,7 @@ WHERE p.auto_pay
   AND i.auto_pay_attempted_at IS NULL
   AND i.status IN ('issued', 'partially_paid', 'overdue')
   AND i.total_minor - i.paid_minor - i.credited_minor > 0
-  AND (i.kind = 'usage' OR (i.kind = 'recurring' AND i.ledger_transaction_id IS NOT NULL)
+  AND (i.kind = 'usage' OR (i.kind IN ('recurring', 'one_off') AND i.ledger_transaction_id IS NOT NULL)
        OR (i.kind = 'topup_request' AND 'card' = ANY (p.auto_pay_sources)))
 ORDER BY i.issued_at, i.id
 LIMIT $1;
@@ -116,3 +116,7 @@ WHERE status <> 'draft'
        OR (issued_at, id) < (sqlc.narg(before_issued)::timestamptz, sqlc.narg(before_id)::uuid))
 ORDER BY issued_at DESC, id DESC
 LIMIT sqlc.arg(page_size);
+
+-- SetInvoicePaymentTerms gives a draft its own payment terms (task 10.5).
+-- name: SetInvoicePaymentTerms :exec
+UPDATE billing.invoices SET payment_terms_days = sqlc.arg(days)::smallint WHERE id = sqlc.arg(id) AND status = 'draft';

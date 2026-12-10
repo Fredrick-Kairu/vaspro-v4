@@ -55,6 +55,7 @@ func startService(t *testing.T, name, httpAddr string, env ...string) {
 type gateBackends struct {
 	identity, accounts, ledger, payments, webhooks string
 	contacts, messaging                            string // unreachable when empty
+	applications                                   string // not routed when empty (task 10.2)
 }
 
 // newGateGateway is the gateway in front of every real backend.
@@ -84,6 +85,7 @@ func newGateGateway(t *testing.T, b gateBackends, logger *slog.Logger) http.Hand
 		WebhooksBaseURL: b.webhooks, WebhooksOpenAPIPath: filepath.Join(root, "docs/api/webhooks.yaml"),
 		ContactsBaseURL: orNone(b.contacts), ContactsOpenAPIPath: filepath.Join(root, "docs/api/contacts.yaml"),
 		MessagingBaseURL: orNone(b.messaging), MessagingOpenAPIPath: filepath.Join(root, "docs/api/messaging.yaml"),
+		ApplicationsBaseURL: b.applications, ApplicationsOpenAPIPath: filepath.Join(root, "docs/api/applications.yaml"),
 	}, testkit.StartRedis(t), clock.Real{}, logger, nil, sessions)
 	if err != nil {
 		t.Fatalf("gateway.New: %v", err)

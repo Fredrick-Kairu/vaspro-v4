@@ -366,7 +366,8 @@ func (s *Service) suspendAssets(ctx context.Context, q *store.Queries, tx pgx.Tx
 			return "", err
 		}
 		if err := s.internalAssetEvent(ctx, tx, "asset.due_for_suspension", row, map[string]any{
-			"tenant_id": row.TenantID, "asset_id": row.ID, "kind": row.Kind, "invoice_id": inv.ID, "since": now.Format(time.RFC3339)}); err != nil {
+			"tenant_id": row.TenantID, "asset_id": row.ID, "kind": row.Kind, "invoice_id": inv.ID, "since": now.Format(time.RFC3339),
+			"source_type": row.SourceType, "source_id": row.SourceID}); err != nil {
 			return "", err
 		}
 	}

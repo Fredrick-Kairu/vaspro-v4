@@ -677,6 +677,94 @@ func TestParse_Billing(t *testing.T) {
 	}
 }
 
+// TestParse_Applications: applications for sender IDs, shortcodes and
+// USSD codes (task 10.0, OQ-53): the networks and documents per kind,
+// the payment window, the staff SLAs in working days and the renewal
+// notice. KE's values are pending ops' and finance's confirmation.
+func TestParse_Applications(t *testing.T) {
+	schema := readFile(t, realSchemaPath)
+	base := string(readFile(t, realKEPackPath))
+	p, err := packs.Parse(schema, []byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := p.Applications
+	if a == nil {
+		t.Fatal("KE has no applications block")
+	}
+	if a.PaymentWindowDays != 7 || a.RenewalNoticeDays != 30 {
+		t.Fatalf("KE's window and renewal notice: %+v", *a)
+	}
+	wantSLA := packs.ApplicationSLA{
+		Sourcing: packs.SLAStep{WarnWorkingDays: 2, BreachWorkingDays: 3},
+		Applying: packs.SLAStep{WarnWorkingDays: 7, BreachWorkingDays: 10},
+	}
+	if a.SLA != wantSLA {
+		t.Fatalf("KE's SLAs %+v", a.SLA)
+	}
+	codes := []string{"SAFARICOM", "AIRTEL_KE", "TELKOM_KE"}
+	for kind, want := range map[string]packs.ApplicationKind{
+		"sender_id": {Networks: append(slices.Clone(codes), "EQUITEL"), RequiredDocuments: []string{"incorporation_cert", "authorisation_letter"}},
+		"shortcode": {Networks: codes, RequiredDocuments: []string{"incorporation_cert"}},
+		"ussd_code": {Networks: codes, RequiredDocuments: []string{"incorporation_cert"}},
+	} {
+		got, ok := a.Kind(kind)
+		if !ok || !slices.Equal(got.Networks, want.Networks) || !slices.Equal(got.RequiredDocuments, want.RequiredDocuments) {
+			t.Errorf("KE's %s: %+v, %v; want %+v", kind, got, ok, want)
+		}
+	}
+	if _, ok := a.Kind("keyword"); ok {
+		t.Error("a kind the pack doesn't list was found")
+	}
+
+	start := strings.Index(base, "applications:\n")
+	end := strings.Index(base[start:], "\n\n")
+	if start < 0 || end < 0 {
+		t.Fatal("KE pack's applications block isn't followed by a blank line; update this test")
+	}
+	without, err := packs.Parse(schema, []byte(base[:start]+base[start+end+2:]))
+	if err != nil || without.Applications != nil {
+		t.Fatalf("a pack without the block: %+v, %v", without, err)
+	}
+	onlySenderIDs, err := packs.Parse(schema, []byte(strings.Replace(base,
+		"    shortcode:\n      networks: [SAFARICOM, AIRTEL_KE, TELKOM_KE]\n      required_documents: [incorporation_cert]\n", "", 1)))
+	if err != nil {
+		t.Fatalf("a country without shortcodes: %v", err)
+	}
+	if _, ok := onlySenderIDs.Applications.Kind("shortcode"); ok {
+		t.Error("a country without shortcodes offers them")
+	}
+
+	kinds := strings.Index(base, "  kinds:\n")
+	if kinds < start || kinds > start+end {
+		t.Fatal("KE pack's applications block has no kinds, or they aren't last; update this test")
+	}
+	noKinds := base[:kinds] + "  kinds: {}" + base[start+end:]
+
+	for name, bad := range map[string]string{
+		"no kinds":                   noKinds,
+		"no payment window":          strings.Replace(base, "payment_window_days: 7", "payment_window_days: 0", 1),
+		"no renewal notice":          strings.Replace(base, "renewal_notice_days: 30", "renewal_notice_days: 0", 1),
+		"a warning at the breach":    strings.Replace(base, "warn_working_days: 2", "warn_working_days: 3", 1),
+		"a warning after the breach": strings.Replace(base, "warn_working_days: 7", "warn_working_days: 11", 1),
+		"no applying SLA":            strings.Replace(base, "    applying: {warn_working_days: 7, breach_working_days: 10}\n", "", 1),
+		"an unknown kind":            strings.Replace(base, "    ussd_code:\n", "    keyword:\n      networks: [SAFARICOM]\n      required_documents: []\n    ussd_code:\n", 1),
+		"no networks":                strings.Replace(base, "networks: [SAFARICOM, AIRTEL_KE, TELKOM_KE, EQUITEL]", "networks: []", 1),
+		"a network twice":            strings.Replace(base, "networks: [SAFARICOM, AIRTEL_KE, TELKOM_KE, EQUITEL]", "networks: [SAFARICOM, SAFARICOM]", 1),
+		"a lower-case network":       strings.Replace(base, "networks: [SAFARICOM, AIRTEL_KE, TELKOM_KE, EQUITEL]", "networks: [safaricom]", 1),
+		"an unknown document":        strings.Replace(base, "required_documents: [incorporation_cert, authorisation_letter]", "required_documents: [utility_bill]", 1),
+		"a document twice":           strings.Replace(base, "required_documents: [incorporation_cert, authorisation_letter]", "required_documents: [incorporation_cert, incorporation_cert]", 1),
+		"an unknown field":           strings.Replace(base, "payment_window_days: 7", "payment_window_days: 7\n  deposit_minor: 100", 1),
+	} {
+		if bad == base {
+			t.Fatalf("%s: the replacement found nothing; update this test", name)
+		}
+		if _, err := packs.Parse(schema, []byte(bad)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
 // TestParse_Cards: card providers' fee rules (task 9.7b, OQ-51): the
 // client pays the fee; Paystack adds its own at checkout, DPO and
 // Pesapal take a final amount, so VASPRO adds theirs from the pack's
@@ -734,10 +822,10 @@ func TestParse_Cards(t *testing.T) {
 		t.Fatalf("a pack without cards: %+v", without.Cards)
 	}
 	for name, bad := range map[string]string{
-		"an unknown provider": strings.Replace(base, "  - code: pesapal\n", "  - code: stripe\n", 1),
-		"a rail the pack doesn't list": strings.Replace(base, "    rail: card_pesapal\n", "    rail: card_nowhere\n", 1),
+		"an unknown provider":           strings.Replace(base, "  - code: pesapal\n", "  - code: stripe\n", 1),
+		"a rail the pack doesn't list":  strings.Replace(base, "    rail: card_pesapal\n", "    rail: card_nowhere\n", 1),
 		"a rail that isn't a card rail": strings.Replace(base, "    rail: card_pesapal\n", "    rail: mpesa_ke\n", 1),
-		"a provider twice": strings.Replace(base, "  - code: pesapal\n", "  - code: dpo\n", 1),
+		"a provider twice":              strings.Replace(base, "  - code: pesapal\n", "  - code: dpo\n", 1),
 		"a rate over 100%": strings.Replace(base, "  - code: dpo\n    rail: card_dpo\n"+dpo,
 			"  - code: dpo\n    rail: card_dpo\n    provider_adds_fee: false\n    fee_bps: 10001\n    fee_fixed_minor: 0\n", 1),
 		"a negative fixed fee": strings.Replace(base, "  - code: dpo\n    rail: card_dpo\n"+dpo,

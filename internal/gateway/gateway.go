@@ -74,6 +74,14 @@ type Config struct {
 	BillingBaseURL     string `env:"GATEWAY_BILLING_BASE_URL"`
 	BillingOpenAPIPath string `env:"GATEWAY_BILLING_OPENAPI_PATH" envDefault:"docs/api/billing.yaml"`
 
+	// ApplicationsBaseURL receives everything under /v1/applications/
+	// (sender IDs, shortcodes and USSD codes, task 10.2), after the
+	// gateway has checked the session or, where the spec allows, the API
+	// client's token. Optional until applications is deployed everywhere:
+	// without it, /v1/applications isn't routed.
+	ApplicationsBaseURL     string `env:"GATEWAY_APPLICATIONS_BASE_URL"`
+	ApplicationsOpenAPIPath string `env:"GATEWAY_APPLICATIONS_OPENAPI_PATH" envDefault:"docs/api/applications.yaml"`
+
 	// PaymentsBaseURL receives everything under /v1/payments/ (top-ups,
 	// task 4.3), after the gateway has checked the session.
 	PaymentsBaseURL     string `env:"GATEWAY_PAYMENTS_BASE_URL,required"`
@@ -242,6 +250,13 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 		}
 		allRoutes, specs = append(allRoutes, billing.routes), append(specs, billing.spec)
 	}
+	var applications *backend
+	if cfg.ApplicationsBaseURL != "" {
+		if applications, err = loadBackend(cfg.ApplicationsBaseURL, cfg.ApplicationsOpenAPIPath, "GATEWAY_APPLICATIONS_BASE_URL"); err != nil {
+			return nil, err
+		}
+		allRoutes, specs = append(allRoutes, applications.routes), append(specs, applications.spec)
+	}
 	notices, err := noticesFrom(specs...)
 	if err != nil {
 		return nil, err
@@ -302,6 +317,18 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 			r.Use(requireSessionUnlessPublic(sessions, billing.routes))
 			r.Use(requireValidRequestShape(billing.spec))
 			r.Handle("/*", billingProxy)
+		})
+	}
+
+	// applications (task 10.2): a dashboard session or, where the spec
+	// allows, an API client's token, then applications' spec, when it's
+	// configured.
+	if applications != nil {
+		applicationsProxy := dep(newReverseProxy(applications.target))
+		proxied.Route("/v1/applications", func(r chi.Router) {
+			r.Use(requireSessionOrClient(sessions, applications.routes, jwks, clk, oauthIssuer, oauthAudience, limiter))
+			r.Use(requireValidRequestShape(applications.spec))
+			r.Handle("/*", applicationsProxy)
 		})
 	}
 

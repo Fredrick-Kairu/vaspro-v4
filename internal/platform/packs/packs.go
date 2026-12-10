@@ -59,6 +59,50 @@ type Pack struct {
 	// Billing is billing and invoicing here (task 9.0); nil when the
 	// country isn't billed yet.
 	Billing *Billing
+	// Applications is applying for sender IDs, shortcodes and USSD codes
+	// here (task 10.0); nil when the country takes none yet.
+	Applications *Applications
+}
+
+// Applications is a country's rules for applications (task 10.0, OQ-53).
+type Applications struct {
+	// PaymentWindowDays is the days to pay an approved code, from the
+	// invoice's delivery.
+	PaymentWindowDays int
+	// RenewalNoticeDays is how long before the operator's expiry date
+	// renewal is due.
+	RenewalNoticeDays int
+	SLA               ApplicationSLA
+	// Kinds holds the kinds offered here, keyed sender_id, shortcode or
+	// ussd_code.
+	Kinds map[string]ApplicationKind
+}
+
+// Kind is one kind's rules, if the country offers it.
+func (a *Applications) Kind(kind string) (ApplicationKind, bool) {
+	k, ok := a.Kinds[kind]
+	return k, ok
+}
+
+// ApplicationSLA is staff's two timed steps: finding the operators'
+// options, then applying for the chosen code.
+type ApplicationSLA struct {
+	Sourcing SLAStep `json:"sourcing"`
+	Applying SLAStep `json:"applying"`
+}
+
+// SLAStep is when staff are warned, then when the step is breached, in
+// working days.
+type SLAStep struct {
+	WarnWorkingDays   int `json:"warn_working_days"`
+	BreachWorkingDays int `json:"breach_working_days"`
+}
+
+// ApplicationKind is the networks an application may name and the
+// documents it needs.
+type ApplicationKind struct {
+	Networks          []string `json:"networks"`
+	RequiredDocuments []string `json:"required_documents"`
 }
 
 // BillingRevenueLines are the revenue lines an invoice line belongs to,
@@ -330,6 +374,12 @@ type jsonPack struct {
 		ETIMS              bool               `json:"etims"`
 		ItemCodes          map[string]*string `json:"item_codes"`
 	} `json:"billing"`
+	Applications *struct {
+		PaymentWindowDays int                        `json:"payment_window_days"`
+		RenewalNoticeDays int                        `json:"renewal_notice_days"`
+		SLA               ApplicationSLA             `json:"sla"`
+		Kinds             map[string]ApplicationKind `json:"kinds"`
+	} `json:"applications"`
 	RateCards []struct {
 		Service        string `json:"service"`
 		Operator       string `json:"operator"`
@@ -454,22 +504,27 @@ func Parse(schemaJSON, packYAML []byte) (*Pack, error) {
 	if err != nil {
 		return nil, err
 	}
+	applications, err := parseApplications(jp)
+	if err != nil {
+		return nil, err
+	}
 	return &Pack{
-		Billing:     billing,
-		Cards:       cards,
-		APITopups:   apiTopups,
-		Ledger:      Ledger{ReversalFinanceLeadMinor: jp.Ledger.ReversalFinanceLeadMinor},
-		Rails:       rails,
-		KYB:         kyb,
-		OptOut:      optOut,
-		SMS:         sms,
-		RateCards:   rateCards,
-		Services:    services,
-		Version:     jp.Version,
-		CountryCode: jp.CountryCode,
-		Currency:    money.Currency{Code: jp.Currency.Code, Exponent: jp.Currency.Exponent},
-		Timezone:    jp.Timezone,
-		DataRegion:  jp.DataRegion,
+		Applications: applications,
+		Billing:      billing,
+		Cards:        cards,
+		APITopups:    apiTopups,
+		Ledger:       Ledger{ReversalFinanceLeadMinor: jp.Ledger.ReversalFinanceLeadMinor},
+		Rails:        rails,
+		KYB:          kyb,
+		OptOut:       optOut,
+		SMS:          sms,
+		RateCards:    rateCards,
+		Services:     services,
+		Version:      jp.Version,
+		CountryCode:  jp.CountryCode,
+		Currency:     money.Currency{Code: jp.Currency.Code, Exponent: jp.Currency.Exponent},
+		Timezone:     jp.Timezone,
+		DataRegion:   jp.DataRegion,
 		Numbering: Numbering{
 			CountryCode:                     jp.Numbering.CountryCode,
 			TrunkPrefix:                     jp.Numbering.TrunkPrefix,
@@ -648,6 +703,25 @@ func parseBilling(jp jsonPack) (*Billing, error) {
 		PaymentTermsDays: b.PaymentTermsDays, Dunning: d, AutoSuspend: b.AutoSuspend,
 		InvoicePrefix: b.InvoicePrefix, CreditNotePrefix: b.CreditNotePrefix, TopupRequestPrefix: b.TopupRequestPrefix,
 		ETIMS: b.ETIMS, ItemCodes: codes,
+	}, nil
+}
+
+// parseApplications checks what the schema can't: each SLA warns before
+// it's breached.
+func parseApplications(jp jsonPack) (*Applications, error) {
+	a := jp.Applications
+	if a == nil {
+		return nil, nil
+	}
+	for name, step := range map[string]SLAStep{"sourcing": a.SLA.Sourcing, "applying": a.SLA.Applying} {
+		if step.WarnWorkingDays >= step.BreachWorkingDays {
+			return nil, fmt.Errorf("packs: applications.sla.%s warns at %d working days, not before its breach at %d",
+				name, step.WarnWorkingDays, step.BreachWorkingDays)
+		}
+	}
+	return &Applications{
+		PaymentWindowDays: a.PaymentWindowDays, RenewalNoticeDays: a.RenewalNoticeDays,
+		SLA: a.SLA, Kinds: a.Kinds,
 	}, nil
 }
 

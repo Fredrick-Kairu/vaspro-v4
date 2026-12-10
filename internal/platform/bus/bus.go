@@ -66,7 +66,11 @@ type ConsumeConfig struct {
 	Stream        string
 	Durable       string
 	FilterSubject string
-	AckWait       time.Duration
+	// FilterSubjects, instead of FilterSubject, takes several subjects
+	// (NATS 2.10+): a stream's event families without its dead letters,
+	// say. Setting both is an error.
+	FilterSubjects []string
+	AckWait        time.Duration
 	// MaxDeliver is how many times a message is attempted (including the
 	// first) before it's dead-lettered (or, with DeadLetterSubject
 	// empty, simply stops being redelivered by JetStream itself).
@@ -84,12 +88,16 @@ type ConsumeConfig struct {
 // Nak'd — ending redelivery regardless of what MaxDeliver would
 // otherwise still allow.
 func (b *Bus) Consume(ctx context.Context, cfg ConsumeConfig, handle func(ctx context.Context, data []byte) error) (jetstream.ConsumeContext, error) {
+	if cfg.FilterSubject != "" && len(cfg.FilterSubjects) > 0 {
+		return nil, fmt.Errorf("bus: consumer %s: FilterSubject and FilterSubjects both set", cfg.Durable)
+	}
 	consumer, err := b.js.CreateOrUpdateConsumer(ctx, cfg.Stream, jetstream.ConsumerConfig{
-		Durable:       cfg.Durable,
-		AckPolicy:     jetstream.AckExplicitPolicy,
-		AckWait:       cfg.AckWait,
-		MaxDeliver:    cfg.MaxDeliver,
-		FilterSubject: cfg.FilterSubject,
+		Durable:        cfg.Durable,
+		AckPolicy:      jetstream.AckExplicitPolicy,
+		AckWait:        cfg.AckWait,
+		MaxDeliver:     cfg.MaxDeliver,
+		FilterSubject:  cfg.FilterSubject,
+		FilterSubjects: cfg.FilterSubjects,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("bus: creating consumer %s on %s: %w", cfg.Durable, cfg.Stream, err)
@@ -135,12 +143,16 @@ type Message struct {
 // Term'd, as in Consume. It returns an error only if the consumer can't
 // be created (its stream doesn't exist, say).
 func (b *Bus) ConsumeBatch(ctx context.Context, cfg ConsumeConfig, batch BatchConfig, handle func(ctx context.Context, msgs []Message) error) error {
+	if cfg.FilterSubject != "" && len(cfg.FilterSubjects) > 0 {
+		return fmt.Errorf("bus: consumer %s: FilterSubject and FilterSubjects both set", cfg.Durable)
+	}
 	consumer, err := b.js.CreateOrUpdateConsumer(ctx, cfg.Stream, jetstream.ConsumerConfig{
-		Durable:       cfg.Durable,
-		AckPolicy:     jetstream.AckExplicitPolicy,
-		AckWait:       cfg.AckWait,
-		MaxDeliver:    cfg.MaxDeliver,
-		FilterSubject: cfg.FilterSubject,
+		Durable:        cfg.Durable,
+		AckPolicy:      jetstream.AckExplicitPolicy,
+		AckWait:        cfg.AckWait,
+		MaxDeliver:     cfg.MaxDeliver,
+		FilterSubject:  cfg.FilterSubject,
+		FilterSubjects: cfg.FilterSubjects,
 	})
 	if err != nil {
 		return fmt.Errorf("bus: creating consumer %s on %s: %w", cfg.Durable, cfg.Stream, err)

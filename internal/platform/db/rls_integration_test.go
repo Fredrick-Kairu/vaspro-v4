@@ -4,6 +4,7 @@ package db_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -328,5 +329,70 @@ func TestWithoutTenantTx_FailsClosedToNoRows(t *testing.T) {
 	}
 	if count != 0 {
 		t.Fatalf("expected 0 rows visible without a tenant set, got %d", count)
+	}
+}
+
+// TestSwitchTenant: inside one transaction, SwitchTenant moves RLS to
+// another tenant (task 10.7: a staff update across accounts that commits
+// or rolls back as one). Each tenant's rows are written and seen only
+// while it's set, and a rollback undoes them all.
+func TestSwitchTenant(t *testing.T) {
+	ctx := context.Background()
+	pool, err := vasdb.NewPool(ctx, appRoleDSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	a, b := uuid.New(), uuid.New()
+	count := func(tx pgx.Tx) int {
+		var n int
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM sample").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	err = pool.WithTenantTx(ctx, a, func(ctx context.Context, tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "INSERT INTO sample (tenant_id, value) VALUES ($1, 'a')", a); err != nil {
+			return err
+		}
+		if err := vasdb.SwitchTenant(ctx, tx, b); err != nil {
+			return err
+		}
+		if n := count(tx); n != 0 {
+			t.Errorf("b sees %d of a's rows", n)
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO sample (tenant_id, value) VALUES ($1, 'a')", a); err == nil {
+			t.Error("as b, wrote a's row")
+		}
+		return nil
+	})
+	if err == nil {
+		t.Fatal("a refused write didn't fail the transaction")
+	}
+	err = pool.WithTenantTx(ctx, a, func(ctx context.Context, tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "INSERT INTO sample (tenant_id, value) VALUES ($1, 'a')", a); err != nil {
+			return err
+		}
+		if err := vasdb.SwitchTenant(ctx, tx, b); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO sample (tenant_id, value) VALUES ($1, 'b')", b); err != nil {
+			return err
+		}
+		if n := count(tx); n != 1 {
+			t.Errorf("b sees %d rows, want its 1", n)
+		}
+		return errors.New("roll back")
+	})
+	if err == nil || err.Error() != "roll back" {
+		t.Fatalf("got %v", err)
+	}
+	for _, tn := range []uuid.UUID{a, b} {
+		_ = pool.WithTenantTx(ctx, tn, func(ctx context.Context, tx pgx.Tx) error {
+			if n := count(tx); n != 0 {
+				t.Errorf("%s has %d rows after the rollback", tn, n)
+			}
+			return nil
+		})
 	}
 }

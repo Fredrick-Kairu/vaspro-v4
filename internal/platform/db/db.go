@@ -58,6 +58,17 @@ func (p *Pool) WithTenantTx(ctx context.Context, tenantID uuid.UUID, fn func(ctx
 	return nil
 }
 
+// SwitchTenant sets app.tenant_id to tenantID for the rest of tx, which
+// WithTenantTx began: a staff action across accounts that must commit or
+// roll back as one (task 10.7) works each account's rows in turn under
+// its own row-level security.
+func SwitchTenant(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID) error {
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenantID.String()); err != nil {
+		return fmt.Errorf("db: switching app.tenant_id: %w", err)
+	}
+	return nil
+}
+
 // WithRoleTx runs fn inside a transaction with the current role
 // switched to role for that transaction only (SET LOCAL ROLE), reverting
 // automatically at commit or rollback. Unlike WithTenantTx's

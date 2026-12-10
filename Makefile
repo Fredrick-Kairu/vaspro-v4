@@ -6,7 +6,7 @@ COMPOSE := docker compose -f deploy/compose/docker-compose.yml
 COMPOSE_DEV := docker compose -f deploy/compose/docker-compose.dev.yml --env-file deploy/compose/.env
 GO_PKGS := $(shell go list ./... 2>/dev/null)
 
-.PHONY: up down reset gen gen-check migrate lint test test-int test-contract test-contract-provisional test-perf test-e2e check check-fast load run new-service docs sdks gen-ts postman images staging-env staging-check test-staging dev-up dev-down dev-reset dev-logs dev-kyc dev-staff
+.PHONY: up down reset gen gen-check status-size migrate lint test test-int test-contract test-contract-provisional test-perf test-e2e check check-fast load run new-service docs sdks gen-ts postman images staging-env staging-check test-staging dev-up dev-down dev-reset dev-logs dev-kyc dev-staff
 
 up:
 	$(COMPOSE) up -d --wait
@@ -61,6 +61,12 @@ gen:
 	else echo "gen: no error catalogue or generator yet, skipping"; fi
 	@go run ./tools/apidocs
 	@go run ./tools/publicspec
+
+# docs/STATUS.md is loaded into every session, so it stays short.
+status-size:
+	@n=$$(wc -c < docs/STATUS.md | tr -d ' '); if [ "$$n" -gt 20000 ]; then \
+		echo "status-size: docs/STATUS.md is $$n bytes, over the 20,000 limit; move finished detail into docs/status/phase-NN.md"; exit 1; \
+	else echo "status-size: docs/STATUS.md is $$n bytes (limit 20,000)"; fi
 
 # protoc plugins can't name their output *_gen, so their *.pb.go files
 # are checked too (ADR 0004, amended in task 2.2a), and so is the API
@@ -196,7 +202,7 @@ test-perf:
 # Without PKGS it skips integration tests and says so. A phase still needs
 # the full check and test-perf.
 PKGS ?=
-check-fast: gen-check lint test test-contract
+check-fast: status-size gen-check lint test test-contract
 	@if [ -z "$(PKGS)" ]; then echo "check-fast: no PKGS given, skipping integration tests"; \
 	else go test -tags=integration -p $(INTEGRATION_PARALLELISM) -timeout $(INTEGRATION_TIMEOUT) $(PKGS); fi
 
@@ -206,7 +212,7 @@ test-e2e:
 
 # test-contract-provisional is in check until every v3 sample it reads is
 # captured (ADR 0014); then its tests drop the tag and it leaves.
-check: gen-check lint test test-int test-contract test-contract-provisional
+check: status-size gen-check lint test test-int test-contract test-contract-provisional
 
 load:
 	k6 run test/load/$(SCENARIO)

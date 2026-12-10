@@ -1,0 +1,3692 @@
+openapi: 3.1.0
+info:
+  title: VASPRO applications API
+  version: '1'
+  description: >-
+    Applying for your own sender ID, shortcode or dedicated USSD code. An application names one kind and the
+    operator networks it's for; each network is tracked on its own, so a code can be live on one network while
+    still pending on another. You draft an application, reference your account's documents, and submit it; VASPRO's
+    operations team then finds the operators' options (for codes), you choose one, they apply, and once the
+    operator approves you pay its invoice and the code goes live. Every operation is reached through the gateway.
+    Two kinds of caller: a dashboard user (sessionBearer), whose role in the account decides (applications:read,
+    applications:manage; AUTH-4024 otherwise), and an API client (clientToken), whose token's scopes decide
+    (applications:read, applications:manage; AUTH-4014 otherwise) and whose token names its account: the path's
+    tenantId must be that account (VAL-4003 otherwise, as for an account the caller isn't a member of). A sandbox
+    client's applications are sandbox applications, which run through every step on their own and never reach an
+    operator or an invoice.
+servers:
+- url: "/"
+paths:
+  "/v1/applications/tenants/{tenantId}/forms/{kind}":
+    get:
+      operationId: getApplicationForm
+      x-vaspro-public: client
+      summary: What an application of a kind needs
+      description: >-
+        The account's country's rules for one kind: the networks you may apply on and the documents an application
+        must reference before it's submitted, and how long you'll have to pay once it's approved. A kind the
+        country doesn't offer is VAL-4003. Needs applications:read.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:read
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - name: kind
+        in: path
+        required: true
+        schema:
+          "$ref": "#/components/schemas/Kind"
+      responses:
+        '200':
+          description: The form.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApplicationForm"
+              example:
+                kind: sender_id
+                country_code: KE
+                networks:
+                - SAFARICOM
+                - AIRTEL_KE
+                - TELKOM_KE
+                - EQUITEL
+                required_documents:
+                - incorporation_cert
+                - authorisation_letter
+                payment_window_days: 7
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/tenants/{tenantId}/applications":
+    post:
+      operationId: createApplication
+      x-vaspro-public: client
+      summary: Draft an application
+      description: >-
+        A draft, with one network item per network named (each one the form offers). A sender ID names its proposed
+        name (1 to 11 letters, digits and spaces, at least one letter); a shortcode or USSD code may give a preference
+        instead. Documents are your account's, by ID; they're checked when you submit. A dashboard user chooses the
+        environment (live unless sandbox is asked for); an API client's is its token's. Nothing is sent to VASPRO's
+        team until you submit. A repeated Idempotency-Key returns the first answer. Needs applications:manage.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:manage
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CreateApplicationRequest"
+            example:
+              kind: sender_id
+              networks:
+              - SAFARICOM
+              - AIRTEL_KE
+              name: ACME
+              purpose: Order and delivery alerts to our customers.
+              document_ids:
+              - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+              - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612
+      responses:
+        '201':
+          description: The draft.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Application"
+              example:
+                id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                kind: sender_id
+                environment: live
+                country_code: KE
+                currency: KES
+                name: ACME
+                preference: null
+                purpose: Order and delivery alerts to our customers.
+                document_ids:
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612
+                reference: null
+                status:
+                  state: draft
+                  partly: false
+                items:
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a702
+                  network: AIRTEL_KE
+                  state: draft
+                  label: null
+                  reason: null
+                  mno_reference: null
+                  state_changed_at: '2026-12-09T08:00:00Z'
+                  options: []
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  network: SAFARICOM
+                  state: draft
+                  label: null
+                  reason: null
+                  mno_reference: null
+                  state_changed_at: '2026-12-09T08:00:00Z'
+                  options: []
+                created_at: '2026-12-09T08:00:00Z'
+                submitted_at: null
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+    get:
+      operationId: listApplications
+      x-vaspro-public: client
+      summary: The account's applications
+      description: >-
+        Newest first, cursor-paged, filtered by kind. An API client sees only its own environment's; a dashboard
+        user both, or one by asking. Needs applications:read.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:read
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - name: kind
+        in: query
+        required: false
+        schema:
+          "$ref": "#/components/schemas/Kind"
+      - name: environment
+        in: query
+        required: false
+        schema:
+          "$ref": "#/components/schemas/Environment"
+        description: A dashboard user's filter; an API client sees only its own environment's.
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/PageLimit"
+      responses:
+        '200':
+          description: A page of applications.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApplicationList"
+              example:
+                applications:
+                - id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: client_choosing
+                    partly: true
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a702
+                    network: AIRTEL_KE
+                    state: sourcing_options
+                    label: null
+                    reason: null
+                    mno_reference: null
+                    state_changed_at: '2026-12-09T08:05:00Z'
+                    options: []
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: client_choosing
+                    label: null
+                    reason: null
+                    mno_reference: null
+                    state_changed_at: '2026-12-10T11:30:00Z'
+                    options: []
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                next_cursor: null
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/tenants/{tenantId}/applications/{applicationId}":
+    get:
+      operationId: getApplication
+      x-vaspro-public: client
+      summary: One application
+      description: >-
+        The application, its status across its networks (the state it waits on, and whether some networks are
+        elsewhere), and each network's state. Another account's, or one another environment's API client made, is
+        VAL-4003. Needs applications:read.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:read
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/ApplicationID"
+      responses:
+        '200':
+          description: The application.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Application"
+              example:
+                id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                kind: sender_id
+                environment: live
+                country_code: KE
+                currency: KES
+                name: ACME
+                preference: null
+                purpose: Order and delivery alerts to our customers.
+                document_ids:
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612
+                reference: APP-000041
+                status:
+                  state: submitted
+                  partly: false
+                items:
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a702
+                  network: AIRTEL_KE
+                  state: submitted
+                  label: null
+                  reason: null
+                  mno_reference: null
+                  state_changed_at: '2026-12-09T08:05:00Z'
+                  options: []
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  network: SAFARICOM
+                  state: submitted
+                  label: null
+                  reason: null
+                  mno_reference: null
+                  state_changed_at: '2026-12-09T08:05:00Z'
+                  options: []
+                created_at: '2026-12-09T08:00:00Z'
+                submitted_at: '2026-12-09T08:05:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+    patch:
+      operationId: updateApplication
+      x-vaspro-public: client
+      summary: Change a draft
+      description: >-
+        Changes a draft's name (a sender ID's), preference (a code's), purpose or documents; a field left out is
+        left as it is. Its kind and networks don't change: withdraw it and draft another. Once submitted, it's
+        VAL-4035. Needs applications:manage.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:manage
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/UpdateApplicationRequest"
+            example:
+              purpose: Order, delivery and payment alerts to our customers.
+              document_ids:
+              - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+              - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a613
+      responses:
+        '200':
+          description: The draft as it now is.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Application"
+              example:
+                id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                kind: sender_id
+                environment: live
+                country_code: KE
+                currency: KES
+                name: ACME
+                preference: null
+                purpose: Order, delivery and payment alerts to our customers.
+                document_ids:
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a613
+                reference: null
+                status:
+                  state: draft
+                  partly: false
+                items:
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  network: SAFARICOM
+                  state: draft
+                  label: null
+                  reason: null
+                  mno_reference: null
+                  state_changed_at: '2026-12-09T08:00:00Z'
+                  options: []
+                created_at: '2026-12-09T08:00:00Z'
+                submitted_at: null
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/tenants/{tenantId}/applications/{applicationId}/submission":
+    post:
+      operationId: submitApplication
+      x-vaspro-public: client
+      summary: Submit a draft
+      description: >-
+        Sends the application to VASPRO's operations team: every network moves to submitted, and it gets its
+        reference (APP- and six digits). A live application needs the account on the Business tier or above
+        (KYC-4020) and every document the form names among its documents, neither rejected nor expired (VAL-4000,
+        naming what's missing). A sandbox application needs neither. Submitted already is VAL-4035. Needs
+        applications:manage.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:manage
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      responses:
+        '200':
+          description: Submitted.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Application"
+              example:
+                id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                kind: sender_id
+                environment: live
+                country_code: KE
+                currency: KES
+                name: ACME
+                preference: null
+                purpose: Order and delivery alerts to our customers.
+                document_ids:
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612
+                reference: APP-000041
+                status:
+                  state: submitted
+                  partly: false
+                items:
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  network: SAFARICOM
+                  state: submitted
+                  label: null
+                  reason: null
+                  mno_reference: null
+                  state_changed_at: '2026-12-09T08:05:00Z'
+                  options: []
+                created_at: '2026-12-09T08:00:00Z'
+                submitted_at: '2026-12-09T08:05:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/tenants/{tenantId}/applications/{applicationId}/withdrawal":
+    post:
+      operationId: withdrawApplication
+      x-vaspro-public: client
+      summary: Withdraw an application
+      description: >-
+        Withdraws the networks named, or every network still before payment: a draft, submitted, or anywhere
+        before the code is paid for. Withdrawn is final; apply again to start over. A network already live or
+        ended, or none left to withdraw, is VAL-4035. Needs applications:manage.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:manage
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WithdrawApplicationRequest"
+            example:
+              networks:
+              - AIRTEL_KE
+              reason: We only need it on Safaricom for now.
+      responses:
+        '200':
+          description: Withdrawn.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Application"
+              example:
+                id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                kind: sender_id
+                environment: live
+                country_code: KE
+                currency: KES
+                name: ACME
+                preference: null
+                purpose: Order and delivery alerts to our customers.
+                document_ids:
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612
+                reference: APP-000041
+                status:
+                  state: submitted
+                  partly: true
+                items:
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a702
+                  network: AIRTEL_KE
+                  state: withdrawn
+                  label: null
+                  reason: We only need it on Safaricom for now.
+                  mno_reference: null
+                  state_changed_at: '2026-12-09T09:00:00Z'
+                  options: []
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  network: SAFARICOM
+                  state: submitted
+                  label: null
+                  reason: null
+                  mno_reference: null
+                  state_changed_at: '2026-12-09T08:05:00Z'
+                  options: []
+                created_at: '2026-12-09T08:00:00Z'
+                submitted_at: '2026-12-09T08:05:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/tenants/{tenantId}/applications/{applicationId}/networks/{network}/choice":
+    post:
+      operationId: chooseApplicationOption
+      x-vaspro-public: client
+      summary: Choose one of a network's options
+      description: >-
+        Picks one of the options VASPRO offered for a network (a shortcode's or USSD code's; a sender ID has none):
+        VASPRO then applies to the operator for it, and its price is what you'll pay once approved. Only while the
+        network is waiting on your choice (VAL-4035 otherwise, or for an option no longer offered); an option of
+        another network is VAL-4000. Needs applications:manage.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:manage
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/NetworkPath"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ChooseOptionRequest"
+            example:
+              option_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+      responses:
+        '200':
+          description: Chosen; VASPRO applies for it.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Application"
+              example:
+                id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                kind: shortcode
+                environment: live
+                country_code: KE
+                currency: KES
+                name: null
+                preference: Something short and easy to remember
+                purpose: Customers text us their meter numbers.
+                document_ids:
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                reference: APP-000042
+                status:
+                  state: applying
+                  partly: false
+                items:
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  network: SAFARICOM
+                  state: applying
+                  label: '29001'
+                  reason: null
+                  mno_reference: null
+                  state_changed_at: '2026-12-10T11:30:00Z'
+                  options:
+                  - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                    round: 1
+                    code: '29001'
+                    currency: KES
+                    setup_fee_minor: 500000
+                    recurring_fee_minor: 100000
+                    interval: month
+                    prices_include_tax: true
+                    held_until: null
+                    status: chosen
+                created_at: '2026-12-09T08:00:00Z'
+                submitted_at: '2026-12-09T08:05:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/tenants/{tenantId}/applications/{applicationId}/networks/{network}/more-options":
+    post:
+      operationId: requestMoreApplicationOptions
+      x-vaspro-public: client
+      summary: Ask for other options
+      description: >-
+        None of a network's options suit: they're set aside and VASPRO asks the operator for more. Only while the
+        network is waiting on your choice (VAL-4035 otherwise). Needs applications:manage.
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:manage
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/NetworkPath"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      responses:
+        '200':
+          description: VASPRO is finding more options.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Application"
+              example:
+                id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                kind: shortcode
+                environment: live
+                country_code: KE
+                currency: KES
+                name: null
+                preference: Something short and easy to remember
+                purpose: Customers text us their meter numbers.
+                document_ids:
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                reference: APP-000042
+                status:
+                  state: sourcing_options
+                  partly: false
+                items:
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  network: SAFARICOM
+                  state: sourcing_options
+                  label: null
+                  reason: null
+                  mno_reference: null
+                  state_changed_at: '2026-12-10T11:30:00Z'
+                  options: []
+                created_at: '2026-12-09T08:00:00Z'
+                submitted_at: '2026-12-09T08:05:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/tenants/{tenantId}/notifications":
+    get:
+      operationId: listApplicationNotifications
+      x-vaspro-public: portal
+      summary: The account's application notifications
+      description: >-
+        One notification for every change of a network's state, newest first, cursor-paged, for the dashboard's
+        list; unread=true leaves out those already read. Read is per account, not per member: once anyone marks one
+        read, it's read for everyone in the account. The same changes go to webhook endpoints as
+        application.status_changed, and the ones that need the client's action, on live applications, by email
+        too. Needs applications:read.
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - name: unread
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: environment
+        in: query
+        required: false
+        schema:
+          "$ref": "#/components/schemas/Environment"
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/PageLimit"
+      responses:
+        '200':
+          description: A page of notifications.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApplicationNotificationList"
+              example:
+                notifications:
+                - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5ab01
+                  application_id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  item_id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  reference: APP-000042
+                  kind: shortcode
+                  environment: live
+                  network: SAFARICOM
+                  label: null
+                  from_state: sourcing_options
+                  to_state: client_choosing
+                  event: offer_options
+                  reason: null
+                  changed_at: '2026-12-10T11:30:00Z'
+                  read_at: null
+                next_cursor: null
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/tenants/{tenantId}/notifications/{notificationId}/read":
+    post:
+      operationId: markApplicationNotificationRead
+      x-vaspro-public: portal
+      summary: Mark a notification read
+      description: >-
+        Marks one notification read for the whole account; one already read stays as it was. Needs
+        applications:read.
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/TenantID"
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      responses:
+        '204':
+          description: Read.
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/queue":
+    get:
+      operationId: listApplicationQueue
+      summary: Staff's queue of open tickets
+      description: >-
+        Live applications' open tickets across every account, oldest first, cursor-paged; assignee narrows it to one
+        staff member's, and the other filters to one account, kind, network or state; a reference finds one ticket,
+        open or closed. Sandbox applications never reach it. VASPRO staff only (AUTH-4025).
+      security:
+      - sessionBearer: []
+      parameters:
+      - name: assignee
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: reference
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: "^APP-[0-9]{6,}$"
+        description: One ticket by its reference, open or closed.
+      - name: tenant_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: kind
+        in: query
+        required: false
+        schema:
+          "$ref": "#/components/schemas/Kind"
+      - name: network
+        in: query
+        required: false
+        schema:
+          "$ref": "#/components/schemas/Network"
+        description: Tickets with a network on this operator (in the state asked for, if one is).
+      - name: state
+        in: query
+        required: false
+        schema:
+          "$ref": "#/components/schemas/State"
+        description: Tickets with a network in this state.
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/PageLimit"
+      responses:
+        '200':
+          description: A page of tickets.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TicketList"
+              example:
+                tickets:
+                - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                  reference: APP-000042
+                  tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                  assignee_id: null
+                  opened_at: '2026-12-09T08:05:00Z'
+                  closed_at: null
+                  application:
+                    id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                    kind: shortcode
+                    environment: live
+                    country_code: KE
+                    currency: KES
+                    name: null
+                    preference: Something short and easy to remember
+                    purpose: Customers text us their meter numbers.
+                    document_ids:
+                    - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                    reference: APP-000042
+                    status:
+                      state: submitted
+                      partly: false
+                    items:
+                    - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                      network: SAFARICOM
+                      state: submitted
+                      label: null
+                      reason: null
+                      mno_reference: null
+                      state_changed_at: '2026-12-10T11:30:00Z'
+                      options: []
+                    created_at: '2026-12-09T08:00:00Z'
+                    submitted_at: '2026-12-09T08:05:00Z'
+                  expiries: []
+                  checklist: []
+                  notes: []
+                  history: []
+                  timers: []
+                next_cursor: null
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/applications/{applicationId}":
+    get:
+      operationId: getApplicationTicket
+      summary: One application's ticket
+      description: >-
+        The application with each network's options and the operator's references, the notes, every move and the
+        SLA timers. VASPRO staff only (AUTH-4025).
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/ApplicationID"
+      responses:
+        '200':
+          description: The ticket.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Ticket"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                reference: APP-000042
+                tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                opened_at: '2026-12-09T08:05:00Z'
+                closed_at: null
+                application:
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: client_choosing
+                    partly: false
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: client_choosing
+                    label: null
+                    reason: null
+                    mno_reference: null
+                    state_changed_at: '2026-12-10T11:30:00Z'
+                    options:
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                      round: 1
+                      code: '29001'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802
+                      round: 1
+                      code: '29002'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                expiries: []
+                checklist: []
+                notes:
+                - network: SAFARICOM
+                  author_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  body: Safaricom offered two 5-digit codes.
+                  visible_to_client: false
+                  created_at: '2026-12-10T11:29:00Z'
+                history:
+                - network: SAFARICOM
+                  from_state: submitted
+                  to_state: sourcing_options
+                  event: start_sourcing
+                  actor: staff
+                  actor_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  reason: null
+                  at: '2026-12-09T09:00:00Z'
+                timers:
+                - network: SAFARICOM
+                  phase: sourcing
+                  started_at: '2026-12-09T08:05:00Z'
+                  warn_at: '2026-12-11T08:05:00Z'
+                  breach_at: '2026-12-14T08:05:00Z'
+                  warned_at: null
+                  breached_at: null
+                  stopped_at: '2026-12-10T11:30:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/applications/{applicationId}/assignee":
+    put:
+      operationId: assignApplicationTicket
+      summary: Assign the ticket
+      description: >-
+        Gives the ticket to a staff member, or nobody (null). VASPRO staff only (AUTH-4025).
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/AssignTicketRequest"
+            example:
+              assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+      responses:
+        '200':
+          description: The ticket as it now is.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Ticket"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                reference: APP-000042
+                tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                opened_at: '2026-12-09T08:05:00Z'
+                closed_at: null
+                application:
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: client_choosing
+                    partly: false
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: client_choosing
+                    label: null
+                    reason: null
+                    mno_reference: null
+                    state_changed_at: '2026-12-10T11:30:00Z'
+                    options:
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                      round: 1
+                      code: '29001'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802
+                      round: 1
+                      code: '29002'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                expiries: []
+                checklist: []
+                notes:
+                - network: SAFARICOM
+                  author_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  body: Safaricom offered two 5-digit codes.
+                  visible_to_client: false
+                  created_at: '2026-12-10T11:29:00Z'
+                history:
+                - network: SAFARICOM
+                  from_state: submitted
+                  to_state: sourcing_options
+                  event: start_sourcing
+                  actor: staff
+                  actor_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  reason: null
+                  at: '2026-12-09T09:00:00Z'
+                timers:
+                - network: SAFARICOM
+                  phase: sourcing
+                  started_at: '2026-12-09T08:05:00Z'
+                  warn_at: '2026-12-11T08:05:00Z'
+                  breach_at: '2026-12-14T08:05:00Z'
+                  warned_at: null
+                  breached_at: null
+                  stopped_at: '2026-12-10T11:30:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/applications/{applicationId}/notes":
+    post:
+      operationId: addApplicationTicketNote
+      summary: Write a note
+      description: >-
+        A note on the ticket, about one network or all; staff only unless visible_to_client. VASPRO staff only (AUTH-4025).
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/NoteRequest"
+            example:
+              network: SAFARICOM
+              body: Safaricom offered two 5-digit codes.
+              visible_to_client: false
+      responses:
+        '200':
+          description: The ticket as it now is.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Ticket"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                reference: APP-000042
+                tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                opened_at: '2026-12-09T08:05:00Z'
+                closed_at: null
+                application:
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: client_choosing
+                    partly: false
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: client_choosing
+                    label: null
+                    reason: null
+                    mno_reference: null
+                    state_changed_at: '2026-12-10T11:30:00Z'
+                    options:
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                      round: 1
+                      code: '29001'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802
+                      round: 1
+                      code: '29002'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                expiries: []
+                checklist: []
+                notes:
+                - network: SAFARICOM
+                  author_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  body: Safaricom offered two 5-digit codes.
+                  visible_to_client: false
+                  created_at: '2026-12-10T11:29:00Z'
+                history:
+                - network: SAFARICOM
+                  from_state: submitted
+                  to_state: sourcing_options
+                  event: start_sourcing
+                  actor: staff
+                  actor_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  reason: null
+                  at: '2026-12-09T09:00:00Z'
+                timers:
+                - network: SAFARICOM
+                  phase: sourcing
+                  started_at: '2026-12-09T08:05:00Z'
+                  warn_at: '2026-12-11T08:05:00Z'
+                  breach_at: '2026-12-14T08:05:00Z'
+                  warned_at: null
+                  breached_at: null
+                  stopped_at: '2026-12-10T11:30:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/applications/{applicationId}/networks/{network}/sourcing":
+    post:
+      operationId: startApplicationSourcing
+      summary: Start sourcing a network's options
+      description: >-
+        Staff are asking the operator which codes are free (shortcodes and USSD codes). VASPRO staff only (AUTH-4025); VAL-4035 if the network isn't submitted or is a sender ID's.
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/NetworkPath"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      responses:
+        '200':
+          description: The ticket as it now is.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Ticket"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                reference: APP-000042
+                tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                opened_at: '2026-12-09T08:05:00Z'
+                closed_at: null
+                application:
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: client_choosing
+                    partly: false
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: client_choosing
+                    label: null
+                    reason: null
+                    mno_reference: null
+                    state_changed_at: '2026-12-10T11:30:00Z'
+                    options:
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                      round: 1
+                      code: '29001'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802
+                      round: 1
+                      code: '29002'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                expiries: []
+                checklist: []
+                notes:
+                - network: SAFARICOM
+                  author_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  body: Safaricom offered two 5-digit codes.
+                  visible_to_client: false
+                  created_at: '2026-12-10T11:29:00Z'
+                history:
+                - network: SAFARICOM
+                  from_state: submitted
+                  to_state: sourcing_options
+                  event: start_sourcing
+                  actor: staff
+                  actor_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  reason: null
+                  at: '2026-12-09T09:00:00Z'
+                timers:
+                - network: SAFARICOM
+                  phase: sourcing
+                  started_at: '2026-12-09T08:05:00Z'
+                  warn_at: '2026-12-11T08:05:00Z'
+                  breach_at: '2026-12-14T08:05:00Z'
+                  warned_at: null
+                  breached_at: null
+                  stopped_at: '2026-12-10T11:30:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/applications/{applicationId}/networks/{network}/options":
+    post:
+      operationId: offerApplicationOptions
+      summary: Offer the operator's options
+      description: >-
+        A round of 1 to 10 options for the client to choose from, each with its setup and recurring fees in the account's currency. VASPRO staff only (AUTH-4025); VAL-4035 unless the network is being sourced.
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/NetworkPath"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/OfferOptionsRequest"
+            example:
+              options:
+              - code: '29001'
+                setup_fee_minor: 500000
+                recurring_fee_minor: 100000
+                interval: month
+                prices_include_tax: true
+              - code: '29002'
+                setup_fee_minor: 500000
+                recurring_fee_minor: 100000
+                interval: month
+                prices_include_tax: true
+      responses:
+        '200':
+          description: The ticket as it now is.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Ticket"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                reference: APP-000042
+                tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                opened_at: '2026-12-09T08:05:00Z'
+                closed_at: null
+                application:
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: client_choosing
+                    partly: false
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: client_choosing
+                    label: null
+                    reason: null
+                    mno_reference: null
+                    state_changed_at: '2026-12-10T11:30:00Z'
+                    options:
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                      round: 1
+                      code: '29001'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802
+                      round: 1
+                      code: '29002'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                expiries: []
+                checklist: []
+                notes:
+                - network: SAFARICOM
+                  author_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  body: Safaricom offered two 5-digit codes.
+                  visible_to_client: false
+                  created_at: '2026-12-10T11:29:00Z'
+                history:
+                - network: SAFARICOM
+                  from_state: submitted
+                  to_state: sourcing_options
+                  event: start_sourcing
+                  actor: staff
+                  actor_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  reason: null
+                  at: '2026-12-09T09:00:00Z'
+                timers:
+                - network: SAFARICOM
+                  phase: sourcing
+                  started_at: '2026-12-09T08:05:00Z'
+                  warn_at: '2026-12-11T08:05:00Z'
+                  breach_at: '2026-12-14T08:05:00Z'
+                  warned_at: null
+                  breached_at: null
+                  stopped_at: '2026-12-10T11:30:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/applications/{applicationId}/networks/{network}/applying":
+    post:
+      operationId: startApplicationApplying
+      summary: Apply for a sender ID
+      description: >-
+        Files a sender ID with the operator, recording its name and fees as the chosen option. VASPRO staff only (AUTH-4025); VAL-4035 unless it's a submitted sender ID.
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/NetworkPath"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/OptionInput"
+            example:
+              code: ACME
+              setup_fee_minor: 0
+              recurring_fee_minor: 300000
+              interval: year
+              prices_include_tax: true
+      responses:
+        '200':
+          description: The ticket as it now is.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Ticket"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                reference: APP-000042
+                tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                opened_at: '2026-12-09T08:05:00Z'
+                closed_at: null
+                application:
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: client_choosing
+                    partly: false
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: client_choosing
+                    label: null
+                    reason: null
+                    mno_reference: null
+                    state_changed_at: '2026-12-10T11:30:00Z'
+                    options:
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                      round: 1
+                      code: '29001'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802
+                      round: 1
+                      code: '29002'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                expiries: []
+                checklist: []
+                notes:
+                - network: SAFARICOM
+                  author_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  body: Safaricom offered two 5-digit codes.
+                  visible_to_client: false
+                  created_at: '2026-12-10T11:29:00Z'
+                history:
+                - network: SAFARICOM
+                  from_state: submitted
+                  to_state: sourcing_options
+                  event: start_sourcing
+                  actor: staff
+                  actor_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  reason: null
+                  at: '2026-12-09T09:00:00Z'
+                timers:
+                - network: SAFARICOM
+                  phase: sourcing
+                  started_at: '2026-12-09T08:05:00Z'
+                  warn_at: '2026-12-11T08:05:00Z'
+                  breach_at: '2026-12-14T08:05:00Z'
+                  warned_at: null
+                  breached_at: null
+                  stopped_at: '2026-12-10T11:30:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/applications/{applicationId}/networks/{network}/mno-reference":
+    put:
+      operationId: setApplicationMnoReference
+      summary: Record the operator's reference
+      description: >-
+        The operator's reference for this network's application. VASPRO staff only (AUTH-4025).
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/NetworkPath"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/MnoReferenceRequest"
+            example:
+              mno_reference: SAF-2026-0042
+      responses:
+        '200':
+          description: The ticket as it now is.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Ticket"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                reference: APP-000042
+                tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                opened_at: '2026-12-09T08:05:00Z'
+                closed_at: null
+                application:
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: client_choosing
+                    partly: false
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: client_choosing
+                    label: null
+                    reason: null
+                    mno_reference: null
+                    state_changed_at: '2026-12-10T11:30:00Z'
+                    options:
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                      round: 1
+                      code: '29001'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802
+                      round: 1
+                      code: '29002'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                expiries: []
+                checklist: []
+                notes:
+                - network: SAFARICOM
+                  author_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  body: Safaricom offered two 5-digit codes.
+                  visible_to_client: false
+                  created_at: '2026-12-10T11:29:00Z'
+                history:
+                - network: SAFARICOM
+                  from_state: submitted
+                  to_state: sourcing_options
+                  event: start_sourcing
+                  actor: staff
+                  actor_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  reason: null
+                  at: '2026-12-09T09:00:00Z'
+                timers:
+                - network: SAFARICOM
+                  phase: sourcing
+                  started_at: '2026-12-09T08:05:00Z'
+                  warn_at: '2026-12-11T08:05:00Z'
+                  breach_at: '2026-12-14T08:05:00Z'
+                  warned_at: null
+                  breached_at: null
+                  stopped_at: '2026-12-10T11:30:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/applications/{applicationId}/networks/{network}/approval":
+    post:
+      operationId: approveApplicationNetwork
+      summary: Record the operator's approval
+      description: >-
+        The operator approved it; the client is invoiced and has the payment window to pay. VASPRO staff only (AUTH-4025); VAL-4035 unless it's being applied for.
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/NetworkPath"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      responses:
+        '200':
+          description: The ticket as it now is.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Ticket"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                reference: APP-000042
+                tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                opened_at: '2026-12-09T08:05:00Z'
+                closed_at: null
+                application:
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: client_choosing
+                    partly: false
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: client_choosing
+                    label: null
+                    reason: null
+                    mno_reference: null
+                    state_changed_at: '2026-12-10T11:30:00Z'
+                    options:
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                      round: 1
+                      code: '29001'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802
+                      round: 1
+                      code: '29002'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                expiries: []
+                checklist: []
+                notes:
+                - network: SAFARICOM
+                  author_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  body: Safaricom offered two 5-digit codes.
+                  visible_to_client: false
+                  created_at: '2026-12-10T11:29:00Z'
+                history:
+                - network: SAFARICOM
+                  from_state: submitted
+                  to_state: sourcing_options
+                  event: start_sourcing
+                  actor: staff
+                  actor_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  reason: null
+                  at: '2026-12-09T09:00:00Z'
+                timers:
+                - network: SAFARICOM
+                  phase: sourcing
+                  started_at: '2026-12-09T08:05:00Z'
+                  warn_at: '2026-12-11T08:05:00Z'
+                  breach_at: '2026-12-14T08:05:00Z'
+                  warned_at: null
+                  breached_at: null
+                  stopped_at: '2026-12-10T11:30:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/applications/{applicationId}/networks/{network}/rejection":
+    post:
+      operationId: rejectApplicationNetwork
+      summary: Reject a network
+      description: >-
+        The operator or VASPRO refused it, for a reason the client is told; its options go back. Needs a fresh step-up (AUTH-4012). VASPRO staff only (AUTH-4025); VAL-4035 once it's approved or ended.
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/NetworkPath"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RejectRequest"
+            example:
+              reason: Airtel has no 5-digit codes free.
+      responses:
+        '200':
+          description: The ticket as it now is.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Ticket"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                reference: APP-000042
+                tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                opened_at: '2026-12-09T08:05:00Z'
+                closed_at: null
+                application:
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: client_choosing
+                    partly: false
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: client_choosing
+                    label: null
+                    reason: null
+                    mno_reference: null
+                    state_changed_at: '2026-12-10T11:30:00Z'
+                    options:
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                      round: 1
+                      code: '29001'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802
+                      round: 1
+                      code: '29002'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: offered
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                expiries: []
+                checklist: []
+                notes:
+                - network: SAFARICOM
+                  author_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  body: Safaricom offered two 5-digit codes.
+                  visible_to_client: false
+                  created_at: '2026-12-10T11:29:00Z'
+                history:
+                - network: SAFARICOM
+                  from_state: submitted
+                  to_state: sourcing_options
+                  event: start_sourcing
+                  actor: staff
+                  actor_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  reason: null
+                  at: '2026-12-09T09:00:00Z'
+                timers:
+                - network: SAFARICOM
+                  phase: sourcing
+                  started_at: '2026-12-09T08:05:00Z'
+                  warn_at: '2026-12-11T08:05:00Z'
+                  breach_at: '2026-12-14T08:05:00Z'
+                  warned_at: null
+                  breached_at: null
+                  stopped_at: '2026-12-10T11:30:00Z'
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/applications/{applicationId}/networks/{network}/suspension":
+    post:
+      operationId: suspendApplicationNetwork
+      summary: Suspend a network
+      description: >-
+        Suspends a live code or sender ID for misuse, with a reason the client is told; billing still bills it. Needs a fresh step-up (AUTH-4012). VASPRO staff only (AUTH-4025); VAL-4035 unless it's active.
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/NetworkPath"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ReasonRequest"
+            example:
+              reason: Messages sent to people who never opted in.
+      responses:
+        '200':
+          description: The ticket as it now is.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Ticket"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                reference: APP-000042
+                tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                opened_at: '2026-12-09T08:05:00Z'
+                closed_at: '2026-12-11T10:00:00Z'
+                application:
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: suspended
+                    partly: false
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: suspended
+                    label: '29001'
+                    reason: Messages sent to people who never opted in.
+                    mno_reference: SAF-2026-00042
+                    state_changed_at: '2026-12-20T09:00:00Z'
+                    options:
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                      round: 1
+                      code: '29001'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: chosen
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                expiries:
+                - network: SAFARICOM
+                  operator_expires_on: '2027-12-11'
+                  renewal_notified_at: null
+                checklist: []
+                notes: []
+                history:
+                - network: SAFARICOM
+                  from_state: active
+                  to_state: suspended
+                  event: suspend
+                  actor: staff
+                  actor_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  reason: Messages sent to people who never opted in.
+                  at: '2026-12-20T09:00:00Z'
+                timers: []
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/applications/{applicationId}/networks/{network}/reactivation":
+    post:
+      operationId: reactivateApplicationNetwork
+      summary: Reactivate a network
+      description: >-
+        Reactivates a network staff suspended; one billing suspended for an unpaid invoice is reactivated by billing once it's paid (VAL-4035). VASPRO staff only (AUTH-4025).
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/NetworkPath"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      responses:
+        '200':
+          description: The ticket as it now is.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Ticket"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                reference: APP-000042
+                tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                opened_at: '2026-12-09T08:05:00Z'
+                closed_at: '2026-12-11T10:00:00Z'
+                application:
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: active
+                    partly: false
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: active
+                    label: '29001'
+                    reason: null
+                    mno_reference: SAF-2026-00042
+                    state_changed_at: '2026-12-20T09:00:00Z'
+                    options:
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                      round: 1
+                      code: '29001'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: chosen
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                expiries:
+                - network: SAFARICOM
+                  operator_expires_on: '2027-12-11'
+                  renewal_notified_at: null
+                checklist: []
+                notes: []
+                history:
+                - network: SAFARICOM
+                  from_state: suspended
+                  to_state: active
+                  event: reactivate
+                  actor: staff
+                  actor_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  reason: null
+                  at: '2026-12-20T09:00:00Z'
+                timers: []
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/applications/{applicationId}/networks/{network}/expiration":
+    post:
+      operationId: expireApplicationNetwork
+      summary: Expire a network
+      description: >-
+        Ends a live or suspended code or sender ID that won't be renewed, with a reason the client is told; billing stops billing it after today. Needs a fresh step-up (AUTH-4012). VASPRO staff only (AUTH-4025); VAL-4035 unless it's active or suspended.
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/NetworkPath"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ReasonRequest"
+            example:
+              reason: The client asked not to renew it.
+      responses:
+        '200':
+          description: The ticket as it now is.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Ticket"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                reference: APP-000042
+                tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                opened_at: '2026-12-09T08:05:00Z'
+                closed_at: '2026-12-11T10:00:00Z'
+                application:
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: expired
+                    partly: false
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: expired
+                    label: '29001'
+                    reason: The client asked not to renew it.
+                    mno_reference: SAF-2026-00042
+                    state_changed_at: '2026-12-20T09:00:00Z'
+                    options:
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                      round: 1
+                      code: '29001'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: chosen
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                expiries:
+                - network: SAFARICOM
+                  operator_expires_on: '2027-12-11'
+                  renewal_notified_at: null
+                checklist: []
+                notes: []
+                history:
+                - network: SAFARICOM
+                  from_state: active
+                  to_state: expired
+                  event: expire
+                  actor: staff
+                  actor_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  reason: The client asked not to renew it.
+                  at: '2026-12-20T09:00:00Z'
+                timers: []
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/applications/{applicationId}/networks/{network}/operator-expiry":
+    put:
+      operationId: setApplicationOperatorExpiry
+      summary: Record the operator's expiry date
+      description: >-
+        Records when the operator's registration of a live or suspended code or sender ID ends; a new date is a renewal. The renewal falls due the country's renewal notice before it, and on the date, unless renewed, it expires on its own. A date before today is VAL-4000. VASPRO staff only (AUTH-4025); VAL-4035 unless it's active or suspended.
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/ApplicationID"
+      - "$ref": "#/components/parameters/NetworkPath"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/OperatorExpiryRequest"
+            example:
+              expires_on: '2027-12-11'
+      responses:
+        '200':
+          description: The ticket as it now is.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Ticket"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                reference: APP-000042
+                tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                opened_at: '2026-12-09T08:05:00Z'
+                closed_at: '2026-12-11T10:00:00Z'
+                application:
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: active
+                    partly: false
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: active
+                    label: '29001'
+                    reason: null
+                    mno_reference: SAF-2026-00042
+                    state_changed_at: '2026-12-20T09:00:00Z'
+                    options:
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                      round: 1
+                      code: '29001'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: chosen
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                expiries:
+                - network: SAFARICOM
+                  operator_expires_on: '2027-12-11'
+                  renewal_notified_at: null
+                checklist: []
+                notes: []
+                history:
+                - network: SAFARICOM
+                  from_state: approved_awaiting_payment
+                  to_state: active
+                  event: pay
+                  actor: system
+                  actor_id: null
+                  reason: null
+                  at: '2026-12-20T09:00:00Z'
+                timers: []
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/renewals":
+    get:
+      operationId: listApplicationRenewals
+      summary: Networks due for renewal
+      description: >-
+        Live networks whose renewal with the operator is due (the country's renewal notice before their expiry date)
+        and not yet renewed or expired, soonest expiry first, cursor-paged. Renew one by recording the operator's new
+        expiry date. VASPRO staff only (AUTH-4025).
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/PageLimit"
+      responses:
+        '200':
+          description: A page of renewals.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RenewalList"
+              example:
+                renewals:
+                - application_id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  reference: APP-000042
+                  tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                  kind: shortcode
+                  network: SAFARICOM
+                  label: '29001'
+                  state: active
+                  operator_expires_on: '2027-12-11'
+                  renewal_due_at: '2027-11-10T21:00:00Z'
+                next_cursor: null
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/bulk-updates":
+    post:
+      operationId: bulkUpdateApplicationNetworks
+      summary: One step on many networks
+      description: >-
+        One of staff's steps on up to 100 networks, across applications and accounts, all or nothing: any refusal
+        moves none, and VAL-4035 (or VAL-4000) names every refused network. start_applying needs each network's
+        option; set_mno_reference each one's reference; reject, suspend and expire a reason and a fresh step-up
+        (AUTH-4012). VASPRO staff only (AUTH-4025).
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/BulkUpdateRequest"
+            example:
+              action: approve
+              items:
+              - application_id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                network: SAFARICOM
+              - application_id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a711
+                network: SAFARICOM
+      responses:
+        '200':
+          description: Every network moved, as they now are.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/BulkUpdateResult"
+              example:
+                items:
+                - application_id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  reference: APP-000042
+                  network: SAFARICOM
+                  state: approved_awaiting_payment
+                - application_id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a711
+                  reference: APP-000043
+                  network: SAFARICOM
+                  state: active
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/applications/{applicationId}/checklist/{documentType}":
+    put:
+      operationId: setApplicationChecklistLine
+      summary: Check one of the documents
+      description: >-
+        Records whether a document the country's rules require for the kind was verified, or not and why (a note).
+        Approving any of the application's networks needs every line verified (VAL-4035 naming what's left). A type
+        the rules don't require is VAL-4000. VASPRO staff only (AUTH-4025).
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/ApplicationID"
+      - name: documentType
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z][a-z_]{1,39}$"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ChecklistLineRequest"
+            example:
+              verified: true
+      responses:
+        '200':
+          description: The ticket as it now is.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Ticket"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900
+                reference: APP-000042
+                tenant_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001
+                assignee_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                opened_at: '2026-12-09T08:05:00Z'
+                closed_at: '2026-12-11T10:00:00Z'
+                application:
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  kind: shortcode
+                  environment: live
+                  country_code: KE
+                  currency: KES
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  reference: APP-000042
+                  status:
+                    state: active
+                    partly: false
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    network: SAFARICOM
+                    state: active
+                    label: '29001'
+                    reason: null
+                    mno_reference: SAF-2026-00042
+                    state_changed_at: '2026-12-20T09:00:00Z'
+                    options:
+                    - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                      round: 1
+                      code: '29001'
+                      currency: KES
+                      setup_fee_minor: 500000
+                      recurring_fee_minor: 100000
+                      interval: month
+                      prices_include_tax: true
+                      held_until: null
+                      status: chosen
+                  created_at: '2026-12-09T08:00:00Z'
+                  submitted_at: '2026-12-09T08:05:00Z'
+                expiries:
+                - network: SAFARICOM
+                  operator_expires_on: '2027-12-11'
+                  renewal_notified_at: null
+                checklist:
+                - document_type: incorporation_cert
+                  verified: true
+                  note: null
+                  checked_by: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  checked_at: '2026-12-11T09:30:00Z'
+                notes: []
+                history:
+                - network: SAFARICOM
+                  from_state: suspended
+                  to_state: active
+                  event: reactivate
+                  actor: staff
+                  actor_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  reason: null
+                  at: '2026-12-20T09:00:00Z'
+                timers: []
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/batches":
+    post:
+      operationId: createOperatorBatch
+      summary: Batch networks to file with an operator
+      description: >-
+        Takes every live network of a kind on one operator that's in applying and in no batch yet (up to 500,
+        longest waiting first) into a new batch, to file with the operator in one go. None to file is VAL-4035.
+        VASPRO staff only (AUTH-4025).
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CreateBatchRequest"
+            example:
+              network: SAFARICOM
+              kind: sender_id
+      responses:
+        '201':
+          description: The batch.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/OperatorBatch"
+              example:
+                id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5ac01
+                network: SAFARICOM
+                kind: sender_id
+                created_by: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                created_at: '2026-12-11T09:00:00Z'
+                results_applied_at: null
+                items: 12
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+    get:
+      operationId: listOperatorBatches
+      summary: Staff's batches
+      description: Newest first, cursor-paged. VASPRO staff only (AUTH-4025).
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/PageLimit"
+      responses:
+        '200':
+          description: A page of batches.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/OperatorBatchList"
+              example:
+                batches:
+                - id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5ac01
+                  network: SAFARICOM
+                  kind: sender_id
+                  created_by: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002
+                  created_at: '2026-12-11T09:00:00Z'
+                  results_applied_at: null
+                  items: 12
+                next_cursor: null
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/batches/{batchId}/filing":
+    get:
+      operationId: getOperatorBatchFiling
+      summary: A batch as a CSV for the operator
+      description: >-
+        One row per network: reference, network, kind, name_or_code, purpose, account_id, operator_reference. The
+        operator's own format is to be confirmed; until then these columns. VASPRO staff only (AUTH-4025).
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/BatchID"
+      responses:
+        '200':
+          description: The batch's CSV.
+          content:
+            text/csv:
+              schema:
+                type: string
+              example: |
+                reference,network,kind,name_or_code,purpose,account_id,operator_reference
+                APP-000042,SAFARICOM,sender_id,ACME,Order alerts,0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001,
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+  "/v1/applications/staff/batches/{batchId}/results":
+    post:
+      operationId: applyOperatorBatchResults
+      summary: Apply the operator's results
+      description: >-
+        The operator's answers as a CSV with the header reference,network,result,operator_reference,reason: result
+        approved or rejected, a reason for a rejection. Applied all or nothing, as a bulk update: each row's operator
+        reference recorded, then the network approved or rejected. A row for a network not in the batch, or one
+        twice, is VAL-4000; a rejection needs a fresh step-up (AUTH-4012). VASPRO staff only (AUTH-4025).
+      security:
+      - sessionBearer: []
+      parameters:
+      - "$ref": "#/components/parameters/BatchID"
+      - "$ref": "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema:
+              type: string
+            example: |
+              reference,network,result,operator_reference,reason
+              APP-000042,SAFARICOM,approved,SAF-2026-00042,
+              APP-000043,SAFARICOM,rejected,,The name is already registered.
+      responses:
+        '200':
+          description: Every network moved, as they now are.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/BulkUpdateResult"
+              example:
+                items:
+                - application_id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  reference: APP-000042
+                  network: SAFARICOM
+                  state: approved_awaiting_payment
+                - application_id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a711
+                  reference: APP-000043
+                  network: SAFARICOM
+                  state: rejected
+        '400':
+          "$ref": "#/components/responses/Problem"
+        '401':
+          "$ref": "#/components/responses/Problem"
+        '403':
+          "$ref": "#/components/responses/Problem"
+        '404':
+          "$ref": "#/components/responses/Problem"
+        '409':
+          "$ref": "#/components/responses/Problem"
+        default:
+          "$ref": "#/components/responses/Problem"
+components:
+  securitySchemes:
+    sessionBearer:
+      type: http
+      scheme: bearer
+      description: >-
+        A dashboard session token from identity's sign-in. The gateway resolves it and forwards the user and
+        session to applications.
+    clientToken:
+      type: oauth2
+      description: >-
+        An API client's access token from identity's /v1/oauth/token (client credentials). The gateway checks it
+        (signature, audience, expiry, scope, IP allowlist, rate limit) and forwards the client, its account and its
+        environment (sandbox or live) to applications.
+      flows:
+        clientCredentials:
+          tokenUrl: "/v1/oauth/token"
+          scopes:
+            applications:read: Read the account's applications and the forms.
+            applications:manage: Draft, submit and withdraw applications.
+  parameters:
+    TenantID:
+      name: tenantId
+      in: path
+      required: true
+      schema:
+        type: string
+    NetworkPath:
+      name: network
+      in: path
+      required: true
+      schema:
+        "$ref": "#/components/schemas/Network"
+    ApplicationID:
+      name: applicationId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: The application's app_ ID.
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+      description: Required on every write.
+    BatchID:
+      name: batchId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+      description: The next_cursor of the page before.
+    PageLimit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+  responses:
+    Problem:
+      description: application/problem+json error.
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/Problem"
+  schemas:
+    Kind:
+      type: string
+      enum:
+      - sender_id
+      - shortcode
+      - ussd_code
+    Environment:
+      type: string
+      enum:
+      - live
+      - sandbox
+    State:
+      type: string
+      enum:
+      - draft
+      - submitted
+      - sourcing_options
+      - client_choosing
+      - applying
+      - approved_awaiting_payment
+      - active
+      - rejected
+      - lapsed
+      - suspended
+      - expired
+      - withdrawn
+      description: >-
+        One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's
+        options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final.
+    Network:
+      type: string
+      pattern: "^[A-Z][A-Z0-9_]{1,31}$"
+    ApplicationForm:
+      type: object
+      required:
+      - kind
+      - country_code
+      - networks
+      - required_documents
+      - payment_window_days
+      properties:
+        kind:
+          "$ref": "#/components/schemas/Kind"
+        country_code:
+          type: string
+        networks:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Network"
+        required_documents:
+          type: array
+          items:
+            type: string
+          description: Your account's document types an application must reference before it's submitted.
+        payment_window_days:
+          type: integer
+          description: Days to pay once an operator approves, from the invoice's delivery.
+    CreateApplicationRequest:
+      type: object
+      required:
+      - kind
+      - networks
+      - purpose
+      additionalProperties: false
+      properties:
+        kind:
+          "$ref": "#/components/schemas/Kind"
+        networks:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            "$ref": "#/components/schemas/Network"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 11
+          description: A sender ID's proposed name; only for a sender ID.
+        preference:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: What you'd like for a shortcode or USSD code; never for a sender ID.
+        purpose:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        document_ids:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            format: uuid
+        environment:
+          "$ref": "#/components/schemas/Environment"
+          description: A dashboard user's choice (live by default); an API client's is its token's.
+    UpdateApplicationRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 11
+        preference:
+          type: string
+          minLength: 1
+          maxLength: 200
+        purpose:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        document_ids:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            format: uuid
+    WithdrawApplicationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        networks:
+          type: array
+          minItems: 1
+          items:
+            "$ref": "#/components/schemas/Network"
+          description: The networks to withdraw; every one still before payment when left out.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    Summary:
+      type: object
+      required:
+      - state
+      - partly
+      properties:
+        state:
+          "$ref": "#/components/schemas/State"
+        partly:
+          type: boolean
+          description: Some networks are in another state.
+    Item:
+      type: object
+      required:
+      - id
+      - network
+      - state
+      - label
+      - reason
+      - mno_reference
+      - state_changed_at
+      - options
+      properties:
+        id:
+          type: string
+          description: The network item's apn_ ID.
+        network:
+          "$ref": "#/components/schemas/Network"
+        state:
+          "$ref": "#/components/schemas/State"
+        label:
+          type:
+          - string
+          - 'null'
+          description: The sender ID's name, or the code, once chosen.
+        reason:
+          type:
+          - string
+          - 'null'
+          description: Why it was withdrawn, rejected, suspended or expired.
+        mno_reference:
+          type:
+          - string
+          - 'null'
+          description: The operator's reference, once VASPRO has applied.
+        options:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Option"
+          description: The operator's options offered for you to choose from, or the one chosen.
+        state_changed_at:
+          type: string
+          format: date-time
+    Application:
+      type: object
+      required:
+      - id
+      - kind
+      - environment
+      - country_code
+      - currency
+      - name
+      - preference
+      - purpose
+      - document_ids
+      - reference
+      - status
+      - items
+      - created_at
+      - submitted_at
+      properties:
+        id:
+          type: string
+          description: The application's app_ ID.
+        kind:
+          "$ref": "#/components/schemas/Kind"
+        environment:
+          "$ref": "#/components/schemas/Environment"
+        country_code:
+          type: string
+        currency:
+          type: string
+        name:
+          type:
+          - string
+          - 'null'
+        preference:
+          type:
+          - string
+          - 'null'
+        purpose:
+          type: string
+        document_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        reference:
+          type:
+          - string
+          - 'null'
+          description: The ticket's reference (APP- and six digits) once submitted.
+        status:
+          "$ref": "#/components/schemas/Summary"
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Item"
+          description: One per network, by network.
+        created_at:
+          type: string
+          format: date-time
+        submitted_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ApplicationList:
+      type: object
+      required:
+      - applications
+      - next_cursor
+      properties:
+        applications:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Application"
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    ApplicationNotification:
+      type: object
+      required:
+      - id
+      - application_id
+      - item_id
+      - reference
+      - kind
+      - environment
+      - network
+      - label
+      - from_state
+      - to_state
+      - event
+      - reason
+      - changed_at
+      - read_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        application_id:
+          type: string
+          description: The application's app_ ID.
+        item_id:
+          type: string
+          description: The network item's apn_ ID.
+        reference:
+          type:
+          - string
+          - 'null'
+          description: The application's APP- reference; null for a draft withdrawn before submission.
+        kind:
+          "$ref": "#/components/schemas/Kind"
+        environment:
+          "$ref": "#/components/schemas/Environment"
+        network:
+          type: string
+        label:
+          type:
+          - string
+          - 'null'
+          description: The sender ID or the chosen code, once known.
+        from_state:
+          "$ref": "#/components/schemas/State"
+        to_state:
+          "$ref": "#/components/schemas/State"
+        event:
+          type: string
+        reason:
+          type:
+          - string
+          - 'null'
+        changed_at:
+          type: string
+          format: date-time
+        read_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ApplicationNotificationList:
+      type: object
+      required:
+      - notifications
+      - next_cursor
+      properties:
+        notifications:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ApplicationNotification"
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    Option:
+      type: object
+      required:
+      - id
+      - round
+      - code
+      - currency
+      - setup_fee_minor
+      - recurring_fee_minor
+      - interval
+      - prices_include_tax
+      - held_until
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        round:
+          type: integer
+        code:
+          type: string
+        currency:
+          type: string
+        setup_fee_minor:
+          type: integer
+          format: int64
+          description: Paid once it's approved, in minor units.
+        recurring_fee_minor:
+          type: integer
+          format: int64
+          description: Billed every interval once it's live, in minor units.
+        interval:
+          type: string
+          enum:
+          - month
+          - year
+        prices_include_tax:
+          type: boolean
+        held_until:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: How long the operator holds it, if it said.
+        status:
+          type: string
+          enum:
+          - offered
+          - chosen
+    ChooseOptionRequest:
+      type: object
+      required:
+      - option_id
+      additionalProperties: false
+      properties:
+        option_id:
+          type: string
+          format: uuid
+    OptionInput:
+      type: object
+      required:
+      - code
+      - setup_fee_minor
+      - recurring_fee_minor
+      - interval
+      - prices_include_tax
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 64
+        setup_fee_minor:
+          type: integer
+          format: int64
+          minimum: 0
+        recurring_fee_minor:
+          type: integer
+          format: int64
+          minimum: 0
+        interval:
+          type: string
+          enum:
+          - month
+          - year
+        prices_include_tax:
+          type: boolean
+        held_until:
+          type: string
+          format: date-time
+    OfferOptionsRequest:
+      type: object
+      required:
+      - options
+      additionalProperties: false
+      properties:
+        options:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            "$ref": "#/components/schemas/OptionInput"
+    AssignTicketRequest:
+      type: object
+      required:
+      - assignee_id
+      additionalProperties: false
+      properties:
+        assignee_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    NoteRequest:
+      type: object
+      required:
+      - body
+      additionalProperties: false
+      properties:
+        network:
+          "$ref": "#/components/schemas/Network"
+        body:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        visible_to_client:
+          type: boolean
+          default: false
+    MnoReferenceRequest:
+      type: object
+      required:
+      - mno_reference
+      additionalProperties: false
+      properties:
+        mno_reference:
+          type: string
+          minLength: 1
+          maxLength: 100
+    RejectRequest:
+      type: object
+      required:
+      - reason
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    Ticket:
+      type: object
+      required:
+      - id
+      - reference
+      - tenant_id
+      - assignee_id
+      - opened_at
+      - closed_at
+      - application
+      - checklist
+      - expiries
+      - notes
+      - history
+      - timers
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+        tenant_id:
+          type: string
+          format: uuid
+        assignee_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        opened_at:
+          type: string
+          format: date-time
+        closed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        application:
+          "$ref": "#/components/schemas/Application"
+        checklist:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ChecklistLine"
+          description: >-
+            One line per document the country's rules require for the kind; approving a network needs every line
+            verified.
+        expiries:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TicketExpiry"
+          description: Each active or suspended network's operator expiry date, once recorded.
+        notes:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TicketNote"
+        history:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TicketChange"
+        timers:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TicketTimer"
+    ReasonRequest:
+      type: object
+      required:
+      - reason
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    OperatorExpiryRequest:
+      type: object
+      required:
+      - expires_on
+      additionalProperties: false
+      properties:
+        expires_on:
+          type: string
+          format: date
+    TicketExpiry:
+      type: object
+      required:
+      - network
+      - operator_expires_on
+      - renewal_notified_at
+      properties:
+        network:
+          type: string
+        operator_expires_on:
+          type: string
+          format: date
+        renewal_notified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the renewal fell due, once it has.
+    Renewal:
+      type: object
+      required:
+      - application_id
+      - reference
+      - tenant_id
+      - kind
+      - network
+      - label
+      - state
+      - operator_expires_on
+      - renewal_due_at
+      properties:
+        application_id:
+          type: string
+        reference:
+          type: string
+        tenant_id:
+          type: string
+          format: uuid
+        kind:
+          "$ref": "#/components/schemas/Kind"
+        network:
+          type: string
+        label:
+          type: string
+        state:
+          "$ref": "#/components/schemas/State"
+        operator_expires_on:
+          type: string
+          format: date
+        renewal_due_at:
+          type: string
+          format: date-time
+    RenewalList:
+      type: object
+      required:
+      - renewals
+      - next_cursor
+      properties:
+        renewals:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Renewal"
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    BulkUpdateRequest:
+      type: object
+      required:
+      - action
+      - items
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum:
+          - start_sourcing
+          - start_applying
+          - approve
+          - reject
+          - suspend
+          - reactivate
+          - expire
+          - set_mno_reference
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: For reject, suspend and expire.
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            "$ref": "#/components/schemas/BulkUpdateItem"
+    BulkUpdateItem:
+      type: object
+      required:
+      - application_id
+      - network
+      additionalProperties: false
+      properties:
+        application_id:
+          type: string
+          description: The application's app_ ID.
+        network:
+          "$ref": "#/components/schemas/Network"
+        option:
+          "$ref": "#/components/schemas/OptionInput"
+          description: For start_applying, the sender ID's one option.
+        mno_reference:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: For set_mno_reference.
+    BulkUpdateResult:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/BulkUpdatedItem"
+    BulkUpdatedItem:
+      type: object
+      required:
+      - application_id
+      - reference
+      - network
+      - state
+      properties:
+        application_id:
+          type: string
+        reference:
+          type: string
+        network:
+          type: string
+        state:
+          "$ref": "#/components/schemas/State"
+    ChecklistLineRequest:
+      type: object
+      required:
+      - verified
+      additionalProperties: false
+      properties:
+        verified:
+          type: boolean
+        note:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Why it isn't verified (required then), or anything else.
+    ChecklistLine:
+      type: object
+      required:
+      - document_type
+      - verified
+      - note
+      - checked_by
+      - checked_at
+      properties:
+        document_type:
+          type: string
+        verified:
+          type:
+          - boolean
+          - 'null'
+          description: Null until checked.
+        note:
+          type:
+          - string
+          - 'null'
+        checked_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        checked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    CreateBatchRequest:
+      type: object
+      required:
+      - network
+      - kind
+      additionalProperties: false
+      properties:
+        network:
+          "$ref": "#/components/schemas/Network"
+        kind:
+          "$ref": "#/components/schemas/Kind"
+    OperatorBatch:
+      type: object
+      required:
+      - id
+      - network
+      - kind
+      - created_by
+      - created_at
+      - results_applied_at
+      - items
+      properties:
+        id:
+          type: string
+          format: uuid
+        network:
+          type: string
+        kind:
+          "$ref": "#/components/schemas/Kind"
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        results_applied_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        items:
+          type: integer
+          description: How many networks it files.
+    OperatorBatchList:
+      type: object
+      required:
+      - batches
+      - next_cursor
+      properties:
+        batches:
+          type: array
+          items:
+            "$ref": "#/components/schemas/OperatorBatch"
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    TicketNote:
+      type: object
+      required:
+      - network
+      - author_id
+      - body
+      - visible_to_client
+      - created_at
+      properties:
+        network:
+          type:
+          - string
+          - 'null'
+        author_id:
+          type: string
+          format: uuid
+        body:
+          type: string
+        visible_to_client:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    TicketChange:
+      type: object
+      required:
+      - network
+      - from_state
+      - to_state
+      - event
+      - actor
+      - actor_id
+      - reason
+      - at
+      properties:
+        network:
+          type: string
+        from_state:
+          "$ref": "#/components/schemas/State"
+        to_state:
+          "$ref": "#/components/schemas/State"
+        event:
+          type: string
+        actor:
+          type: string
+          enum:
+          - client
+          - staff
+          - system
+        actor_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        reason:
+          type:
+          - string
+          - 'null'
+        at:
+          type: string
+          format: date-time
+    TicketTimer:
+      type: object
+      required:
+      - network
+      - phase
+      - started_at
+      - warn_at
+      - breach_at
+      - warned_at
+      - breached_at
+      - stopped_at
+      properties:
+        network:
+          type: string
+        phase:
+          type: string
+          enum:
+          - sourcing
+          - applying
+        started_at:
+          type: string
+          format: date-time
+        warn_at:
+          type: string
+          format: date-time
+        breach_at:
+          type: string
+          format: date-time
+        warned_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        breached_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        stopped_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    TicketList:
+      type: object
+      required:
+      - tickets
+      - next_cursor
+      properties:
+        tickets:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Ticket"
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    Problem:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - code
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string

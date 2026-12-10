@@ -24,6 +24,37 @@ type AccessChecker interface {
 	DescribeTenant(ctx context.Context, tenantID uuid.UUID) (app.TenantProfile, error)
 	// CheckGoLive answers the go-live checklist with no user (task 8.5).
 	CheckGoLive(ctx context.Context, tenantID uuid.UUID) (domain.GoLiveChecklist, error)
+	// DocumentsByID answers with no user (task 10.2).
+	DocumentsByID(ctx context.Context, tenantID uuid.UUID, ids []uuid.UUID) ([]app.Document, error)
+}
+
+// maxDocumentIDs caps one ListDocuments call.
+const maxDocumentIDs = 50
+
+// ListDocuments implements accountsv1.AccountsServiceServer (task 10.2).
+func (s *Server) ListDocuments(ctx context.Context, req *accountsv1.ListDocumentsRequest) (*accountsv1.ListDocumentsResponse, error) {
+	tenantID, err := uuid.Parse(req.GetTenantId())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "tenant_id must be a UUID")
+	}
+	if len(req.GetDocumentIds()) > maxDocumentIDs {
+		return nil, status.Errorf(codes.InvalidArgument, "at most %d document IDs", maxDocumentIDs)
+	}
+	ids := make([]uuid.UUID, len(req.GetDocumentIds()))
+	for i, raw := range req.GetDocumentIds() {
+		if ids[i], err = uuid.Parse(raw); err != nil {
+			return nil, status.Error(codes.InvalidArgument, "document_ids must be UUIDs")
+		}
+	}
+	docs, err := s.access.DocumentsByID(ctx, tenantID, ids)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "listing the documents failed")
+	}
+	out := &accountsv1.ListDocumentsResponse{}
+	for _, d := range docs {
+		out.Documents = append(out.Documents, &accountsv1.Document{Id: d.ID.String(), Type: d.Type, Status: d.Status})
+	}
+	return out, nil
 }
 
 // CheckGoLive implements accountsv1.AccountsServiceServer (task 8.5).

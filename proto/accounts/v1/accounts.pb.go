@@ -21,6 +21,162 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ListDocumentsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	DocumentIds   []string               `protobuf:"bytes,2,rep,name=document_ids,json=documentIds,proto3" json:"document_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDocumentsRequest) Reset() {
+	*x = ListDocumentsRequest{}
+	mi := &file_accounts_v1_accounts_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDocumentsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDocumentsRequest) ProtoMessage() {}
+
+func (x *ListDocumentsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_accounts_v1_accounts_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDocumentsRequest.ProtoReflect.Descriptor instead.
+func (*ListDocumentsRequest) Descriptor() ([]byte, []int) {
+	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ListDocumentsRequest) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *ListDocumentsRequest) GetDocumentIds() []string {
+	if x != nil {
+		return x.DocumentIds
+	}
+	return nil
+}
+
+type ListDocumentsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Documents     []*Document            `protobuf:"bytes,1,rep,name=documents,proto3" json:"documents,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDocumentsResponse) Reset() {
+	*x = ListDocumentsResponse{}
+	mi := &file_accounts_v1_accounts_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDocumentsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDocumentsResponse) ProtoMessage() {}
+
+func (x *ListDocumentsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_accounts_v1_accounts_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDocumentsResponse.ProtoReflect.Descriptor instead.
+func (*ListDocumentsResponse) Descriptor() ([]byte, []int) {
+	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ListDocumentsResponse) GetDocuments() []*Document {
+	if x != nil {
+		return x.Documents
+	}
+	return nil
+}
+
+type Document struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`     // national_id, passport, incorporation_cert ...
+	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"` // received, accepted, rejected or expired
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Document) Reset() {
+	*x = Document{}
+	mi := &file_accounts_v1_accounts_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Document) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Document) ProtoMessage() {}
+
+func (x *Document) ProtoReflect() protoreflect.Message {
+	mi := &file_accounts_v1_accounts_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Document.ProtoReflect.Descriptor instead.
+func (*Document) Descriptor() ([]byte, []int) {
+	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Document) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Document) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *Document) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
 type CheckGoLiveRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -30,7 +186,7 @@ type CheckGoLiveRequest struct {
 
 func (x *CheckGoLiveRequest) Reset() {
 	*x = CheckGoLiveRequest{}
-	mi := &file_accounts_v1_accounts_proto_msgTypes[0]
+	mi := &file_accounts_v1_accounts_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42,7 +198,7 @@ func (x *CheckGoLiveRequest) String() string {
 func (*CheckGoLiveRequest) ProtoMessage() {}
 
 func (x *CheckGoLiveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_accounts_v1_accounts_proto_msgTypes[0]
+	mi := &file_accounts_v1_accounts_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55,7 +211,7 @@ func (x *CheckGoLiveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckGoLiveRequest.ProtoReflect.Descriptor instead.
 func (*CheckGoLiveRequest) Descriptor() ([]byte, []int) {
-	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{0}
+	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CheckGoLiveRequest) GetTenantId() string {
@@ -75,7 +231,7 @@ type CheckGoLiveResponse struct {
 
 func (x *CheckGoLiveResponse) Reset() {
 	*x = CheckGoLiveResponse{}
-	mi := &file_accounts_v1_accounts_proto_msgTypes[1]
+	mi := &file_accounts_v1_accounts_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -87,7 +243,7 @@ func (x *CheckGoLiveResponse) String() string {
 func (*CheckGoLiveResponse) ProtoMessage() {}
 
 func (x *CheckGoLiveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_accounts_v1_accounts_proto_msgTypes[1]
+	mi := &file_accounts_v1_accounts_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -100,7 +256,7 @@ func (x *CheckGoLiveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckGoLiveResponse.ProtoReflect.Descriptor instead.
 func (*CheckGoLiveResponse) Descriptor() ([]byte, []int) {
-	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{1}
+	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CheckGoLiveResponse) GetComplete() bool {
@@ -126,7 +282,7 @@ type DescribeTenantRequest struct {
 
 func (x *DescribeTenantRequest) Reset() {
 	*x = DescribeTenantRequest{}
-	mi := &file_accounts_v1_accounts_proto_msgTypes[2]
+	mi := &file_accounts_v1_accounts_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -138,7 +294,7 @@ func (x *DescribeTenantRequest) String() string {
 func (*DescribeTenantRequest) ProtoMessage() {}
 
 func (x *DescribeTenantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_accounts_v1_accounts_proto_msgTypes[2]
+	mi := &file_accounts_v1_accounts_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -151,7 +307,7 @@ func (x *DescribeTenantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeTenantRequest.ProtoReflect.Descriptor instead.
 func (*DescribeTenantRequest) Descriptor() ([]byte, []int) {
-	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{2}
+	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *DescribeTenantRequest) GetTenantId() string {
@@ -179,7 +335,7 @@ type DescribeTenantResponse struct {
 
 func (x *DescribeTenantResponse) Reset() {
 	*x = DescribeTenantResponse{}
-	mi := &file_accounts_v1_accounts_proto_msgTypes[3]
+	mi := &file_accounts_v1_accounts_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -191,7 +347,7 @@ func (x *DescribeTenantResponse) String() string {
 func (*DescribeTenantResponse) ProtoMessage() {}
 
 func (x *DescribeTenantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_accounts_v1_accounts_proto_msgTypes[3]
+	mi := &file_accounts_v1_accounts_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -204,7 +360,7 @@ func (x *DescribeTenantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeTenantResponse.ProtoReflect.Descriptor instead.
 func (*DescribeTenantResponse) Descriptor() ([]byte, []int) {
-	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{3}
+	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *DescribeTenantResponse) GetCountryCode() string {
@@ -274,7 +430,7 @@ type TierCap struct {
 
 func (x *TierCap) Reset() {
 	*x = TierCap{}
-	mi := &file_accounts_v1_accounts_proto_msgTypes[4]
+	mi := &file_accounts_v1_accounts_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -286,7 +442,7 @@ func (x *TierCap) String() string {
 func (*TierCap) ProtoMessage() {}
 
 func (x *TierCap) ProtoReflect() protoreflect.Message {
-	mi := &file_accounts_v1_accounts_proto_msgTypes[4]
+	mi := &file_accounts_v1_accounts_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -299,7 +455,7 @@ func (x *TierCap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TierCap.ProtoReflect.Descriptor instead.
 func (*TierCap) Descriptor() ([]byte, []int) {
-	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{4}
+	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *TierCap) GetMetric() string {
@@ -336,7 +492,7 @@ type CheckTenantAccessRequest struct {
 
 func (x *CheckTenantAccessRequest) Reset() {
 	*x = CheckTenantAccessRequest{}
-	mi := &file_accounts_v1_accounts_proto_msgTypes[5]
+	mi := &file_accounts_v1_accounts_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -348,7 +504,7 @@ func (x *CheckTenantAccessRequest) String() string {
 func (*CheckTenantAccessRequest) ProtoMessage() {}
 
 func (x *CheckTenantAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_accounts_v1_accounts_proto_msgTypes[5]
+	mi := &file_accounts_v1_accounts_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -361,7 +517,7 @@ func (x *CheckTenantAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckTenantAccessRequest.ProtoReflect.Descriptor instead.
 func (*CheckTenantAccessRequest) Descriptor() ([]byte, []int) {
-	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{5}
+	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *CheckTenantAccessRequest) GetUserId() string {
@@ -398,7 +554,7 @@ type CheckTenantAccessResponse struct {
 
 func (x *CheckTenantAccessResponse) Reset() {
 	*x = CheckTenantAccessResponse{}
-	mi := &file_accounts_v1_accounts_proto_msgTypes[6]
+	mi := &file_accounts_v1_accounts_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -410,7 +566,7 @@ func (x *CheckTenantAccessResponse) String() string {
 func (*CheckTenantAccessResponse) ProtoMessage() {}
 
 func (x *CheckTenantAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_accounts_v1_accounts_proto_msgTypes[6]
+	mi := &file_accounts_v1_accounts_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -423,7 +579,7 @@ func (x *CheckTenantAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckTenantAccessResponse.ProtoReflect.Descriptor instead.
 func (*CheckTenantAccessResponse) Descriptor() ([]byte, []int) {
-	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{6}
+	return file_accounts_v1_accounts_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *CheckTenantAccessResponse) GetCountryCode() string {
@@ -444,7 +600,16 @@ var File_accounts_v1_accounts_proto protoreflect.FileDescriptor
 
 const file_accounts_v1_accounts_proto_rawDesc = "" +
 	"\n" +
-	"\x1aaccounts/v1/accounts.proto\x12\vaccounts.v1\"1\n" +
+	"\x1aaccounts/v1/accounts.proto\x12\vaccounts.v1\"V\n" +
+	"\x14ListDocumentsRequest\x12\x1b\n" +
+	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12!\n" +
+	"\fdocument_ids\x18\x02 \x03(\tR\vdocumentIds\"L\n" +
+	"\x15ListDocumentsResponse\x123\n" +
+	"\tdocuments\x18\x01 \x03(\v2\x15.accounts.v1.DocumentR\tdocuments\"F\n" +
+	"\bDocument\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04type\x18\x02 \x01(\tR\x04type\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\"1\n" +
 	"\x12CheckGoLiveRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\"K\n" +
 	"\x13CheckGoLiveResponse\x12\x1a\n" +
@@ -476,11 +641,12 @@ const file_accounts_v1_accounts_proto_rawDesc = "" +
 	"permission\"Z\n" +
 	"\x19CheckTenantAccessResponse\x12!\n" +
 	"\fcountry_code\x18\x01 \x01(\tR\vcountryCode\x12\x1a\n" +
-	"\bcurrency\x18\x02 \x01(\tR\bcurrency2\xa2\x02\n" +
+	"\bcurrency\x18\x02 \x01(\tR\bcurrency2\xfa\x02\n" +
 	"\x0fAccountsService\x12b\n" +
 	"\x11CheckTenantAccess\x12%.accounts.v1.CheckTenantAccessRequest\x1a&.accounts.v1.CheckTenantAccessResponse\x12Y\n" +
 	"\x0eDescribeTenant\x12\".accounts.v1.DescribeTenantRequest\x1a#.accounts.v1.DescribeTenantResponse\x12P\n" +
-	"\vCheckGoLive\x12\x1f.accounts.v1.CheckGoLiveRequest\x1a .accounts.v1.CheckGoLiveResponseBBZ@github.com/Fredrick-Kairu/vaspro-v4/proto/accounts/v1;accountsv1b\x06proto3"
+	"\vCheckGoLive\x12\x1f.accounts.v1.CheckGoLiveRequest\x1a .accounts.v1.CheckGoLiveResponse\x12V\n" +
+	"\rListDocuments\x12!.accounts.v1.ListDocumentsRequest\x1a\".accounts.v1.ListDocumentsResponseBBZ@github.com/Fredrick-Kairu/vaspro-v4/proto/accounts/v1;accountsv1b\x06proto3"
 
 var (
 	file_accounts_v1_accounts_proto_rawDescOnce sync.Once
@@ -494,31 +660,37 @@ func file_accounts_v1_accounts_proto_rawDescGZIP() []byte {
 	return file_accounts_v1_accounts_proto_rawDescData
 }
 
-var file_accounts_v1_accounts_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_accounts_v1_accounts_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_accounts_v1_accounts_proto_goTypes = []any{
-	(*CheckGoLiveRequest)(nil),        // 0: accounts.v1.CheckGoLiveRequest
-	(*CheckGoLiveResponse)(nil),       // 1: accounts.v1.CheckGoLiveResponse
-	(*DescribeTenantRequest)(nil),     // 2: accounts.v1.DescribeTenantRequest
-	(*DescribeTenantResponse)(nil),    // 3: accounts.v1.DescribeTenantResponse
-	(*TierCap)(nil),                   // 4: accounts.v1.TierCap
-	(*CheckTenantAccessRequest)(nil),  // 5: accounts.v1.CheckTenantAccessRequest
-	(*CheckTenantAccessResponse)(nil), // 6: accounts.v1.CheckTenantAccessResponse
-	nil,                               // 7: accounts.v1.DescribeTenantResponse.ServicesEntry
+	(*ListDocumentsRequest)(nil),      // 0: accounts.v1.ListDocumentsRequest
+	(*ListDocumentsResponse)(nil),     // 1: accounts.v1.ListDocumentsResponse
+	(*Document)(nil),                  // 2: accounts.v1.Document
+	(*CheckGoLiveRequest)(nil),        // 3: accounts.v1.CheckGoLiveRequest
+	(*CheckGoLiveResponse)(nil),       // 4: accounts.v1.CheckGoLiveResponse
+	(*DescribeTenantRequest)(nil),     // 5: accounts.v1.DescribeTenantRequest
+	(*DescribeTenantResponse)(nil),    // 6: accounts.v1.DescribeTenantResponse
+	(*TierCap)(nil),                   // 7: accounts.v1.TierCap
+	(*CheckTenantAccessRequest)(nil),  // 8: accounts.v1.CheckTenantAccessRequest
+	(*CheckTenantAccessResponse)(nil), // 9: accounts.v1.CheckTenantAccessResponse
+	nil,                               // 10: accounts.v1.DescribeTenantResponse.ServicesEntry
 }
 var file_accounts_v1_accounts_proto_depIdxs = []int32{
-	7, // 0: accounts.v1.DescribeTenantResponse.services:type_name -> accounts.v1.DescribeTenantResponse.ServicesEntry
-	4, // 1: accounts.v1.DescribeTenantResponse.tier_caps:type_name -> accounts.v1.TierCap
-	5, // 2: accounts.v1.AccountsService.CheckTenantAccess:input_type -> accounts.v1.CheckTenantAccessRequest
-	2, // 3: accounts.v1.AccountsService.DescribeTenant:input_type -> accounts.v1.DescribeTenantRequest
-	0, // 4: accounts.v1.AccountsService.CheckGoLive:input_type -> accounts.v1.CheckGoLiveRequest
-	6, // 5: accounts.v1.AccountsService.CheckTenantAccess:output_type -> accounts.v1.CheckTenantAccessResponse
-	3, // 6: accounts.v1.AccountsService.DescribeTenant:output_type -> accounts.v1.DescribeTenantResponse
-	1, // 7: accounts.v1.AccountsService.CheckGoLive:output_type -> accounts.v1.CheckGoLiveResponse
-	5, // [5:8] is the sub-list for method output_type
-	2, // [2:5] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	2,  // 0: accounts.v1.ListDocumentsResponse.documents:type_name -> accounts.v1.Document
+	10, // 1: accounts.v1.DescribeTenantResponse.services:type_name -> accounts.v1.DescribeTenantResponse.ServicesEntry
+	7,  // 2: accounts.v1.DescribeTenantResponse.tier_caps:type_name -> accounts.v1.TierCap
+	8,  // 3: accounts.v1.AccountsService.CheckTenantAccess:input_type -> accounts.v1.CheckTenantAccessRequest
+	5,  // 4: accounts.v1.AccountsService.DescribeTenant:input_type -> accounts.v1.DescribeTenantRequest
+	3,  // 5: accounts.v1.AccountsService.CheckGoLive:input_type -> accounts.v1.CheckGoLiveRequest
+	0,  // 6: accounts.v1.AccountsService.ListDocuments:input_type -> accounts.v1.ListDocumentsRequest
+	9,  // 7: accounts.v1.AccountsService.CheckTenantAccess:output_type -> accounts.v1.CheckTenantAccessResponse
+	6,  // 8: accounts.v1.AccountsService.DescribeTenant:output_type -> accounts.v1.DescribeTenantResponse
+	4,  // 9: accounts.v1.AccountsService.CheckGoLive:output_type -> accounts.v1.CheckGoLiveResponse
+	1,  // 10: accounts.v1.AccountsService.ListDocuments:output_type -> accounts.v1.ListDocumentsResponse
+	7,  // [7:11] is the sub-list for method output_type
+	3,  // [3:7] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_accounts_v1_accounts_proto_init() }
@@ -532,7 +704,7 @@ func file_accounts_v1_accounts_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_accounts_v1_accounts_proto_rawDesc), len(file_accounts_v1_accounts_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

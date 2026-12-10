@@ -19,7 +19,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	BillingService_ResolvePayLink_FullMethodName = "/billing.v1.BillingService/ResolvePayLink"
+	BillingService_ResolvePayLink_FullMethodName      = "/billing.v1.BillingService/ResolvePayLink"
+	BillingService_IssueSourceInvoice_FullMethodName  = "/billing.v1.BillingService/IssueSourceInvoice"
+	BillingService_CreditSourceInvoice_FullMethodName = "/billing.v1.BillingService/CreditSourceInvoice"
 )
 
 // BillingServiceClient is the client API for BillingService service.
@@ -35,6 +37,18 @@ type BillingServiceClient interface {
 	// with no invoice; a token that isn't one billing gave is UNKNOWN. A
 	// malformed token is INVALID_ARGUMENT.
 	ResolvePayLink(ctx context.Context, in *ResolvePayLinkRequest, opts ...grpc.CallOption) (*ResolvePayLinkResponse, error)
+	// IssueSourceInvoice issues another service's one-off invoice (task
+	// 10.5, OQ-54): applications' setup fee for an approved code, once per
+	// source key (application_item:<id>); a second call answers the first's
+	// invoice. Its due date is payment_terms_days from delivery. An account
+	// with no billing profile is FAILED_PRECONDITION; a malformed request
+	// INVALID_ARGUMENT.
+	IssueSourceInvoice(ctx context.Context, in *IssueSourceInvoiceRequest, opts ...grpc.CallOption) (*IssueSourceInvoiceResponse, error)
+	// CreditSourceInvoice clears a source's unpaid invoice when its payment
+	// window lapses: a full credit note billing raises itself, once (a
+	// second call answers it). No invoice for the source is NOT_FOUND;
+	// anything paid on it FAILED_PRECONDITION.
+	CreditSourceInvoice(ctx context.Context, in *CreditSourceInvoiceRequest, opts ...grpc.CallOption) (*CreditSourceInvoiceResponse, error)
 }
 
 type billingServiceClient struct {
@@ -55,6 +69,26 @@ func (c *billingServiceClient) ResolvePayLink(ctx context.Context, in *ResolvePa
 	return out, nil
 }
 
+func (c *billingServiceClient) IssueSourceInvoice(ctx context.Context, in *IssueSourceInvoiceRequest, opts ...grpc.CallOption) (*IssueSourceInvoiceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IssueSourceInvoiceResponse)
+	err := c.cc.Invoke(ctx, BillingService_IssueSourceInvoice_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *billingServiceClient) CreditSourceInvoice(ctx context.Context, in *CreditSourceInvoiceRequest, opts ...grpc.CallOption) (*CreditSourceInvoiceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreditSourceInvoiceResponse)
+	err := c.cc.Invoke(ctx, BillingService_CreditSourceInvoice_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // BillingServiceServer is the server API for BillingService service.
 // All implementations must embed UnimplementedBillingServiceServer
 // for forward compatibility.
@@ -68,6 +102,18 @@ type BillingServiceServer interface {
 	// with no invoice; a token that isn't one billing gave is UNKNOWN. A
 	// malformed token is INVALID_ARGUMENT.
 	ResolvePayLink(context.Context, *ResolvePayLinkRequest) (*ResolvePayLinkResponse, error)
+	// IssueSourceInvoice issues another service's one-off invoice (task
+	// 10.5, OQ-54): applications' setup fee for an approved code, once per
+	// source key (application_item:<id>); a second call answers the first's
+	// invoice. Its due date is payment_terms_days from delivery. An account
+	// with no billing profile is FAILED_PRECONDITION; a malformed request
+	// INVALID_ARGUMENT.
+	IssueSourceInvoice(context.Context, *IssueSourceInvoiceRequest) (*IssueSourceInvoiceResponse, error)
+	// CreditSourceInvoice clears a source's unpaid invoice when its payment
+	// window lapses: a full credit note billing raises itself, once (a
+	// second call answers it). No invoice for the source is NOT_FOUND;
+	// anything paid on it FAILED_PRECONDITION.
+	CreditSourceInvoice(context.Context, *CreditSourceInvoiceRequest) (*CreditSourceInvoiceResponse, error)
 	mustEmbedUnimplementedBillingServiceServer()
 }
 
@@ -80,6 +126,12 @@ type UnimplementedBillingServiceServer struct{}
 
 func (UnimplementedBillingServiceServer) ResolvePayLink(context.Context, *ResolvePayLinkRequest) (*ResolvePayLinkResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ResolvePayLink not implemented")
+}
+func (UnimplementedBillingServiceServer) IssueSourceInvoice(context.Context, *IssueSourceInvoiceRequest) (*IssueSourceInvoiceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method IssueSourceInvoice not implemented")
+}
+func (UnimplementedBillingServiceServer) CreditSourceInvoice(context.Context, *CreditSourceInvoiceRequest) (*CreditSourceInvoiceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreditSourceInvoice not implemented")
 }
 func (UnimplementedBillingServiceServer) mustEmbedUnimplementedBillingServiceServer() {}
 func (UnimplementedBillingServiceServer) testEmbeddedByValue()                        {}
@@ -120,6 +172,42 @@ func _BillingService_ResolvePayLink_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _BillingService_IssueSourceInvoice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(IssueSourceInvoiceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BillingServiceServer).IssueSourceInvoice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: BillingService_IssueSourceInvoice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BillingServiceServer).IssueSourceInvoice(ctx, req.(*IssueSourceInvoiceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _BillingService_CreditSourceInvoice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreditSourceInvoiceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BillingServiceServer).CreditSourceInvoice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: BillingService_CreditSourceInvoice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BillingServiceServer).CreditSourceInvoice(ctx, req.(*CreditSourceInvoiceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // BillingService_ServiceDesc is the grpc.ServiceDesc for BillingService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -130,6 +218,14 @@ var BillingService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ResolvePayLink",
 			Handler:    _BillingService_ResolvePayLink_Handler,
+		},
+		{
+			MethodName: "IssueSourceInvoice",
+			Handler:    _BillingService_IssueSourceInvoice_Handler,
+		},
+		{
+			MethodName: "CreditSourceInvoice",
+			Handler:    _BillingService_CreditSourceInvoice_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

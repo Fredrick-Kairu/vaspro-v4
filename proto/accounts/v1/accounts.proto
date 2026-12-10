@@ -29,6 +29,28 @@ service AccountsService {
   // the items still missing. An unknown account is NOT_FOUND; the ledger
   // or webhooks unreachable is UNAVAILABLE.
   rpc CheckGoLive(CheckGoLiveRequest) returns (CheckGoLiveResponse);
+
+  // ListDocuments answers which of the named documents are the account's,
+  // with their type and status, never their content (task 10.2, for
+  // applications to check an application's documents), with no user. Any
+  // not the account's, or unknown, is left out. At most 50 IDs; a
+  // malformed ID is INVALID_ARGUMENT.
+  rpc ListDocuments(ListDocumentsRequest) returns (ListDocumentsResponse);
+}
+
+message ListDocumentsRequest {
+  string tenant_id = 1;
+  repeated string document_ids = 2;
+}
+
+message ListDocumentsResponse {
+  repeated Document documents = 1;
+}
+
+message Document {
+  string id = 1;
+  string type = 2;    // national_id, passport, incorporation_cert ...
+  string status = 3;  // received, accepted, rejected or expired
 }
 
 message CheckGoLiveRequest {

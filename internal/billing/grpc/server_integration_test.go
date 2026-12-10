@@ -112,3 +112,93 @@ func TestResolvePayLink_OverGRPC(t *testing.T) {
 		t.Fatalf("malformed: %v", err)
 	}
 }
+
+// TestSourceInvoices_OverGRPC: applications' calls (task 10.5, OQ-54): a
+// source's one-off invoice issued once, then cleared by a lapse's credit
+// note; the refusals mapped.
+func TestSourceInvoices_OverGRPC(t *testing.T) {
+	ctx := context.Background()
+	pg := testkit.StartPostgres(t, testkit.WithMigrations("../../../migrations/billing"))
+	if _, err := pg.Pool.Exec(ctx, `CREATE ROLE billing_app LOGIN PASSWORD 'billing_app'; GRANT billing_service TO billing_app;`); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := vasdb.NewPool(ctx, pg.RoleDSN("billing_app", "billing_app")+"&search_path=billing,public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	ke, err := packs.Load("../../../packs/schema.json", "../../../packs/ke/pack.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := app.New(app.Deps{Pool: pool, Clock: clock.NewFake(time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)),
+		Packs: map[string]*packs.Pack{"KE": ke}, Accounts: billingdeps.NewAccounts(), Identity: billingdeps.NewIdentity(),
+		Ledger: billingdeps.NewLedger(), PayBaseURL: "https://pay.example.test"})
+	if err := svc.SyncNumberSeries(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tenant := uuid.New()
+	if _, err := pg.Pool.Exec(ctx, `INSERT INTO billing.billing_profiles (tenant_id, currency, country_code, timezone, billing_email, billing_name)
+		VALUES ($1, 'KES', 'KE', 'Africa/Nairobi', 'billing@example.com', 'Example Ltd')`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	lis := bufconn.Listen(1 << 20)
+	srv := gogrpc.NewServer()
+	billinggrpc.Register(srv, svc, slog.Default())
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+	conn, err := gogrpc.NewClient("passthrough:///bufnet",
+		gogrpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }),
+		gogrpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	client := billingv1.NewBillingServiceClient(conn)
+
+	key := "application_item:" + uuid.NewString()
+	req := &billingv1.IssueSourceInvoiceRequest{TenantId: tenant.String(), SourceKey: key, Description: "Shortcode 29001: setup fee",
+		AmountMinor: 500000, PricesIncludeTax: true, RevenueCode: "shortcode", Currency: "KES", PaymentTermsDays: 7}
+	first, err := client.IssueSourceInvoice(ctx, req)
+	if err != nil || first.GetNumber() != "VKE-INV-000001" {
+		t.Fatalf("issued %v, %v", first, err)
+	}
+	again, err := client.IssueSourceInvoice(ctx, req)
+	if err != nil || again.GetInvoiceId() != first.GetInvoiceId() {
+		t.Fatalf("issued again %v, %v", again, err)
+	}
+	for name, c := range map[string]struct {
+		req  *billingv1.IssueSourceInvoiceRequest
+		code codes.Code
+	}{
+		"a malformed account": {&billingv1.IssueSourceInvoiceRequest{TenantId: "nope"}, codes.InvalidArgument},
+		"nothing to charge":   {&billingv1.IssueSourceInvoiceRequest{TenantId: tenant.String(), SourceKey: "application_item:" + uuid.NewString(), Description: "x", RevenueCode: "shortcode", Currency: "KES", PaymentTermsDays: 7}, codes.InvalidArgument},
+		"no billing profile":  {&billingv1.IssueSourceInvoiceRequest{TenantId: uuid.NewString(), SourceKey: "application_item:" + uuid.NewString(), Description: "x", AmountMinor: 1, RevenueCode: "shortcode", Currency: "KES", PaymentTermsDays: 7}, codes.FailedPrecondition},
+	} {
+		if _, err := client.IssueSourceInvoice(ctx, c.req); status.Code(err) != c.code {
+			t.Errorf("%s: %v, want %s", name, err, c.code)
+		}
+	}
+
+	note, err := client.CreditSourceInvoice(ctx, &billingv1.CreditSourceInvoiceRequest{TenantId: tenant.String(), SourceKey: key, Reason: "Payment window lapsed"})
+	if err != nil || note.GetCreditNoteId() == "" {
+		t.Fatalf("credited %v, %v", note, err)
+	}
+	if _, err := client.CreditSourceInvoice(ctx, &billingv1.CreditSourceInvoiceRequest{TenantId: tenant.String(),
+		SourceKey: "application_item:" + uuid.NewString(), Reason: "x"}); status.Code(err) != codes.NotFound {
+		t.Errorf("an unknown source: %v", err)
+	}
+	paid := "application_item:" + uuid.NewString()
+	req.SourceKey = paid
+	inv, err := client.IssueSourceInvoice(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pg.Pool.Exec(ctx, `UPDATE billing.invoices SET paid_minor = 100, status = 'partially_paid' WHERE id = $1`, inv.GetInvoiceId()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.CreditSourceInvoice(ctx, &billingv1.CreditSourceInvoiceRequest{TenantId: tenant.String(), SourceKey: paid,
+		Reason: "x"}); status.Code(err) != codes.FailedPrecondition {
+		t.Errorf("a partly paid invoice: %v", err)
+	}
+}

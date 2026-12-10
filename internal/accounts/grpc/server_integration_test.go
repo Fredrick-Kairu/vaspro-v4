@@ -4,6 +4,7 @@ package grpc_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"net"
 	"strings"
@@ -206,5 +207,76 @@ func TestCheckGoLive_OverGRPC(t *testing.T) {
 	gl.FailWith(errors.New("the ledger is down"))
 	if _, err := client.CheckGoLive(ctx, &accountsv1.CheckGoLiveRequest{TenantId: tenant.ID.String()}); status.Code(err) != codes.Unavailable {
 		t.Fatalf("a source down: %v", err)
+	}
+}
+
+// TestListDocuments_OverGRPC: applications' question at submission (task
+// 10.2, data model §13): the named documents' types and statuses, never
+// their content; another account's, an unknown one and a malformed ID
+// are left out rather than told apart.
+func TestListDocuments_OverGRPC(t *testing.T) {
+	client, svc, pool := newClient(t)
+	ctx := context.Background()
+	owner := uuid.New()
+	mine, err := svc.CreateTenant(ctx, owner, domain.NewTenantInput{DisplayName: "Agency", CountryCode: "KE"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs, err := svc.CreateTenant(ctx, uuid.New(), domain.NewTenantInput{DisplayName: "Other", CountryCode: "KE"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := func(tenant uuid.UUID, docType, status string) uuid.UUID {
+		id := uuid.New()
+		sum := sha256.Sum256(id[:])
+		if _, err := pool.Exec(ctx, `INSERT INTO accounts.documents (id, tenant_id, type, storage_key, sha256, mime_type, size_bytes, status, uploaded_by)
+			VALUES ($1, $2, $3, $4, $5, 'application/pdf', 10, $6, $7)`, id, tenant, docType, "k/"+id.String(), sum[:], status, owner); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	cert := doc(mine.ID, "incorporation_cert", "accepted")
+	letter := doc(mine.ID, "authorisation_letter", "received")
+	rejected := doc(mine.ID, "tax_certificate", "rejected")
+	doc(mine.ID, "proof_of_address", "accepted") // not asked for
+	other := doc(theirs.ID, "incorporation_cert", "accepted")
+
+	got, err := client.ListDocuments(ctx, &accountsv1.ListDocumentsRequest{TenantId: mine.ID.String(),
+		DocumentIds: []string{cert.String(), letter.String(), rejected.String(), other.String(), uuid.NewString()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]*accountsv1.Document{}
+	for _, d := range got.GetDocuments() {
+		byID[d.GetId()] = d
+	}
+	want := map[uuid.UUID][2]string{
+		cert: {"incorporation_cert", "accepted"}, letter: {"authorisation_letter", "received"}, rejected: {"tax_certificate", "rejected"},
+	}
+	if len(byID) != len(want) {
+		t.Fatalf("got %d documents, want %d: %v", len(byID), len(want), got.GetDocuments())
+	}
+	for id, w := range want {
+		d := byID[id.String()]
+		if d == nil || d.GetType() != w[0] || d.GetStatus() != w[1] {
+			t.Errorf("%s: %v, want %v", id, d, w)
+		}
+	}
+	if _, err := client.ListDocuments(ctx, &accountsv1.ListDocumentsRequest{TenantId: "nope"}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("a malformed account: %v", err)
+	}
+	if _, err := client.ListDocuments(ctx, &accountsv1.ListDocumentsRequest{TenantId: mine.ID.String(), DocumentIds: []string{"nope"}}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("a malformed document ID: %v", err)
+	}
+	many := make([]string, 51)
+	for i := range many {
+		many[i] = uuid.NewString()
+	}
+	if _, err := client.ListDocuments(ctx, &accountsv1.ListDocumentsRequest{TenantId: mine.ID.String(), DocumentIds: many}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("51 IDs: %v", err)
+	}
+	empty, err := client.ListDocuments(ctx, &accountsv1.ListDocumentsRequest{TenantId: uuid.NewString(), DocumentIds: []string{cert.String()}})
+	if err != nil || len(empty.GetDocuments()) != 0 {
+		t.Fatalf("an unknown account: %v, %v", empty, err)
 	}
 }

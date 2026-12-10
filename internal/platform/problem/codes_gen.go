@@ -105,6 +105,7 @@ const (
 	VAL4032  Code = "VAL-4032"
 	VAL4033  Code = "VAL-4033"
 	VAL4034  Code = "VAL-4034"
+	VAL4035  Code = "VAL-4035"
 )
 
 var registry = map[Code]entry{
@@ -809,6 +810,14 @@ var registry = map[Code]entry{
 		Title:     "More than is left to credit",
 		Cause:     "A credit note line credits nothing, or more of an invoice line than its issued and pending credit notes have left (task 9.9).",
 		Fix:       "Read the invoice's credit notes and credit at most what's left of each line.",
+		Retryable: false,
+		Billable:  false,
+	},
+	VAL4035: {
+		Status:    409,
+		Title:     "Application can't change this way",
+		Cause:     "The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take.",
+		Fix:       "Read the application and each network's state; a draft can be edited and submitted, and anything before payment withdrawn. To change an ended application, apply again.",
 		Retryable: false,
 		Billable:  false,
 	},
