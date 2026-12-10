@@ -202,6 +202,8 @@ services:
       MESSAGING_DB_PASSWORD: ${MESSAGING_DB_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}
       BILLING_OWNER_PASSWORD: ${BILLING_OWNER_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}
       BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}
+      APPLICATIONS_OWNER_PASSWORD: ${APPLICATIONS_OWNER_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}
+      APPLICATIONS_DB_PASSWORD: ${APPLICATIONS_DB_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}
       CLICKHOUSE_URL: clickhouse://${CLICKHOUSE_USER:-vaspro}:${CLICKHOUSE_PASSWORD:-vaspro}@clickhouse:9000/${CLICKHOUSE_DB:-vaspro}
     depends_on:
       postgres: { condition: service_healthy }
