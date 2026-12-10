@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -174,6 +175,29 @@ func (s *Service) ListDocuments(ctx context.Context, userID, tenantID uuid.UUID)
 		docs = make([]Document, len(rows))
 		for i, r := range rows {
 			docs[i] = documentFromRow(r)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return docs, nil
+}
+
+// DocumentsByID returns which of ids are tenantID's documents, with no
+// user (task 10.2: applications checks an application's documents over
+// gRPC, trusting the tenant as DescribeTenant does). Others are left out.
+func (s *Service) DocumentsByID(ctx context.Context, tenantID uuid.UUID, ids []uuid.UUID) ([]Document, error) {
+	var docs []Document
+	err := s.pool.WithTenantTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
+		rows, err := store.New(tx).ListDocuments(ctx, tenantID)
+		if err != nil {
+			return fmt.Errorf("app: listing documents: %w", err)
+		}
+		for _, r := range rows {
+			if slices.Contains(ids, r.ID) {
+				docs = append(docs, documentFromRow(r))
+			}
 		}
 		return nil
 	})

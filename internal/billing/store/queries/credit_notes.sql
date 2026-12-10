@@ -87,10 +87,21 @@ LIMIT sqlc.arg(max);
 SELECT n.id, n.tenant_id FROM billing.credit_notes n
 JOIN billing.invoices i ON i.id = n.invoice_id
 WHERE n.status = 'issued' AND n.ledger_transaction_id IS NULL
-  AND (i.kind <> 'recurring' OR i.ledger_transaction_id IS NOT NULL)
+  AND (i.kind NOT IN ('recurring', 'one_off') OR i.ledger_transaction_id IS NOT NULL)
 ORDER BY n.issued_at, n.id
 LIMIT sqlc.arg(max);
 
 -- name: SetCreditNotePosting :execrows
 UPDATE billing.credit_notes SET ledger_transaction_id = sqlc.arg(ledger_transaction_id), version = version + 1
 WHERE id = sqlc.arg(id) AND ledger_transaction_id IS NULL;
+
+-- CreateLapseCreditNote is the credit note billing raises itself when a
+-- payment window lapses (task 10.5, OQ-54): no maker; issued at once.
+-- name: CreateLapseCreditNote :one
+INSERT INTO billing.credit_notes (id, tenant_id, invoice_id, reason, net_minor, tax_minor, receivable_minor,
+  wallet_credit_minor, status, raised_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 0, 'pending_approval', 'lapse')
+RETURNING *;
+
+-- name: FindLapseCreditNote :one
+SELECT id FROM billing.credit_notes WHERE invoice_id = $1 AND raised_by = 'lapse' AND status = 'issued';

@@ -1,0 +1,74 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/application.sla_crossed.schema.json",
+  "title": "application.sla_crossed",
+  "x-vaspro-webhook": false,
+  "description": "Published by applications when staff's step on an application's network passes its warning time or its breach in working days (task 10.0, data model \u00a713, the pack's applications.sla). A breach is escalated; monitoring alerts on it. Internal. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "application_id",
+    "ticket_id",
+    "item_id",
+    "network",
+    "phase",
+    "level",
+    "due_at",
+    "assignee_id",
+    "crossed_at"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "application_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "ticket_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "item_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "network": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{1,31}$"
+    },
+    "phase": {
+      "type": "string",
+      "enum": [
+        "sourcing",
+        "applying"
+      ]
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "warning",
+        "breached"
+      ]
+    },
+    "due_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the step breaches (or breached)."
+    },
+    "assignee_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "The staff member the ticket is assigned to; null when nobody is."
+    },
+    "crossed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}

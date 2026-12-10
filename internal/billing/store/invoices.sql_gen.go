@@ -85,7 +85,7 @@ UPDATE billing.invoices
 SET paid_minor = $1, status = $2::billing.invoice_status,
     paid_at = CASE WHEN $2::text = 'paid' THEN $3::timestamptz END, version = version + 1
 WHERE id = $4
-RETURNING id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version
+RETURNING id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version, payment_terms_days
 `
 
 type ApplyInvoicePaymentParams struct {
@@ -141,6 +141,7 @@ func (q *Queries) ApplyInvoicePayment(ctx context.Context, arg ApplyInvoicePayme
 		&i.PreV4,
 		&i.CreatedAt,
 		&i.Version,
+		&i.PaymentTermsDays,
 	)
 	return i, err
 }
@@ -149,7 +150,7 @@ const createDraftInvoice = `-- name: CreateDraftInvoice :one
 INSERT INTO billing.invoices (id, tenant_id, kind, source_key, country_code, currency, period_start, period_end, bill_to)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (tenant_id, source_key) DO NOTHING
-RETURNING id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version
+RETURNING id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version, payment_terms_days
 `
 
 type CreateDraftInvoiceParams struct {
@@ -218,6 +219,7 @@ func (q *Queries) CreateDraftInvoice(ctx context.Context, arg CreateDraftInvoice
 		&i.PreV4,
 		&i.CreatedAt,
 		&i.Version,
+		&i.PaymentTermsDays,
 	)
 	return i, err
 }
@@ -235,7 +237,7 @@ func (q *Queries) FindInvoiceTenant(ctx context.Context, id uuid.UUID) (uuid.UUI
 }
 
 const getInvoice = `-- name: GetInvoice :one
-SELECT id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version FROM billing.invoices WHERE id = $1
+SELECT id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version, payment_terms_days FROM billing.invoices WHERE id = $1
 `
 
 func (q *Queries) GetInvoice(ctx context.Context, id uuid.UUID) (BillingInvoice, error) {
@@ -279,12 +281,13 @@ func (q *Queries) GetInvoice(ctx context.Context, id uuid.UUID) (BillingInvoice,
 		&i.PreV4,
 		&i.CreatedAt,
 		&i.Version,
+		&i.PaymentTermsDays,
 	)
 	return i, err
 }
 
 const getInvoiceBySourceKey = `-- name: GetInvoiceBySourceKey :one
-SELECT id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version FROM billing.invoices WHERE source_key = $1
+SELECT id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version, payment_terms_days FROM billing.invoices WHERE source_key = $1
 `
 
 func (q *Queries) GetInvoiceBySourceKey(ctx context.Context, sourceKey string) (BillingInvoice, error) {
@@ -328,12 +331,13 @@ func (q *Queries) GetInvoiceBySourceKey(ctx context.Context, sourceKey string) (
 		&i.PreV4,
 		&i.CreatedAt,
 		&i.Version,
+		&i.PaymentTermsDays,
 	)
 	return i, err
 }
 
 const getInvoiceForUpdate = `-- name: GetInvoiceForUpdate :one
-SELECT id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version FROM billing.invoices WHERE id = $1 FOR UPDATE
+SELECT id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version, payment_terms_days FROM billing.invoices WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetInvoiceForUpdate(ctx context.Context, id uuid.UUID) (BillingInvoice, error) {
@@ -377,6 +381,7 @@ func (q *Queries) GetInvoiceForUpdate(ctx context.Context, id uuid.UUID) (Billin
 		&i.PreV4,
 		&i.CreatedAt,
 		&i.Version,
+		&i.PaymentTermsDays,
 	)
 	return i, err
 }
@@ -386,7 +391,7 @@ UPDATE billing.invoices
 SET status = 'issued', number = $1::text, issued_at = $2::timestamptz,
   etims_status = $3::text, version = version + 1
 WHERE id = $4 AND status = 'draft'
-RETURNING id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version
+RETURNING id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version, payment_terms_days
 `
 
 type IssueInvoiceParams struct {
@@ -444,6 +449,7 @@ func (q *Queries) IssueInvoice(ctx context.Context, arg IssueInvoiceParams) (Bil
 		&i.PreV4,
 		&i.CreatedAt,
 		&i.Version,
+		&i.PaymentTermsDays,
 	)
 	return i, err
 }
@@ -490,7 +496,7 @@ func (q *Queries) ListInvoiceLines(ctx context.Context, invoiceID uuid.UUID) ([]
 }
 
 const listInvoices = `-- name: ListInvoices :many
-SELECT id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version FROM billing.invoices
+SELECT id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version, payment_terms_days FROM billing.invoices
 WHERE status <> 'draft'
   AND ($1::billing.invoice_status IS NULL OR status = $1::billing.invoice_status)
   AND ($2::timestamptz IS NULL
@@ -559,6 +565,7 @@ func (q *Queries) ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]B
 			&i.PreV4,
 			&i.CreatedAt,
 			&i.Version,
+			&i.PaymentTermsDays,
 		); err != nil {
 			return nil, err
 		}
@@ -577,7 +584,7 @@ WHERE p.auto_pay
   AND i.auto_pay_attempted_at IS NULL
   AND i.status IN ('issued', 'partially_paid', 'overdue')
   AND i.total_minor - i.paid_minor - i.credited_minor > 0
-  AND (i.kind = 'usage' OR (i.kind = 'recurring' AND i.ledger_transaction_id IS NOT NULL)
+  AND (i.kind = 'usage' OR (i.kind IN ('recurring', 'one_off') AND i.ledger_transaction_id IS NOT NULL)
        OR (i.kind = 'topup_request' AND 'card' = ANY (p.auto_pay_sources)))
 ORDER BY i.issued_at, i.id
 LIMIT $1
@@ -615,7 +622,7 @@ func (q *Queries) ListInvoicesToAutoPay(ctx context.Context, limit int32) ([]Lis
 
 const listInvoicesToPost = `-- name: ListInvoicesToPost :many
 SELECT id, tenant_id FROM billing.invoices
-WHERE kind = 'recurring' AND status <> 'draft' AND total_minor > 0
+WHERE kind IN ('recurring', 'one_off') AND status <> 'draft' AND total_minor > 0
   AND (ledger_transaction_id IS NULL OR (status = 'void' AND void_transaction_id IS NULL))
 ORDER BY issued_at, id
 LIMIT $1
@@ -689,6 +696,21 @@ func (q *Queries) NextDocumentNumber(ctx context.Context, arg NextDocumentNumber
 	return i, err
 }
 
+const setInvoicePaymentTerms = `-- name: SetInvoicePaymentTerms :exec
+UPDATE billing.invoices SET payment_terms_days = $1::smallint WHERE id = $2 AND status = 'draft'
+`
+
+type SetInvoicePaymentTermsParams struct {
+	Days int16     `json:"days"`
+	ID   uuid.UUID `json:"id"`
+}
+
+// SetInvoicePaymentTerms gives a draft its own payment terms (task 10.5).
+func (q *Queries) SetInvoicePaymentTerms(ctx context.Context, arg SetInvoicePaymentTermsParams) error {
+	_, err := q.db.Exec(ctx, setInvoicePaymentTerms, arg.Days, arg.ID)
+	return err
+}
+
 const setInvoicePosting = `-- name: SetInvoicePosting :execrows
 UPDATE billing.invoices SET ledger_transaction_id = $2
 WHERE id = $1 AND ledger_transaction_id IS NULL
@@ -757,7 +779,7 @@ const voidInvoice = `-- name: VoidInvoice :one
 UPDATE billing.invoices
 SET status = 'void', voided_at = $2, void_reason = $3, voided_by = $4, version = version + 1
 WHERE id = $1
-RETURNING id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version
+RETURNING id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version, payment_terms_days
 `
 
 type VoidInvoiceParams struct {
@@ -813,6 +835,7 @@ func (q *Queries) VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (Billi
 		&i.PreV4,
 		&i.CreatedAt,
 		&i.Version,
+		&i.PaymentTermsDays,
 	)
 	return i, err
 }

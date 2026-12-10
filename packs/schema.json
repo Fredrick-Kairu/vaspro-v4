@@ -691,6 +691,198 @@
           }
         }
       }
+    },
+    "applications": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "payment_window_days",
+        "renewal_notice_days",
+        "sla",
+        "kinds"
+      ],
+      "description": "Applications for sender IDs, shortcodes and dedicated USSD codes (task 10.0, OQ-53): the payment window, the staff SLAs, the renewal notice, and per kind its networks and documents.",
+      "properties": {
+        "payment_window_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60,
+          "description": "Days to pay an approved code, counted from the invoice's delivery; then it lapses."
+        },
+        "renewal_notice_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 180,
+          "description": "Days before the operator's expiry date that renewal is due."
+        },
+        "sla": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sourcing",
+            "applying"
+          ],
+          "properties": {
+            "sourcing": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "warn_working_days",
+                "breach_working_days"
+              ],
+              "description": "Working days (Monday to Friday in the client's zone) until staff are warned, and until the step is breached and escalated; the warning comes first.",
+              "properties": {
+                "warn_working_days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60
+                },
+                "breach_working_days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60
+                }
+              }
+            },
+            "applying": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "warn_working_days",
+                "breach_working_days"
+              ],
+              "description": "Working days (Monday to Friday in the client's zone) until staff are warned, and until the step is breached and escalated; the warning comes first.",
+              "properties": {
+                "warn_working_days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60
+                },
+                "breach_working_days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60
+                }
+              }
+            }
+          }
+        },
+        "kinds": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "sender_id": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "networks",
+                "required_documents"
+              ],
+              "properties": {
+                "networks": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]{1,31}$"
+                  },
+                  "description": "The operator networks an application of this kind may name, as internal/routing names them; each is tracked on its own."
+                },
+                "required_documents": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "national_id",
+                      "passport",
+                      "incorporation_cert",
+                      "tax_certificate",
+                      "proof_of_address",
+                      "authorisation_letter"
+                    ]
+                  },
+                  "description": "The account's documents (task 2.8) an application must reference before it's submitted."
+                }
+              }
+            },
+            "shortcode": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "networks",
+                "required_documents"
+              ],
+              "properties": {
+                "networks": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]{1,31}$"
+                  },
+                  "description": "The operator networks an application of this kind may name, as internal/routing names them; each is tracked on its own."
+                },
+                "required_documents": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "national_id",
+                      "passport",
+                      "incorporation_cert",
+                      "tax_certificate",
+                      "proof_of_address",
+                      "authorisation_letter"
+                    ]
+                  },
+                  "description": "The account's documents (task 2.8) an application must reference before it's submitted."
+                }
+              }
+            },
+            "ussd_code": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "networks",
+                "required_documents"
+              ],
+              "properties": {
+                "networks": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]{1,31}$"
+                  },
+                  "description": "The operator networks an application of this kind may name, as internal/routing names them; each is tracked on its own."
+                },
+                "required_documents": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "national_id",
+                      "passport",
+                      "incorporation_cert",
+                      "tax_certificate",
+                      "proof_of_address",
+                      "authorisation_letter"
+                    ]
+                  },
+                  "description": "The account's documents (task 2.8) an application must reference before it's submitted."
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {

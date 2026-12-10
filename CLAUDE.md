@@ -7,6 +7,8 @@ VASPRO v4 is a multi-country communications and payments platform (SMS, USSD, Wh
 ## How to work here
 
 - Read docs/STATUS.md (above) first. Work only on the current phase and task.
+- Read docs/status/phase-NN.md or docs/decisions/open-questions.md only when a task needs that history.
+- Keep docs/STATUS.md short (under 20,000 characters; `make check` enforces it): the current phase, its checklist, open questions, blockers, next steps. Each task's full entry goes in docs/status/phase-NN.md. When a phase finishes, move its detail into docs/status/phase-NN.md in the same commit.
 - Before a phase or task, read its section in docs/ROADMAP.md and the design sections it lists. Do not read the whole roadmap.
 - Design sources, highest authority first: docs/decisions/ (ADRs), docs/design/data-model.md, docs/design/system-design.md, docs/design/requirements.md.
 - Contracts first (OpenAPI in docs/api/, migrations, sqlc queries, proto, events in docs/events/, error codes in docs/errors/catalogue.yaml), then failing tests, then code.

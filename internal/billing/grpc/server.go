@@ -8,6 +8,8 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/google/uuid"
+
 	gogrpc "google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -65,4 +67,49 @@ func (s *Server) ResolvePayLink(ctx context.Context, req *billingv1.ResolvePayLi
 		out.Lines = append(out.Lines, &billingv1.PayLinkLine{Description: l.Description, Quantity: l.Quantity, NetMinor: l.NetMinor, TaxMinor: l.TaxMinor})
 	}
 	return out, nil
+}
+
+// IssueSourceInvoice implements billingv1.BillingServiceServer (task
+// 10.5).
+func (s *Server) IssueSourceInvoice(ctx context.Context, req *billingv1.IssueSourceInvoiceRequest) (*billingv1.IssueSourceInvoiceResponse, error) {
+	tenant, err := uuid.Parse(req.GetTenantId())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "tenant_id must be a UUID")
+	}
+	got, err := s.svc.IssueSourceInvoice(ctx, app.SourceInvoice{TenantID: tenant, SourceKey: req.GetSourceKey(),
+		Description: req.GetDescription(), AmountMinor: req.GetAmountMinor(), PricesIncludeTax: req.GetPricesIncludeTax(),
+		RevenueCode: req.GetRevenueCode(), Currency: req.GetCurrency(), PaymentTermsDays: int(req.GetPaymentTermsDays())})
+	if err != nil {
+		return nil, s.sourceStatus(ctx, "issuing a source invoice", err)
+	}
+	return &billingv1.IssueSourceInvoiceResponse{InvoiceId: got.InvoiceID.String(), Number: got.Number}, nil
+}
+
+// CreditSourceInvoice implements billingv1.BillingServiceServer (task
+// 10.5).
+func (s *Server) CreditSourceInvoice(ctx context.Context, req *billingv1.CreditSourceInvoiceRequest) (*billingv1.CreditSourceInvoiceResponse, error) {
+	tenant, err := uuid.Parse(req.GetTenantId())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "tenant_id must be a UUID")
+	}
+	id, err := s.svc.CreditSourceInvoice(ctx, tenant, req.GetSourceKey(), req.GetReason())
+	if err != nil {
+		return nil, s.sourceStatus(ctx, "crediting a source invoice", err)
+	}
+	return &billingv1.CreditSourceInvoiceResponse{CreditNoteId: id.String()}, nil
+}
+
+func (s *Server) sourceStatus(ctx context.Context, what string, err error) error {
+	switch {
+	case errors.Is(err, app.ErrValidation):
+		return status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, app.ErrNoProfile):
+		return status.Error(codes.FailedPrecondition, "the account has no billing profile yet")
+	case errors.Is(err, app.ErrNotFound):
+		return status.Error(codes.NotFound, "no invoice for that source")
+	case errors.Is(err, app.ErrInvoicePaid), errors.Is(err, app.ErrCannotCredit), errors.Is(err, app.ErrNoBillingRules):
+		return status.Error(codes.FailedPrecondition, err.Error())
+	}
+	s.log.ErrorContext(ctx, "billing: "+what+" failed", "error", err)
+	return status.Error(codes.Internal, what+" failed")
 }

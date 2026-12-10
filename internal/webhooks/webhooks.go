@@ -117,30 +117,54 @@ type Config struct {
 	SinkWait      time.Duration `env:"WEBHOOKS_SINK_WAIT" envDefault:"1s"`
 }
 
+// streamFilter is a stream and the subjects read from it; none is the
+// whole stream. Applications' and billing's streams also carry their
+// dead letters (copies of other streams' events), so only their event
+// families are listed (task 10.6, OQ-55).
+type streamFilter struct {
+	stream  string
+	filters []string
+}
+
 // sinkStreams are every stream on the bus, all copied into ClickHouse.
 // Webhooks' own is filtered to its events, leaving out dead letters
-// (copies of other streams' events).
-var sinkStreams = []struct{ stream, filter string }{
-	{"IDENTITY_EVENTS", ""},
-	{"ACCOUNTS_EVENTS", ""},
-	{"LEDGER_EVENTS", ""},
-	{"PAYMENTS_EVENTS", ""},
-	{"CONTACTS_EVENTS", ""},
-	{"MESSAGING_EVENTS", ""},
-	{"WEBHOOKS_EVENTS", "webhooks.webhook_endpoint.>"},
-	{"GATEWAY_EVENTS", ""}, // calls to deprecated operations (ADR 0015)
+// (copies of other streams' events), as are applications' and billing's.
+var sinkStreams = []streamFilter{
+	{"IDENTITY_EVENTS", nil},
+	{"ACCOUNTS_EVENTS", nil},
+	{"LEDGER_EVENTS", nil},
+	{"PAYMENTS_EVENTS", nil},
+	{"CONTACTS_EVENTS", nil},
+	{"MESSAGING_EVENTS", nil},
+	{"WEBHOOKS_EVENTS", []string{"webhooks.webhook_endpoint.>"}},
+	{"GATEWAY_EVENTS", nil}, // calls to deprecated operations (ADR 0015)
+	{"APPLICATIONS_EVENTS", []string{"applications.application.>", "applications.billable_asset.>"}},
+	{"BILLING_EVENTS", []string{"billing.invoice.>", "billing.credit_note.>", "billing.asset.>", "billing.billing.>", "billing.card_charge.>"}},
 }
 
 // fanoutStreams are the streams carrying events sent to clients: the
 // services publishing them, and webhooks' own webhook_endpoint.disabled.
 // Identity publishes none.
-var fanoutStreams = []struct{ stream, filter string }{
-	{"ACCOUNTS_EVENTS", ""},
-	{"LEDGER_EVENTS", ""},
-	{"PAYMENTS_EVENTS", ""},
-	{"CONTACTS_EVENTS", ""},
-	{"MESSAGING_EVENTS", ""},
-	{"WEBHOOKS_EVENTS", "webhooks.webhook_endpoint.>"},
+var fanoutStreams = []streamFilter{
+	{"ACCOUNTS_EVENTS", nil},
+	{"LEDGER_EVENTS", nil},
+	{"PAYMENTS_EVENTS", nil},
+	{"CONTACTS_EVENTS", nil},
+	{"MESSAGING_EVENTS", nil},
+	{"WEBHOOKS_EVENTS", []string{"webhooks.webhook_endpoint.>"}},
+	{"APPLICATIONS_EVENTS", []string{"applications.application.>"}},
+	{"BILLING_EVENTS", []string{"billing.invoice.>", "billing.credit_note.>", "billing.asset.>"}},
+}
+
+// filterConfig sets cfg's filter: one subject as FilterSubject, as the
+// consumers were first created, several as FilterSubjects.
+func filterConfig(cfg bus.ConsumeConfig, filters []string) bus.ConsumeConfig {
+	if len(filters) == 1 {
+		cfg.FilterSubject = filters[0]
+	} else {
+		cfg.FilterSubjects = filters
+	}
+	return cfg
 }
 
 // fanoutDeadLetter receives an event the fan-out failed on every time.
@@ -301,12 +325,12 @@ func (s *Service) handleEvent(ctx context.Context, raw []byte) error {
 // consume runs the fan-out on one stream until ctx ends. A stream that
 // doesn't exist yet belongs to a service that hasn't started; webhooks
 // waits for it rather than creating it.
-func (s *Service) consume(ctx context.Context, stream, filter string) {
+func (s *Service) consume(ctx context.Context, stream string, filters []string) {
 	for {
-		cc, err := s.bus.Consume(ctx, bus.ConsumeConfig{
-			Stream: stream, Durable: "webhooks-fanout", FilterSubject: filter, AckWait: 30 * time.Second,
+		cc, err := s.bus.Consume(ctx, filterConfig(bus.ConsumeConfig{
+			Stream: stream, Durable: "webhooks-fanout", AckWait: 30 * time.Second,
 			MaxDeliver: 10, DeadLetterSubject: fanoutDeadLetter,
-		}, s.handleEvent)
+		}, filters), s.handleEvent)
 		if err == nil {
 			<-ctx.Done()
 			cc.Stop()
@@ -324,12 +348,12 @@ func (s *Service) consume(ctx context.Context, stream, filter string) {
 // sink copies one stream's events into ClickHouse until ctx ends, a
 // batch at a time, acknowledging a batch only once it's inserted. Like
 // consume, it waits for a stream that doesn't exist yet.
-func (s *Service) sink(ctx context.Context, stream, filter string) {
+func (s *Service) sink(ctx context.Context, stream string, filters []string) {
 	for ctx.Err() == nil {
-		err := s.bus.ConsumeBatch(ctx, bus.ConsumeConfig{
-			Stream: stream, Durable: "webhooks-clickhouse", FilterSubject: filter, AckWait: time.Minute,
+		err := s.bus.ConsumeBatch(ctx, filterConfig(bus.ConsumeConfig{
+			Stream: stream, Durable: "webhooks-clickhouse", AckWait: time.Minute,
 			MaxDeliver: 10, DeadLetterSubject: sinkDeadLetter,
-		}, bus.BatchConfig{Max: s.cfg.SinkBatch, Wait: s.cfg.SinkWait}, s.app.SinkEvents)
+		}, filters), bus.BatchConfig{Max: s.cfg.SinkBatch, Wait: s.cfg.SinkWait}, s.app.SinkEvents)
 		if err == nil {
 			return
 		}
@@ -401,14 +425,14 @@ func (s *Service) Run(ctx context.Context) error {
 		background.Add(1)
 		go func() {
 			defer background.Done()
-			s.consume(ctx, fs.stream, fs.filter)
+			s.consume(ctx, fs.stream, fs.filters)
 		}()
 	}
 	for _, ss := range sinkStreams {
 		background.Add(1)
 		go func() {
 			defer background.Done()
-			s.sink(ctx, ss.stream, ss.filter)
+			s.sink(ctx, ss.stream, ss.filters)
 		}()
 	}
 	background.Add(1)

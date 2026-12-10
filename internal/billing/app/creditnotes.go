@@ -81,7 +81,7 @@ type CreditNotePage struct {
 func toCreditNote(n store.BillingCreditNote, invoiceNumber string) CreditNote {
 	out := CreditNote{ID: n.ID, TenantID: n.TenantID, InvoiceID: n.InvoiceID, InvoiceNumber: invoiceNumber, Number: n.Number.String,
 		Reason: n.Reason, Status: n.Status, NetMinor: n.NetMinor, TaxMinor: n.TaxMinor, ReceivableMinor: n.ReceivableMinor,
-		WalletCreditMinor: n.WalletCreditMinor, CreatedBy: n.CreatedBy, RejectionReason: n.RejectionReason.String, CreatedAt: n.CreatedAt}
+		WalletCreditMinor: n.WalletCreditMinor, CreatedBy: uuid.UUID(n.CreatedBy.Bytes), RejectionReason: n.RejectionReason.String, CreatedAt: n.CreatedAt}
 	if n.ApprovedBy.Valid {
 		v := uuid.UUID(n.ApprovedBy.Bytes)
 		out.ApprovedBy = &v
@@ -207,7 +207,7 @@ func (s *Service) CreateCreditNote(ctx context.Context, staff, session uuid.UUID
 		// Provisional: the split is decided at approval, under the lock.
 		receivable, wallet := domain.CreditSplit(inv.TotalMinor-inv.PaidMinor-inv.CreditedMinor, net+tax)
 		row, err := q.CreateCreditNote(ctx, store.CreateCreditNoteParams{ID: id, TenantID: tenant, InvoiceID: inv.ID, Reason: reason,
-			NetMinor: net, TaxMinor: tax, ReceivableMinor: receivable, WalletCreditMinor: wallet, CreatedBy: staff})
+			NetMinor: net, TaxMinor: tax, ReceivableMinor: receivable, WalletCreditMinor: wallet, CreatedBy: pgtype.UUID{Bytes: staff, Valid: true}})
 		if err != nil {
 			return err
 		}
@@ -267,7 +267,7 @@ func (s *Service) ApproveCreditNote(ctx context.Context, staff, session, id uuid
 		switch {
 		case note.Status != "pending_approval":
 			return fmt.Errorf("%w: it is %s", ErrAlreadyDecided, note.Status)
-		case note.CreatedBy == staff:
+		case note.CreatedBy.Valid && uuid.UUID(note.CreatedBy.Bytes) == staff:
 			return ErrMakerCannotDecide
 		case !domain.Creditable(string(inv.Kind), string(inv.Status)):
 			return fmt.Errorf("%w: the invoice is %s", ErrCannotCredit, inv.Status)
@@ -396,7 +396,7 @@ func (s *Service) RejectCreditNote(ctx context.Context, staff, session, id uuid.
 		switch {
 		case note.Status != "pending_approval":
 			return fmt.Errorf("%w: it is %s", ErrAlreadyDecided, note.Status)
-		case note.CreatedBy == staff:
+		case note.CreatedBy.Valid && uuid.UUID(note.CreatedBy.Bytes) == staff:
 			return ErrMakerCannotDecide
 		}
 		row, err := q.RejectCreditNote(ctx, store.RejectCreditNoteParams{ID: id, RejectedBy: pgtype.UUID{Bytes: staff, Valid: true},
@@ -542,7 +542,7 @@ func (s *Service) postCreditNote(ctx context.Context, tenant, id uuid.UUID) erro
 		return err
 	}
 	if note.Status != "issued" || note.LedgerTransactionID.Valid ||
-		(inv.Kind == store.BillingInvoiceKindRecurring && !inv.LedgerTransactionID.Valid) {
+		(domain.Posted(string(inv.Kind)) && !inv.LedgerTransactionID.Valid) {
 		return nil
 	}
 	lines := make([]domain.InvoiceLine, len(rows))

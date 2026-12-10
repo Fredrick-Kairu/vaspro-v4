@@ -89,6 +89,8 @@ func tagFor(svc, kind, path string) string {
 			return "Messages"
 		case "payments":
 			return "Payments"
+		case "applications":
+			return "Sender IDs and codes"
 		}
 		return strings.ToUpper(svc[:1]) + svc[1:]
 	}
@@ -110,11 +112,13 @@ func tagFor(svc, kind, path string) string {
 		return "Portal: messaging limits"
 	case "gateway":
 		return "Portal: notices"
+	case "applications":
+		return "Portal: application notifications"
 	}
 	return "Portal: " + svc
 }
 
-var clientTags = []string{"Authentication", "Messages", "Campaigns", "Payments"}
+var clientTags = []string{"Authentication", "Messages", "Campaigns", "Payments", "Sender IDs and codes"}
 
 // Build merges the marked operations of every spec in dir.
 func Build(dir string) ([]byte, error) { return build(dir, false) }

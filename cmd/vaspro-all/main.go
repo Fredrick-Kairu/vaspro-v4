@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sync/errgroup"
 	// vaspro-all:imports-begin
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/accounts"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/applications"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/billing"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/contacts"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/gateway"
@@ -53,6 +54,12 @@ func main() {
 	}
 	if svc, err := ledger.Bootstrap(ctx); err != nil {
 		logger.Error("vaspro-all: ledger: bootstrap", "error", err)
+		os.Exit(1)
+	} else {
+		services = append(services, svc)
+	}
+	if svc, err := applications.Bootstrap(ctx); err != nil {
+		logger.Error("vaspro-all: applications: bootstrap", "error", err)
 		os.Exit(1)
 	} else {
 		services = append(services, svc)

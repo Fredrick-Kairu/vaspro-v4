@@ -22,6 +22,7 @@ const (
 	AccountsService_CheckTenantAccess_FullMethodName = "/accounts.v1.AccountsService/CheckTenantAccess"
 	AccountsService_DescribeTenant_FullMethodName    = "/accounts.v1.AccountsService/DescribeTenant"
 	AccountsService_CheckGoLive_FullMethodName       = "/accounts.v1.AccountsService/CheckGoLive"
+	AccountsService_ListDocuments_FullMethodName     = "/accounts.v1.AccountsService/ListDocuments"
 )
 
 // AccountsServiceClient is the client API for AccountsService service.
@@ -52,6 +53,12 @@ type AccountsServiceClient interface {
 	// the items still missing. An unknown account is NOT_FOUND; the ledger
 	// or webhooks unreachable is UNAVAILABLE.
 	CheckGoLive(ctx context.Context, in *CheckGoLiveRequest, opts ...grpc.CallOption) (*CheckGoLiveResponse, error)
+	// ListDocuments answers which of the named documents are the account's,
+	// with their type and status, never their content (task 10.2, for
+	// applications to check an application's documents), with no user. Any
+	// not the account's, or unknown, is left out. At most 50 IDs; a
+	// malformed ID is INVALID_ARGUMENT.
+	ListDocuments(ctx context.Context, in *ListDocumentsRequest, opts ...grpc.CallOption) (*ListDocumentsResponse, error)
 }
 
 type accountsServiceClient struct {
@@ -92,6 +99,16 @@ func (c *accountsServiceClient) CheckGoLive(ctx context.Context, in *CheckGoLive
 	return out, nil
 }
 
+func (c *accountsServiceClient) ListDocuments(ctx context.Context, in *ListDocumentsRequest, opts ...grpc.CallOption) (*ListDocumentsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListDocumentsResponse)
+	err := c.cc.Invoke(ctx, AccountsService_ListDocuments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AccountsServiceServer is the server API for AccountsService service.
 // All implementations must embed UnimplementedAccountsServiceServer
 // for forward compatibility.
@@ -120,6 +137,12 @@ type AccountsServiceServer interface {
 	// the items still missing. An unknown account is NOT_FOUND; the ledger
 	// or webhooks unreachable is UNAVAILABLE.
 	CheckGoLive(context.Context, *CheckGoLiveRequest) (*CheckGoLiveResponse, error)
+	// ListDocuments answers which of the named documents are the account's,
+	// with their type and status, never their content (task 10.2, for
+	// applications to check an application's documents), with no user. Any
+	// not the account's, or unknown, is left out. At most 50 IDs; a
+	// malformed ID is INVALID_ARGUMENT.
+	ListDocuments(context.Context, *ListDocumentsRequest) (*ListDocumentsResponse, error)
 	mustEmbedUnimplementedAccountsServiceServer()
 }
 
@@ -138,6 +161,9 @@ func (UnimplementedAccountsServiceServer) DescribeTenant(context.Context, *Descr
 }
 func (UnimplementedAccountsServiceServer) CheckGoLive(context.Context, *CheckGoLiveRequest) (*CheckGoLiveResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckGoLive not implemented")
+}
+func (UnimplementedAccountsServiceServer) ListDocuments(context.Context, *ListDocumentsRequest) (*ListDocumentsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListDocuments not implemented")
 }
 func (UnimplementedAccountsServiceServer) mustEmbedUnimplementedAccountsServiceServer() {}
 func (UnimplementedAccountsServiceServer) testEmbeddedByValue()                         {}
@@ -214,6 +240,24 @@ func _AccountsService_CheckGoLive_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccountsService_ListDocuments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListDocumentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountsServiceServer).ListDocuments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountsService_ListDocuments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountsServiceServer).ListDocuments(ctx, req.(*ListDocumentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AccountsService_ServiceDesc is the grpc.ServiceDesc for AccountsService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -232,6 +276,10 @@ var AccountsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckGoLive",
 			Handler:    _AccountsService_CheckGoLive_Handler,
+		},
+		{
+			MethodName: "ListDocuments",
+			Handler:    _AccountsService_ListDocuments_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

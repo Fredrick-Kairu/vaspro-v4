@@ -79,7 +79,7 @@ func (s *Service) postInvoice(ctx context.Context, tenant, id uuid.UUID) error {
 	}); err != nil {
 		return fmt.Errorf("app: reading invoice %s: %w", id, err)
 	}
-	if inv.Kind != store.BillingInvoiceKindRecurring || inv.Status == store.BillingInvoiceStatusDraft {
+	if !domain.Posted(string(inv.Kind)) || inv.Status == store.BillingInvoiceStatusDraft {
 		return nil // usage invoices and top-up requests aren't posted (§6)
 	}
 	lines := make([]domain.InvoiceLine, len(rows))

@@ -390,3 +390,36 @@ func TestConstraints_ETIMSDevices(t *testing.T) {
 		{name: "two for one country", parents: []tableRow{dev(row{})}, row: dev(row{}), code: uniqueViolation},
 	})
 }
+
+// TestConstraints_SourceInvoices: another service's one-off invoice's own
+// payment terms, and the credit note billing raises itself when a payment
+// window lapses (task 10.5, OQ-54).
+func TestConstraints_SourceInvoices(t *testing.T) {
+	db := newBillingDB(t)
+	tn := uuid.New()
+	inv := issuedInvoice(tn)
+	parents := []tableRow{{"invoices", inv}}
+	d := func(r row) tableRow { return tableRow{"invoices", with(draftInvoice(tn), r)} }
+	lapse := func(r row) tableRow {
+		return tableRow{"credit_notes", with(creditNote(inv["id"].(uuid.UUID), tn), with(row{"raised_by": "lapse", "created_by": drop,
+			"status": "issued", "number": "VKE-CN-" + uuid.NewString()[:6], "issued_at": now, "decided_at": now,
+			"etims_status": "pending"}, r))}
+	}
+	staff := func(r row) tableRow { return tableRow{"credit_notes", with(creditNote(inv["id"].(uuid.UUID), tn), r)} }
+	runConstraintCases(t, db, []constraintCase{
+		{name: "an invoice with its own terms", row: d(row{"payment_terms_days": 7})},
+		{name: "terms of 0", row: d(row{"payment_terms_days": 0}), code: checkViolation},
+		{name: "terms of 91", row: d(row{"payment_terms_days": 91}), code: checkViolation},
+		{name: "a lapse's note, issued with no maker or checker", parents: parents, row: lapse(row{})},
+		{name: "a lapse's note pending", parents: parents, row: lapse(row{"status": "pending_approval", "number": drop, "issued_at": drop,
+			"decided_at": drop, "etims_status": drop})},
+		{name: "a lapse's note with a maker", parents: parents, row: lapse(row{"created_by": uuid.New()}), code: checkViolation},
+		{name: "a lapse's note with a checker", parents: parents, row: lapse(row{"approved_by": uuid.New()}), code: checkViolation},
+		{name: "a lapse's note rejected", parents: parents, row: lapse(row{"status": "rejected", "rejected_by": uuid.New(),
+			"rejection_reason": "x", "number": drop, "issued_at": drop, "etims_status": drop}), code: checkViolation},
+		{name: "an unknown source of note", parents: parents, row: lapse(row{"raised_by": "system"}), code: checkViolation},
+		{name: "a staff note with no maker", parents: parents, row: staff(row{"created_by": drop}), code: checkViolation},
+		{name: "a staff note issued with no checker", parents: parents, row: staff(row{"status": "issued", "number": "VKE-CN-999999",
+			"issued_at": now, "decided_at": now, "etims_status": "pending"}), code: checkViolation},
+	})
+}

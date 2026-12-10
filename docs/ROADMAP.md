@@ -347,7 +347,7 @@ If a decision isn't made by its **needed by** phase, the build uses the default 
 | OD-12 | Confirm payouts leave from the client's own shortcode; who sends v3 payouts today                                                                                                                       | Phase 13                                 | Client's own shortcode (as modelled)                                                                                                                                                    |
 | OD-13 | Bank payouts: which banks' APIs, or an aggregator account in the client's name                                                                                                                          | Phase 13                                 | Defer bank payouts to after parity                                                                                                                                                      |
 | OD-14 | Shared USSD parent codes per network                                                                                                                                                                    | Phase 11                                 | Configurable; sandbox code only                                                                                                                                                         |
-| OD-15 | v3 migration approach                                                                                                                                                                                   | Plan by Phase 10; execute in Phase 18    | Client waves with dual running (section 13)                                                                                                                                             |
+| OD-15 | v3 migration approach                                                                                                                                                                                   | Plan by Phase 10; execute in Phase 18    | Client waves with dual running (section 13). **Decided 2026-12-10: ADR 0019** (OQ-58; `docs/runbooks/cutover.md` v1)                                                                                                                                             |
 | OD-16 | Accept old v3 API tokens through a compatibility route, and for how long                                                                                                                                | Phase 1 (design); Phase 18 (enable)      | Yes, for 90 days after a client's migration                                                                                                                                             |
 | OD-17 | On-call tool and independent paging provider                                                                                                                                                            | Phase 16                                 | Any provider outside VASPRO's SMS routes                                                                                                                                                |
 | OD-18 | Holds in PostgreSQL or Redis at peak                                                                                                                                                                    | After the Phase 7 load test              | PostgreSQL                                                                                                                                                                              |
@@ -647,7 +647,7 @@ Sizes are relative: **S** under a week, **M** 2–3 weeks, **L** 4–6 weeks, **
 
 Stage A runs alongside Phases 0–2. Each item must be done before the first phase that needs it.
 
-- [ ] **A1. Data model Part 3:** messaging, USSD, contacts and consent, applications, including the ClickHouse tables and the hand-off log for the SMS engine. _Needed by Phase 6._ _Contacts and consent drafted 2026-11-17, ahead of the rest (data model §10, OQ-26). Messaging drafted 2026-11-23 for Phase 7 (§11). USSD and applications are still open._
+- [ ] **A1. Data model Part 3:** messaging, USSD, contacts and consent, applications, including the ClickHouse tables and the hand-off log for the SMS engine. _Needed by Phase 6._ _Contacts and consent drafted 2026-11-17, ahead of the rest (data model §10, OQ-26). Messaging drafted 2026-11-23 for Phase 7 (§11). USSD and applications are still open. Applications drafted 2026-12-08 for Phase 10 (data model §13, OQ-53); USSD still to come._
 - [ ] **A2. Data model Part 4:** verify, journeys, surveys and rewards, webhooks, monitoring, sales and referrals. _Webhooks needed by Phase 5._ _Webhooks done 2026-11-12, ahead of the rest (data model §9, numbered §8 until 16 Nov; OQ-23); every schema in `docs/events/` now says whether clients receive it. The other services are still open._
 - [ ] **A3. Event catalogue:** every event type with a JSON Schema, its producer and consumers, in `docs/events/`. _Needed by Phase 0 for the envelope; per service before its phase._
 - [ ] **A4. Error-code catalogue:** every code with HTTP status, title, cause, fix, and `retryable` and `billable` flags, in `docs/errors/catalogue.yaml`. _Needed by Phase 0._
@@ -1101,15 +1101,15 @@ Each phase lists its goal, what to read first, the tasks, the tests specific to 
 
 **Tasks**
 
-- [ ] 10.1 `applications` migrations: applications, per-network items, MNO options, ops tickets, SLA timers.
-- [ ] 10.2 Client wizard driven by the pack; documents reused from KYB.
-- [ ] 10.3 State machine with the 6 main and 4 side states in system design §7.
-- [ ] 10.4 Ops tickets; staff record the MNO's available options; the client picks; staff apply until approved.
-- [ ] 10.5 Payment window after approval; payment creates the billable asset (Phase 9) exactly once.
-- [ ] 10.6 Notifications on each state change (email, dashboard, webhook).
-- [ ] 10.7 Staff console (web/console): review queue, checklists, operator batches, bulk status updates, renewals.
-- [ ] 10.8 v3 importer: sender IDs and their networks, shortcodes, USSD codes; v3's numeric statuses mapped to named states.
-- [ ] 10.9 Plan the v3 migration waves (OD-15) and write `docs/runbooks/cutover.md` v1.
+- [x] 10.1 `applications` migrations: applications, per-network items, MNO options, ops tickets, SLA timers. _Done 2026-12-08: data model §13's tables, RLS, roles and the state guards; `TestGuards_StateChangesAreRecorded`, `TestStates_EqualTheDomain`._
+- [x] 10.2 Client wizard driven by the pack; documents reused from KYB. _Done 2026-12-09: `docs/api/applications.yaml` for dashboard users and API clients; KYB documents by ID through accounts' `ListDocuments`; `TestWizard_ThroughTheAPIAlone` (the phase's API-parity test), `TestOperations_WhoMayCall`, and the docs run's seven steps._
+- [x] 10.3 State machine with the 6 main and 4 side states in system design §7. _Done 2026-12-08 (OQ-53): per network item, with `draft` and `withdrawn` added; data model §13; `TestDecide_EveryMove` (every state × event × actor × kind, in and out of the sandbox), `TestDecide_Invariants`._
+- [x] 10.4 Ops tickets; staff record the MNO's available options; the client picks; staff apply until approved. _Done 2026-12-09: staff's queue and tickets, options, the client's choice, SLA timers that warn and escalate, the sandbox's own steps; `TestStaff_ShortcodeWorkflow`, `TestSLA_WarnsAndEscalates` (the phase's SLA test), `TestStaffFlow_OverHTTP`._
+- [x] 10.5 Payment window after approval; payment creates the billable asset (Phase 9) exactly once.
+- [x] 10.6 Notifications on each state change (email, dashboard, webhook). _Done 2026-12-10 (OQ-55): one dashboard notification and one `application.status_changed` per change, actionable live changes emailed at least once to the creator or the billing email; webhooks read applications' and billing's streams without their dead letters; `TestNotifications_OnePerChange`, `TestNotifications_Retries`, `TestService_DeliversABusEventEndToEnd`._
+- [x] 10.7 Staff console (web/console): review queue, checklists, operator batches, bulk status updates, renewals. _Done 2026-12-10 (OQ-56): the console's APIs (the screens are the frontend team's, `docs/frontend/console-handoff.md`); suspension, reactivation and expiry; renewals and expiry releasing the asset once; bulk updates all or nothing across accounts; checklists required to approve; operator batches (CSV out, results in); `TestBulk`, `TestRenewals`, `TestChecklist`, `TestBatches`._
+- [>] 10.8 v3 importer: sender IDs and their networks, shortcodes, USSD codes; v3's numeric statuses mapped to named states. **Designed, not built** (2026-12-10, OQ-57): ADR 0018 is the design (operator files map v3's statuses, networks and fees; live codes billed from the wave's cut-over; silent); it is built when v3's status values and an export or anonymised copy exist (OQ-02, OQ-53), with 2.11's.
+- [x] 10.9 Plan the v3 migration waves (OD-15) and write `docs/runbooks/cutover.md` v1. _Done 2026-12-10 (OQ-58): ADR 0019 (a client or a reseller's whole tree per unit; waves 0–3 with nightly sizes; reversible until confirmed, money included; v3 locked, not changed, from the switch); the runbook v1, its Phase 18 items marked._
 
 **Tests specific to this phase**
 
@@ -1122,7 +1122,7 @@ Each phase lists its goal, what to read first, the tasks, the tests specific to 
 **Exit gate**
 
 - [ ] A sender ID goes from draft to active in staging, with a staff user acting through the console.
-- [ ] The v3 importer maps every v3 status, and reports any record it can't.
+- [ ] The v3 importer maps every v3 status, and reports any record it can't. _Open: waits for 10.8's build (ADR 0018), v3's status values and an anonymised copy, like Phase 2's importer box._
 
 **Kickoff prompt**
 
