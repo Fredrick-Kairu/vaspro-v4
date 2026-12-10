@@ -234,7 +234,7 @@ func (s *Service) PayInvoiceFromWallet(ctx context.Context, user, tenant, id uui
 	} else if err != nil {
 		return Invoice{}, err
 	}
-	if current.Kind == store.BillingInvoiceKindRecurring && !current.LedgerTransactionID.Valid && current.Status != store.BillingInvoiceStatusDraft {
+	if domain.Posted(string(current.Kind)) && !current.LedgerTransactionID.Valid && current.Status != store.BillingInvoiceStatusDraft {
 		if err := s.postInvoice(ctx, tenant, id); err != nil {
 			return Invoice{}, fmt.Errorf("app: posting the invoice before paying it: %w", err)
 		}

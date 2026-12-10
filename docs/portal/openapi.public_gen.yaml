@@ -7,6 +7,19 @@ components:
       required: true
       schema:
         type: string
+    ApplicationID:
+      description: The application's app_ ID.
+      in: path
+      name: applicationId
+      required: true
+      schema:
+        type: string
+    ApplicationsTenantID:
+      in: path
+      name: tenantId
+      required: true
+      schema:
+        type: string
     CampaignID:
       in: path
       name: campaignId
@@ -64,6 +77,12 @@ components:
       required: true
       schema:
         type: string
+    NetworkPath:
+      in: path
+      name: network
+      required: true
+      schema:
+        $ref: '#/components/schemas/Network'
     PageLimit:
       in: query
       name: limit
@@ -97,6 +116,12 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/AccountsProblem'
+      description: application/problem+json error.
+    ApplicationsProblem:
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ApplicationsProblem'
       description: application/problem+json error.
     GatewayProblem:
       content:
@@ -309,6 +334,206 @@ components:
           secret:
             $ref: '#/components/schemas/ApiClientSecretResult'
         type: object
+    Application:
+      properties:
+        country_code:
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        currency:
+          type: string
+        document_ids:
+          items:
+            format: uuid
+            type: string
+          type: array
+        environment:
+          $ref: '#/components/schemas/Environment'
+        id:
+          description: The application's app_ ID.
+          type: string
+        items:
+          description: One per network, by network.
+          items:
+            $ref: '#/components/schemas/Item'
+          type: array
+        kind:
+          $ref: '#/components/schemas/Kind'
+        name:
+          type:
+          - string
+          - "null"
+        preference:
+          type:
+          - string
+          - "null"
+        purpose:
+          type: string
+        reference:
+          description: The ticket's reference (APP- and six digits) once submitted.
+          type:
+          - string
+          - "null"
+        status:
+          $ref: '#/components/schemas/Summary'
+        submitted_at:
+          format: date-time
+          type:
+          - string
+          - "null"
+      required:
+      - id
+      - kind
+      - environment
+      - country_code
+      - currency
+      - name
+      - preference
+      - purpose
+      - document_ids
+      - reference
+      - status
+      - items
+      - created_at
+      - submitted_at
+      type: object
+    ApplicationForm:
+      properties:
+        country_code:
+          type: string
+        kind:
+          $ref: '#/components/schemas/Kind'
+        networks:
+          items:
+            $ref: '#/components/schemas/Network'
+          type: array
+        payment_window_days:
+          description: Days to pay once an operator approves, from the invoice's delivery.
+          type: integer
+        required_documents:
+          description: Your account's document types an application must reference
+            before it's submitted.
+          items:
+            type: string
+          type: array
+      required:
+      - kind
+      - country_code
+      - networks
+      - required_documents
+      - payment_window_days
+      type: object
+    ApplicationList:
+      properties:
+        applications:
+          items:
+            $ref: '#/components/schemas/Application'
+          type: array
+        next_cursor:
+          type:
+          - string
+          - "null"
+      required:
+      - applications
+      - next_cursor
+      type: object
+    ApplicationNotification:
+      properties:
+        application_id:
+          description: The application's app_ ID.
+          type: string
+        changed_at:
+          format: date-time
+          type: string
+        environment:
+          $ref: '#/components/schemas/Environment'
+        event:
+          type: string
+        from_state:
+          $ref: '#/components/schemas/State'
+        id:
+          format: uuid
+          type: string
+        item_id:
+          description: The network item's apn_ ID.
+          type: string
+        kind:
+          $ref: '#/components/schemas/Kind'
+        label:
+          description: The sender ID or the chosen code, once known.
+          type:
+          - string
+          - "null"
+        network:
+          type: string
+        read_at:
+          format: date-time
+          type:
+          - string
+          - "null"
+        reason:
+          type:
+          - string
+          - "null"
+        reference:
+          description: The application's APP- reference; null for a draft withdrawn
+            before submission.
+          type:
+          - string
+          - "null"
+        to_state:
+          $ref: '#/components/schemas/State'
+      required:
+      - id
+      - application_id
+      - item_id
+      - reference
+      - kind
+      - environment
+      - network
+      - label
+      - from_state
+      - to_state
+      - event
+      - reason
+      - changed_at
+      - read_at
+      type: object
+    ApplicationNotificationList:
+      properties:
+        next_cursor:
+          type:
+          - string
+          - "null"
+        notifications:
+          items:
+            $ref: '#/components/schemas/ApplicationNotification'
+          type: array
+      required:
+      - notifications
+      - next_cursor
+      type: object
+    ApplicationsProblem:
+      properties:
+        code:
+          type: string
+        detail:
+          type: string
+        instance:
+          type: string
+        status:
+          type: integer
+        title:
+          type: string
+        type:
+          type: string
+      required:
+      - type
+      - title
+      - status
+      - code
+      type: object
     AttemptSummary:
       description: A delivery's latest attempt; absent before the first.
       properties:
@@ -665,6 +890,56 @@ components:
           type: integer
       required:
       - amount_minor
+      type: object
+    ChooseOptionRequest:
+      additionalProperties: false
+      properties:
+        option_id:
+          format: uuid
+          type: string
+      required:
+      - option_id
+      type: object
+    CreateApplicationRequest:
+      additionalProperties: false
+      properties:
+        document_ids:
+          items:
+            format: uuid
+            type: string
+          maxItems: 20
+          type: array
+        environment:
+          $ref: '#/components/schemas/Environment'
+          description: A dashboard user's choice (live by default); an API client's
+            is its token's.
+        kind:
+          $ref: '#/components/schemas/Kind'
+        name:
+          description: A sender ID's proposed name; only for a sender ID.
+          maxLength: 11
+          minLength: 1
+          type: string
+        networks:
+          items:
+            $ref: '#/components/schemas/Network'
+          maxItems: 10
+          minItems: 1
+          type: array
+        preference:
+          description: What you'd like for a shortcode or USSD code; never for a sender
+            ID.
+          maxLength: 200
+          minLength: 1
+          type: string
+        purpose:
+          maxLength: 1000
+          minLength: 1
+          type: string
+      required:
+      - kind
+      - networks
+      - purpose
       type: object
     CreateCampaignRequest:
       additionalProperties: false
@@ -1048,6 +1323,11 @@ components:
         required:
         - secret
         type: object
+    Environment:
+      enum:
+      - live
+      - sandbox
+      type: string
     ExplorerToken:
       properties:
         access_token:
@@ -1161,6 +1441,55 @@ components:
       - detail
       - retryable
       type: object
+    Item:
+      properties:
+        id:
+          description: The network item's apn_ ID.
+          type: string
+        label:
+          description: The sender ID's name, or the code, once chosen.
+          type:
+          - string
+          - "null"
+        mno_reference:
+          description: The operator's reference, once VASPRO has applied.
+          type:
+          - string
+          - "null"
+        network:
+          $ref: '#/components/schemas/Network'
+        options:
+          description: The operator's options offered for you to choose from, or the
+            one chosen.
+          items:
+            $ref: '#/components/schemas/Option'
+          type: array
+        reason:
+          description: Why it was withdrawn, rejected, suspended or expired.
+          type:
+          - string
+          - "null"
+        state:
+          $ref: '#/components/schemas/State'
+        state_changed_at:
+          format: date-time
+          type: string
+      required:
+      - id
+      - network
+      - state
+      - label
+      - reason
+      - mno_reference
+      - state_changed_at
+      - options
+      type: object
+    Kind:
+      enum:
+      - sender_id
+      - shortcode
+      - ussd_code
+      type: string
     KycCheck:
       properties:
         created_at:
@@ -1506,6 +1835,9 @@ components:
       required:
       - memberships
       type: object
+    Network:
+      pattern: ^[A-Z][A-Z0-9_]{1,31}$
+      type: string
     Notice:
       properties:
         deprecated_at:
@@ -1590,6 +1922,55 @@ components:
       - token_type
       - expires_in
       - scope
+      type: object
+    Option:
+      properties:
+        code:
+          type: string
+        currency:
+          type: string
+        held_until:
+          description: How long the operator holds it, if it said.
+          format: date-time
+          type:
+          - string
+          - "null"
+        id:
+          format: uuid
+          type: string
+        interval:
+          enum:
+          - month
+          - year
+          type: string
+        prices_include_tax:
+          type: boolean
+        recurring_fee_minor:
+          description: Billed every interval once it's live, in minor units.
+          format: int64
+          type: integer
+        round:
+          type: integer
+        setup_fee_minor:
+          description: Paid once it's approved, in minor units.
+          format: int64
+          type: integer
+        status:
+          enum:
+          - offered
+          - chosen
+          type: string
+      required:
+      - id
+      - round
+      - code
+      - currency
+      - setup_fee_minor
+      - recurring_fee_minor
+      - interval
+      - prices_include_tax
+      - held_until
+      - status
       type: object
     OutsideWindow:
       default: queue
@@ -1829,6 +2210,24 @@ components:
         message:
           type: string
       type: object
+    State:
+      description: 'One network''s state. sourcing_options and client_choosing are
+        for codes only: VASPRO finds the operator''s options, then you choose one.
+        rejected, lapsed (not paid in time), expired and withdrawn are final.'
+      enum:
+      - draft
+      - submitted
+      - sourcing_options
+      - client_choosing
+      - applying
+      - approved_awaiting_payment
+      - active
+      - rejected
+      - lapsed
+      - suspended
+      - expired
+      - withdrawn
+      type: string
     Statement:
       properties:
         account_id:
@@ -1903,6 +2302,17 @@ components:
           type: string
       required:
       - code
+      type: object
+    Summary:
+      properties:
+        partly:
+          description: Some networks are in another state.
+          type: boolean
+        state:
+          $ref: '#/components/schemas/State'
+      required:
+      - state
+      - partly
       type: object
     Tenant:
       properties:
@@ -2259,6 +2669,29 @@ components:
       required:
       - code
       type: object
+    UpdateApplicationRequest:
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        document_ids:
+          items:
+            format: uuid
+            type: string
+          maxItems: 20
+          type: array
+        name:
+          maxLength: 11
+          minLength: 1
+          type: string
+        preference:
+          maxLength: 200
+          minLength: 1
+          type: string
+        purpose:
+          maxLength: 1000
+          minLength: 1
+          type: string
+      type: object
     Upload:
       properties:
         content_type:
@@ -2355,6 +2788,21 @@ components:
       - detail
       - retryable
       type: object
+    WithdrawApplicationRequest:
+      additionalProperties: false
+      properties:
+        networks:
+          description: The networks to withdraw; every one still before payment when
+            left out.
+          items:
+            $ref: '#/components/schemas/Network'
+          minItems: 1
+          type: array
+        reason:
+          maxLength: 500
+          minLength: 1
+          type: string
+      type: object
   securitySchemes:
     clientToken:
       description: 'An API client''s access token from POST /v1/oauth/token (client
@@ -2363,6 +2811,8 @@ components:
       flows:
         clientCredentials:
           scopes:
+            applications:manage: Draft, submit and withdraw applications.
+            applications:read: Read the account's applications and the forms.
             payments:checkout: Create checkout links.
             payments:topup: Top up the account's main wallet by STK push, and read
               those top-ups.
@@ -2591,6 +3041,764 @@ paths:
       summary: The service catalogue for an account
       tags:
       - 'Portal: account'
+      x-vaspro-public: portal
+  /v1/applications/tenants/{tenantId}/applications:
+    get:
+      description: |-
+        **Auth:** an API client token with `applications:read`, or a dashboard session.
+
+        Newest first, cursor-paged, filtered by kind. An API client sees only its own environment's; a dashboard user both, or one by asking. Needs applications:read.
+      operationId: listApplications
+      parameters:
+      - $ref: '#/components/parameters/ApplicationsTenantID'
+      - in: query
+        name: kind
+        required: false
+        schema:
+          $ref: '#/components/schemas/Kind'
+      - description: A dashboard user's filter; an API client sees only its own environment's.
+        in: query
+        name: environment
+        required: false
+        schema:
+          $ref: '#/components/schemas/Environment'
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/PageLimit'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                applications:
+                - country_code: KE
+                  created_at: "2026-12-09T08:00:00Z"
+                  currency: KES
+                  document_ids:
+                  - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                  environment: live
+                  id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  items:
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a702
+                    label: null
+                    mno_reference: null
+                    network: AIRTEL_KE
+                    options: []
+                    reason: null
+                    state: sourcing_options
+                    state_changed_at: "2026-12-09T08:05:00Z"
+                  - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                    label: null
+                    mno_reference: null
+                    network: SAFARICOM
+                    options: []
+                    reason: null
+                    state: client_choosing
+                    state_changed_at: "2026-12-10T11:30:00Z"
+                  kind: shortcode
+                  name: null
+                  preference: Something short and easy to remember
+                  purpose: Customers text us their meter numbers.
+                  reference: APP-000042
+                  status:
+                    partly: true
+                    state: client_choosing
+                  submitted_at: "2026-12-09T08:05:00Z"
+                next_cursor: null
+              schema:
+                $ref: '#/components/schemas/ApplicationList'
+          description: A page of applications.
+        "400":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "401":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "403":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "404":
+          $ref: '#/components/responses/ApplicationsProblem'
+        default:
+          $ref: '#/components/responses/ApplicationsProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:read
+      summary: The account's applications
+      tags:
+      - Sender IDs and codes
+      x-vaspro-public: client
+    post:
+      description: |-
+        **Auth:** an API client token with `applications:manage`, or a dashboard session.
+
+        A draft, with one network item per network named (each one the form offers). A sender ID names its proposed name (1 to 11 letters, digits and spaces, at least one letter); a shortcode or USSD code may give a preference instead. Documents are your account's, by ID; they're checked when you submit. A dashboard user chooses the environment (live unless sandbox is asked for); an API client's is its token's. Nothing is sent to VASPRO's team until you submit. A repeated Idempotency-Key returns the first answer. Needs applications:manage.
+      operationId: createApplication
+      parameters:
+      - $ref: '#/components/parameters/ApplicationsTenantID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              document_ids:
+              - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+              - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612
+              kind: sender_id
+              name: ACME
+              networks:
+              - SAFARICOM
+              - AIRTEL_KE
+              purpose: Order and delivery alerts to our customers.
+            schema:
+              $ref: '#/components/schemas/CreateApplicationRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              example:
+                country_code: KE
+                created_at: "2026-12-09T08:00:00Z"
+                currency: KES
+                document_ids:
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612
+                environment: live
+                id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                items:
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a702
+                  label: null
+                  mno_reference: null
+                  network: AIRTEL_KE
+                  options: []
+                  reason: null
+                  state: draft
+                  state_changed_at: "2026-12-09T08:00:00Z"
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  label: null
+                  mno_reference: null
+                  network: SAFARICOM
+                  options: []
+                  reason: null
+                  state: draft
+                  state_changed_at: "2026-12-09T08:00:00Z"
+                kind: sender_id
+                name: ACME
+                preference: null
+                purpose: Order and delivery alerts to our customers.
+                reference: null
+                status:
+                  partly: false
+                  state: draft
+                submitted_at: null
+              schema:
+                $ref: '#/components/schemas/Application'
+          description: The draft.
+        "400":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "401":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "403":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "404":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "409":
+          $ref: '#/components/responses/ApplicationsProblem'
+        default:
+          $ref: '#/components/responses/ApplicationsProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:manage
+      summary: Draft an application
+      tags:
+      - Sender IDs and codes
+      x-vaspro-public: client
+  /v1/applications/tenants/{tenantId}/applications/{applicationId}:
+    get:
+      description: |-
+        **Auth:** an API client token with `applications:read`, or a dashboard session.
+
+        The application, its status across its networks (the state it waits on, and whether some networks are elsewhere), and each network's state. Another account's, or one another environment's API client made, is VAL-4003. Needs applications:read.
+      operationId: getApplication
+      parameters:
+      - $ref: '#/components/parameters/ApplicationsTenantID'
+      - $ref: '#/components/parameters/ApplicationID'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                country_code: KE
+                created_at: "2026-12-09T08:00:00Z"
+                currency: KES
+                document_ids:
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612
+                environment: live
+                id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                items:
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a702
+                  label: null
+                  mno_reference: null
+                  network: AIRTEL_KE
+                  options: []
+                  reason: null
+                  state: submitted
+                  state_changed_at: "2026-12-09T08:05:00Z"
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  label: null
+                  mno_reference: null
+                  network: SAFARICOM
+                  options: []
+                  reason: null
+                  state: submitted
+                  state_changed_at: "2026-12-09T08:05:00Z"
+                kind: sender_id
+                name: ACME
+                preference: null
+                purpose: Order and delivery alerts to our customers.
+                reference: APP-000041
+                status:
+                  partly: false
+                  state: submitted
+                submitted_at: "2026-12-09T08:05:00Z"
+              schema:
+                $ref: '#/components/schemas/Application'
+          description: The application.
+        "400":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "401":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "403":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "404":
+          $ref: '#/components/responses/ApplicationsProblem'
+        default:
+          $ref: '#/components/responses/ApplicationsProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:read
+      summary: One application
+      tags:
+      - Sender IDs and codes
+      x-vaspro-public: client
+    patch:
+      description: |-
+        **Auth:** an API client token with `applications:manage`, or a dashboard session.
+
+        Changes a draft's name (a sender ID's), preference (a code's), purpose or documents; a field left out is left as it is. Its kind and networks don't change: withdraw it and draft another. Once submitted, it's VAL-4035. Needs applications:manage.
+      operationId: updateApplication
+      parameters:
+      - $ref: '#/components/parameters/ApplicationsTenantID'
+      - $ref: '#/components/parameters/ApplicationID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              document_ids:
+              - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+              - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a613
+              purpose: Order, delivery and payment alerts to our customers.
+            schema:
+              $ref: '#/components/schemas/UpdateApplicationRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                country_code: KE
+                created_at: "2026-12-09T08:00:00Z"
+                currency: KES
+                document_ids:
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a613
+                environment: live
+                id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                items:
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  label: null
+                  mno_reference: null
+                  network: SAFARICOM
+                  options: []
+                  reason: null
+                  state: draft
+                  state_changed_at: "2026-12-09T08:00:00Z"
+                kind: sender_id
+                name: ACME
+                preference: null
+                purpose: Order, delivery and payment alerts to our customers.
+                reference: null
+                status:
+                  partly: false
+                  state: draft
+                submitted_at: null
+              schema:
+                $ref: '#/components/schemas/Application'
+          description: The draft as it now is.
+        "400":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "401":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "403":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "404":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "409":
+          $ref: '#/components/responses/ApplicationsProblem'
+        default:
+          $ref: '#/components/responses/ApplicationsProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:manage
+      summary: Change a draft
+      tags:
+      - Sender IDs and codes
+      x-vaspro-public: client
+  /v1/applications/tenants/{tenantId}/applications/{applicationId}/networks/{network}/choice:
+    post:
+      description: |-
+        **Auth:** an API client token with `applications:manage`, or a dashboard session.
+
+        Picks one of the options VASPRO offered for a network (a shortcode's or USSD code's; a sender ID has none): VASPRO then applies to the operator for it, and its price is what you'll pay once approved. Only while the network is waiting on your choice (VAL-4035 otherwise, or for an option no longer offered); an option of another network is VAL-4000. Needs applications:manage.
+      operationId: chooseApplicationOption
+      parameters:
+      - $ref: '#/components/parameters/ApplicationsTenantID'
+      - $ref: '#/components/parameters/ApplicationID'
+      - $ref: '#/components/parameters/NetworkPath'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              option_id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+            schema:
+              $ref: '#/components/schemas/ChooseOptionRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                country_code: KE
+                created_at: "2026-12-09T08:00:00Z"
+                currency: KES
+                document_ids:
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                environment: live
+                id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                items:
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  label: "29001"
+                  mno_reference: null
+                  network: SAFARICOM
+                  options:
+                  - code: "29001"
+                    currency: KES
+                    held_until: null
+                    id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                    interval: month
+                    prices_include_tax: true
+                    recurring_fee_minor: 100000
+                    round: 1
+                    setup_fee_minor: 500000
+                    status: chosen
+                  reason: null
+                  state: applying
+                  state_changed_at: "2026-12-10T11:30:00Z"
+                kind: shortcode
+                name: null
+                preference: Something short and easy to remember
+                purpose: Customers text us their meter numbers.
+                reference: APP-000042
+                status:
+                  partly: false
+                  state: applying
+                submitted_at: "2026-12-09T08:05:00Z"
+              schema:
+                $ref: '#/components/schemas/Application'
+          description: Chosen; VASPRO applies for it.
+        "400":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "401":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "403":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "404":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "409":
+          $ref: '#/components/responses/ApplicationsProblem'
+        default:
+          $ref: '#/components/responses/ApplicationsProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:manage
+      summary: Choose one of a network's options
+      tags:
+      - Sender IDs and codes
+      x-vaspro-public: client
+  /v1/applications/tenants/{tenantId}/applications/{applicationId}/networks/{network}/more-options:
+    post:
+      description: |-
+        **Auth:** an API client token with `applications:manage`, or a dashboard session.
+
+        None of a network's options suit: they're set aside and VASPRO asks the operator for more. Only while the network is waiting on your choice (VAL-4035 otherwise). Needs applications:manage.
+      operationId: requestMoreApplicationOptions
+      parameters:
+      - $ref: '#/components/parameters/ApplicationsTenantID'
+      - $ref: '#/components/parameters/ApplicationID'
+      - $ref: '#/components/parameters/NetworkPath'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                country_code: KE
+                created_at: "2026-12-09T08:00:00Z"
+                currency: KES
+                document_ids:
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                environment: live
+                id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                items:
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  label: null
+                  mno_reference: null
+                  network: SAFARICOM
+                  options: []
+                  reason: null
+                  state: sourcing_options
+                  state_changed_at: "2026-12-10T11:30:00Z"
+                kind: shortcode
+                name: null
+                preference: Something short and easy to remember
+                purpose: Customers text us their meter numbers.
+                reference: APP-000042
+                status:
+                  partly: false
+                  state: sourcing_options
+                submitted_at: "2026-12-09T08:05:00Z"
+              schema:
+                $ref: '#/components/schemas/Application'
+          description: VASPRO is finding more options.
+        "400":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "401":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "403":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "404":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "409":
+          $ref: '#/components/responses/ApplicationsProblem'
+        default:
+          $ref: '#/components/responses/ApplicationsProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:manage
+      summary: Ask for other options
+      tags:
+      - Sender IDs and codes
+      x-vaspro-public: client
+  /v1/applications/tenants/{tenantId}/applications/{applicationId}/submission:
+    post:
+      description: |-
+        **Auth:** an API client token with `applications:manage`, or a dashboard session.
+
+        Sends the application to VASPRO's operations team: every network moves to submitted, and it gets its reference (APP- and six digits). A live application needs the account on the Business tier or above (KYC-4020) and every document the form names among its documents, neither rejected nor expired (VAL-4000, naming what's missing). A sandbox application needs neither. Submitted already is VAL-4035. Needs applications:manage.
+      operationId: submitApplication
+      parameters:
+      - $ref: '#/components/parameters/ApplicationsTenantID'
+      - $ref: '#/components/parameters/ApplicationID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                country_code: KE
+                created_at: "2026-12-09T08:00:00Z"
+                currency: KES
+                document_ids:
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612
+                environment: live
+                id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                items:
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  label: null
+                  mno_reference: null
+                  network: SAFARICOM
+                  options: []
+                  reason: null
+                  state: submitted
+                  state_changed_at: "2026-12-09T08:05:00Z"
+                kind: sender_id
+                name: ACME
+                preference: null
+                purpose: Order and delivery alerts to our customers.
+                reference: APP-000041
+                status:
+                  partly: false
+                  state: submitted
+                submitted_at: "2026-12-09T08:05:00Z"
+              schema:
+                $ref: '#/components/schemas/Application'
+          description: Submitted.
+        "400":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "401":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "403":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "404":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "409":
+          $ref: '#/components/responses/ApplicationsProblem'
+        default:
+          $ref: '#/components/responses/ApplicationsProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:manage
+      summary: Submit a draft
+      tags:
+      - Sender IDs and codes
+      x-vaspro-public: client
+  /v1/applications/tenants/{tenantId}/applications/{applicationId}/withdrawal:
+    post:
+      description: |-
+        **Auth:** an API client token with `applications:manage`, or a dashboard session.
+
+        Withdraws the networks named, or every network still before payment: a draft, submitted, or anywhere before the code is paid for. Withdrawn is final; apply again to start over. A network already live or ended, or none left to withdraw, is VAL-4035. Needs applications:manage.
+      operationId: withdrawApplication
+      parameters:
+      - $ref: '#/components/parameters/ApplicationsTenantID'
+      - $ref: '#/components/parameters/ApplicationID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              networks:
+              - AIRTEL_KE
+              reason: We only need it on Safaricom for now.
+            schema:
+              $ref: '#/components/schemas/WithdrawApplicationRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                country_code: KE
+                created_at: "2026-12-09T08:00:00Z"
+                currency: KES
+                document_ids:
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611
+                - 0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612
+                environment: live
+                id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                items:
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a702
+                  label: null
+                  mno_reference: null
+                  network: AIRTEL_KE
+                  options: []
+                  reason: We only need it on Safaricom for now.
+                  state: withdrawn
+                  state_changed_at: "2026-12-09T09:00:00Z"
+                - id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  label: null
+                  mno_reference: null
+                  network: SAFARICOM
+                  options: []
+                  reason: null
+                  state: submitted
+                  state_changed_at: "2026-12-09T08:05:00Z"
+                kind: sender_id
+                name: ACME
+                preference: null
+                purpose: Order and delivery alerts to our customers.
+                reference: APP-000041
+                status:
+                  partly: true
+                  state: submitted
+                submitted_at: "2026-12-09T08:05:00Z"
+              schema:
+                $ref: '#/components/schemas/Application'
+          description: Withdrawn.
+        "400":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "401":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "403":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "404":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "409":
+          $ref: '#/components/responses/ApplicationsProblem'
+        default:
+          $ref: '#/components/responses/ApplicationsProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:manage
+      summary: Withdraw an application
+      tags:
+      - Sender IDs and codes
+      x-vaspro-public: client
+  /v1/applications/tenants/{tenantId}/forms/{kind}:
+    get:
+      description: |-
+        **Auth:** an API client token with `applications:read`, or a dashboard session.
+
+        The account's country's rules for one kind: the networks you may apply on and the documents an application must reference before it's submitted, and how long you'll have to pay once it's approved. A kind the country doesn't offer is VAL-4003. Needs applications:read.
+      operationId: getApplicationForm
+      parameters:
+      - $ref: '#/components/parameters/ApplicationsTenantID'
+      - in: path
+        name: kind
+        required: true
+        schema:
+          $ref: '#/components/schemas/Kind'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                country_code: KE
+                kind: sender_id
+                networks:
+                - SAFARICOM
+                - AIRTEL_KE
+                - TELKOM_KE
+                - EQUITEL
+                payment_window_days: 7
+                required_documents:
+                - incorporation_cert
+                - authorisation_letter
+              schema:
+                $ref: '#/components/schemas/ApplicationForm'
+          description: The form.
+        "400":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "401":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "403":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "404":
+          $ref: '#/components/responses/ApplicationsProblem'
+        default:
+          $ref: '#/components/responses/ApplicationsProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - applications:read
+      summary: What an application of a kind needs
+      tags:
+      - Sender IDs and codes
+      x-vaspro-public: client
+  /v1/applications/tenants/{tenantId}/notifications:
+    get:
+      description: |-
+        **Auth:** dashboard session only.
+
+        One notification for every change of a network's state, newest first, cursor-paged, for the dashboard's list; unread=true leaves out those already read. Read is per account, not per member: once anyone marks one read, it's read for everyone in the account. The same changes go to webhook endpoints as application.status_changed, and the ones that need the client's action, on live applications, by email too. Needs applications:read.
+      operationId: listApplicationNotifications
+      parameters:
+      - $ref: '#/components/parameters/ApplicationsTenantID'
+      - in: query
+        name: unread
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: environment
+        required: false
+        schema:
+          $ref: '#/components/schemas/Environment'
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/PageLimit'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                next_cursor: null
+                notifications:
+                - application_id: app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701
+                  changed_at: "2026-12-10T11:30:00Z"
+                  environment: live
+                  event: offer_options
+                  from_state: sourcing_options
+                  id: 0193b1d2-4e5f-7a60-8b71-c2d3e4f5ab01
+                  item_id: apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703
+                  kind: shortcode
+                  label: null
+                  network: SAFARICOM
+                  read_at: null
+                  reason: null
+                  reference: APP-000042
+                  to_state: client_choosing
+              schema:
+                $ref: '#/components/schemas/ApplicationNotificationList'
+          description: A page of notifications.
+        "400":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "401":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "403":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "404":
+          $ref: '#/components/responses/ApplicationsProblem'
+        default:
+          $ref: '#/components/responses/ApplicationsProblem'
+      security:
+      - sessionBearer: []
+      summary: The account's application notifications
+      tags:
+      - 'Portal: application notifications'
+      x-vaspro-public: portal
+  /v1/applications/tenants/{tenantId}/notifications/{notificationId}/read:
+    post:
+      description: |-
+        **Auth:** dashboard session only.
+
+        Marks one notification read for the whole account; one already read stays as it was. Needs applications:read.
+      operationId: markApplicationNotificationRead
+      parameters:
+      - $ref: '#/components/parameters/ApplicationsTenantID'
+      - in: path
+        name: notificationId
+        required: true
+        schema:
+          format: uuid
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "204":
+          description: Read.
+        "400":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "401":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "403":
+          $ref: '#/components/responses/ApplicationsProblem'
+        "404":
+          $ref: '#/components/responses/ApplicationsProblem'
+        default:
+          $ref: '#/components/responses/ApplicationsProblem'
+      security:
+      - sessionBearer: []
+      summary: Mark a notification read
+      tags:
+      - 'Portal: application notifications'
       x-vaspro-public: portal
   /v1/auth/api-clients:
     get:
@@ -5440,12 +6648,16 @@ tags:
 - name: Messages
 - name: Campaigns
 - name: Payments
+- name: Sender IDs and codes
 - description: 'Dashboard session only: these are what the portal calls for a signed-in
     user. An API client''s token is refused.'
   name: 'Portal: API clients'
 - description: 'Dashboard session only: these are what the portal calls for a signed-in
     user. An API client''s token is refused.'
   name: 'Portal: account'
+- description: 'Dashboard session only: these are what the portal calls for a signed-in
+    user. An API client''s token is refused.'
+  name: 'Portal: application notifications'
 - description: 'Dashboard session only: these are what the portal calls for a signed-in
     user. An API client''s token is refused.'
   name: 'Portal: messaging limits'
@@ -5471,10 +6683,12 @@ x-tagGroups:
   - Messages
   - Campaigns
   - Payments
+  - Sender IDs and codes
 - name: 'Account and portal: dashboard session only'
   tags:
   - 'Portal: API clients'
   - 'Portal: account'
+  - 'Portal: application notifications'
   - 'Portal: messaging limits'
   - 'Portal: notices'
   - 'Portal: session and step-up'

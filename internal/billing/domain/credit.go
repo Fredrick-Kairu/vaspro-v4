@@ -73,6 +73,13 @@ func Credited(inv InvoiceState, receivable, wallet int64) (paid, credited int64,
 // Creditable says whether an invoice can be credited: a rental, one-off
 // or usage invoice once issued and not void; never a top-up request,
 // which carries no revenue.
+//
+// Posted reports whether an invoice of kind is posted to the ledger when
+// issued (task 9.6): rental invoices, and one-off invoices (another
+// service's setup fees, task 10.5). Usage invoices and top-up requests
+// aren't.
+func Posted(kind string) bool { return kind == "recurring" || kind == "one_off" }
+
 func Creditable(kind, status string) bool {
 	switch status {
 	case "issued", "partially_paid", "paid", "overdue":

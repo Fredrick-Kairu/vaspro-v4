@@ -460,6 +460,14 @@ codes:
     retryable: false
     billable: false
 
+  - code: VAL-4035
+    status: 409
+    title: Application can't change this way
+    cause: The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take.
+    fix: Read the application and each network's state; a draft can be edited and submitted, and anything before payment withdrawn. To change an ended application, apply again.
+    retryable: false
+    billable: false
+
   - code: BAL-4001
     status: 402
     title: Insufficient balance

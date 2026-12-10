@@ -1,0 +1,172 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/application.status_changed.schema.json",
+  "title": "application.status_changed",
+  "x-vaspro-webhook": true,
+  "description": "Published by applications when one network of an application for a sender ID, shortcode or dedicated USSD code changes state (task 10.0, data model \u00a713, OQ-53). Each network moves on its own; summary is the application's status across its networks. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "environment",
+    "application_id",
+    "reference",
+    "item_id",
+    "kind",
+    "network",
+    "label",
+    "from_state",
+    "to_state",
+    "event",
+    "summary",
+    "reason",
+    "changed_at"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "live",
+        "sandbox"
+      ],
+      "description": "Sandbox applications run through every state on their own."
+    },
+    "application_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reference": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^APP-[0-9]{6,}$",
+      "description": "The ops ticket's reference, as the client was given it; null for a draft withdrawn before it was submitted."
+    },
+    "item_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "sender_id",
+        "shortcode",
+        "ussd_code"
+      ]
+    },
+    "network": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{1,31}$"
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The sender ID's name, or the code once one is chosen; null before."
+    },
+    "from_state": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "submitted",
+        "sourcing_options",
+        "client_choosing",
+        "applying",
+        "approved_awaiting_payment",
+        "active",
+        "rejected",
+        "lapsed",
+        "suspended",
+        "expired",
+        "withdrawn"
+      ]
+    },
+    "to_state": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "submitted",
+        "sourcing_options",
+        "client_choosing",
+        "applying",
+        "approved_awaiting_payment",
+        "active",
+        "rejected",
+        "lapsed",
+        "suspended",
+        "expired",
+        "withdrawn"
+      ]
+    },
+    "event": {
+      "type": "string",
+      "enum": [
+        "submit",
+        "start_sourcing",
+        "offer_options",
+        "request_more",
+        "choose_option",
+        "start_applying",
+        "approve",
+        "reject",
+        "withdraw",
+        "pay",
+        "lapse",
+        "suspend",
+        "reactivate",
+        "expire"
+      ]
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "partly"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "submitted",
+            "sourcing_options",
+            "client_choosing",
+            "applying",
+            "approved_awaiting_payment",
+            "active",
+            "rejected",
+            "lapsed",
+            "suspended",
+            "expired",
+            "withdrawn"
+          ]
+        },
+        "partly": {
+          "type": "boolean",
+          "description": "Some networks are in another state."
+        }
+      }
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 500,
+      "description": "Why it was rejected, suspended or expired; null otherwise."
+    },
+    "changed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}

@@ -18,7 +18,7 @@ UPDATE billing.invoices
 SET paid_minor = $1, credited_minor = $2, status = $3::billing.invoice_status,
     paid_at = CASE WHEN $3::text = 'paid' THEN coalesce(paid_at, $4::timestamptz) END, version = version + 1
 WHERE id = $5
-RETURNING id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version
+RETURNING id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version, payment_terms_days
 `
 
 type ApplyCreditToInvoiceParams struct {
@@ -76,6 +76,7 @@ func (q *Queries) ApplyCreditToInvoice(ctx context.Context, arg ApplyCreditToInv
 		&i.PreV4,
 		&i.CreatedAt,
 		&i.Version,
+		&i.PaymentTermsDays,
 	)
 	return i, err
 }
@@ -84,19 +85,19 @@ const createCreditNote = `-- name: CreateCreditNote :one
 INSERT INTO billing.credit_notes (id, tenant_id, invoice_id, reason, net_minor, tax_minor, receivable_minor,
   wallet_credit_minor, status, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending_approval', $9)
-RETURNING id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version
+RETURNING id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version, raised_by
 `
 
 type CreateCreditNoteParams struct {
-	ID                uuid.UUID `json:"id"`
-	TenantID          uuid.UUID `json:"tenant_id"`
-	InvoiceID         uuid.UUID `json:"invoice_id"`
-	Reason            string    `json:"reason"`
-	NetMinor          int64     `json:"net_minor"`
-	TaxMinor          int64     `json:"tax_minor"`
-	ReceivableMinor   int64     `json:"receivable_minor"`
-	WalletCreditMinor int64     `json:"wallet_credit_minor"`
-	CreatedBy         uuid.UUID `json:"created_by"`
+	ID                uuid.UUID   `json:"id"`
+	TenantID          uuid.UUID   `json:"tenant_id"`
+	InvoiceID         uuid.UUID   `json:"invoice_id"`
+	Reason            string      `json:"reason"`
+	NetMinor          int64       `json:"net_minor"`
+	TaxMinor          int64       `json:"tax_minor"`
+	ReceivableMinor   int64       `json:"receivable_minor"`
+	WalletCreditMinor int64       `json:"wallet_credit_minor"`
+	CreatedBy         pgtype.UUID `json:"created_by"`
 }
 
 func (q *Queries) CreateCreditNote(ctx context.Context, arg CreateCreditNoteParams) (BillingCreditNote, error) {
@@ -142,6 +143,72 @@ func (q *Queries) CreateCreditNote(ctx context.Context, arg CreateCreditNotePara
 		&i.DeliveredAt,
 		&i.CreatedAt,
 		&i.Version,
+		&i.RaisedBy,
+	)
+	return i, err
+}
+
+const createLapseCreditNote = `-- name: CreateLapseCreditNote :one
+INSERT INTO billing.credit_notes (id, tenant_id, invoice_id, reason, net_minor, tax_minor, receivable_minor,
+  wallet_credit_minor, status, raised_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 0, 'pending_approval', 'lapse')
+RETURNING id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version, raised_by
+`
+
+type CreateLapseCreditNoteParams struct {
+	ID              uuid.UUID `json:"id"`
+	TenantID        uuid.UUID `json:"tenant_id"`
+	InvoiceID       uuid.UUID `json:"invoice_id"`
+	Reason          string    `json:"reason"`
+	NetMinor        int64     `json:"net_minor"`
+	TaxMinor        int64     `json:"tax_minor"`
+	ReceivableMinor int64     `json:"receivable_minor"`
+}
+
+// CreateLapseCreditNote is the credit note billing raises itself when a
+// payment window lapses (task 10.5, OQ-54): no maker; issued at once.
+func (q *Queries) CreateLapseCreditNote(ctx context.Context, arg CreateLapseCreditNoteParams) (BillingCreditNote, error) {
+	row := q.db.QueryRow(ctx, createLapseCreditNote,
+		arg.ID,
+		arg.TenantID,
+		arg.InvoiceID,
+		arg.Reason,
+		arg.NetMinor,
+		arg.TaxMinor,
+		arg.ReceivableMinor,
+	)
+	var i BillingCreditNote
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.InvoiceID,
+		&i.Number,
+		&i.Reason,
+		&i.NetMinor,
+		&i.TaxMinor,
+		&i.ReversalID,
+		&i.Status,
+		&i.EtimsStatus,
+		&i.EtimsNumber,
+		&i.CreatedBy,
+		&i.ApprovedBy,
+		&i.IssuedAt,
+		&i.ReceivableMinor,
+		&i.WalletCreditMinor,
+		&i.LedgerTransactionID,
+		&i.RejectedBy,
+		&i.RejectionReason,
+		&i.DecidedAt,
+		&i.EtimsSignature,
+		&i.EtimsNextAttemptAt,
+		&i.EtimsInvoiceNo,
+		&i.EtimsReceipt,
+		&i.EtimsFirstAttemptAt,
+		&i.PdfObjectKey,
+		&i.DeliveredAt,
+		&i.CreatedAt,
+		&i.Version,
+		&i.RaisedBy,
 	)
 	return i, err
 }
@@ -202,8 +269,19 @@ func (q *Queries) FindCreditNoteTenant(ctx context.Context, id uuid.UUID) (uuid.
 	return tenant_id, err
 }
 
+const findLapseCreditNote = `-- name: FindLapseCreditNote :one
+SELECT id FROM billing.credit_notes WHERE invoice_id = $1 AND raised_by = 'lapse' AND status = 'issued'
+`
+
+func (q *Queries) FindLapseCreditNote(ctx context.Context, invoiceID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, findLapseCreditNote, invoiceID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getCreditNote = `-- name: GetCreditNote :one
-SELECT id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version FROM billing.credit_notes WHERE id = $1
+SELECT id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version, raised_by FROM billing.credit_notes WHERE id = $1
 `
 
 func (q *Queries) GetCreditNote(ctx context.Context, id uuid.UUID) (BillingCreditNote, error) {
@@ -239,12 +317,13 @@ func (q *Queries) GetCreditNote(ctx context.Context, id uuid.UUID) (BillingCredi
 		&i.DeliveredAt,
 		&i.CreatedAt,
 		&i.Version,
+		&i.RaisedBy,
 	)
 	return i, err
 }
 
 const getCreditNoteForUpdate = `-- name: GetCreditNoteForUpdate :one
-SELECT id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version FROM billing.credit_notes WHERE id = $1 FOR UPDATE
+SELECT id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version, raised_by FROM billing.credit_notes WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetCreditNoteForUpdate(ctx context.Context, id uuid.UUID) (BillingCreditNote, error) {
@@ -280,6 +359,7 @@ func (q *Queries) GetCreditNoteForUpdate(ctx context.Context, id uuid.UUID) (Bil
 		&i.DeliveredAt,
 		&i.CreatedAt,
 		&i.Version,
+		&i.RaisedBy,
 	)
 	return i, err
 }
@@ -316,7 +396,7 @@ SET status = 'issued', number = $1, approved_by = $2, decided_at = $3,
     issued_at = $3, etims_status = $4, receivable_minor = $5,
     wallet_credit_minor = $6, version = version + 1
 WHERE id = $7 AND status = 'pending_approval'
-RETURNING id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version
+RETURNING id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version, raised_by
 `
 
 type IssueCreditNoteParams struct {
@@ -370,6 +450,7 @@ func (q *Queries) IssueCreditNote(ctx context.Context, arg IssueCreditNoteParams
 		&i.DeliveredAt,
 		&i.CreatedAt,
 		&i.Version,
+		&i.RaisedBy,
 	)
 	return i, err
 }
@@ -432,7 +513,7 @@ const listCreditNotesToPost = `-- name: ListCreditNotesToPost :many
 SELECT n.id, n.tenant_id FROM billing.credit_notes n
 JOIN billing.invoices i ON i.id = n.invoice_id
 WHERE n.status = 'issued' AND n.ledger_transaction_id IS NULL
-  AND (i.kind <> 'recurring' OR i.ledger_transaction_id IS NOT NULL)
+  AND (i.kind NOT IN ('recurring', 'one_off') OR i.ledger_transaction_id IS NOT NULL)
 ORDER BY n.issued_at, n.id
 LIMIT $1
 `
@@ -465,7 +546,7 @@ func (q *Queries) ListCreditNotesToPost(ctx context.Context, max int32) ([]ListC
 }
 
 const listInvoiceCreditNotes = `-- name: ListInvoiceCreditNotes :many
-SELECT id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version FROM billing.credit_notes WHERE invoice_id = $1 AND status = 'issued' ORDER BY issued_at, id
+SELECT id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version, raised_by FROM billing.credit_notes WHERE invoice_id = $1 AND status = 'issued' ORDER BY issued_at, id
 `
 
 // An invoice's issued credit notes, oldest first.
@@ -508,6 +589,7 @@ func (q *Queries) ListInvoiceCreditNotes(ctx context.Context, invoiceID uuid.UUI
 			&i.DeliveredAt,
 			&i.CreatedAt,
 			&i.Version,
+			&i.RaisedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -520,7 +602,7 @@ func (q *Queries) ListInvoiceCreditNotes(ctx context.Context, invoiceID uuid.UUI
 }
 
 const listStaffCreditNotes = `-- name: ListStaffCreditNotes :many
-SELECT n.id, n.tenant_id, n.invoice_id, n.number, n.reason, n.net_minor, n.tax_minor, n.reversal_id, n.status, n.etims_status, n.etims_number, n.created_by, n.approved_by, n.issued_at, n.receivable_minor, n.wallet_credit_minor, n.ledger_transaction_id, n.rejected_by, n.rejection_reason, n.decided_at, n.etims_signature, n.etims_next_attempt_at, n.etims_invoice_no, n.etims_receipt, n.etims_first_attempt_at, n.pdf_object_key, n.delivered_at, n.created_at, n.version, i.number AS invoice_number FROM billing.credit_notes n
+SELECT n.id, n.tenant_id, n.invoice_id, n.number, n.reason, n.net_minor, n.tax_minor, n.reversal_id, n.status, n.etims_status, n.etims_number, n.created_by, n.approved_by, n.issued_at, n.receivable_minor, n.wallet_credit_minor, n.ledger_transaction_id, n.rejected_by, n.rejection_reason, n.decided_at, n.etims_signature, n.etims_next_attempt_at, n.etims_invoice_no, n.etims_receipt, n.etims_first_attempt_at, n.pdf_object_key, n.delivered_at, n.created_at, n.version, n.raised_by, i.number AS invoice_number FROM billing.credit_notes n
 JOIN billing.invoices i ON i.id = n.invoice_id
 WHERE n.status = $1
   AND (n.created_at, n.id) > ($2::timestamptz, $3::uuid)
@@ -586,6 +668,7 @@ func (q *Queries) ListStaffCreditNotes(ctx context.Context, arg ListStaffCreditN
 			&i.BillingCreditNote.DeliveredAt,
 			&i.BillingCreditNote.CreatedAt,
 			&i.BillingCreditNote.Version,
+			&i.BillingCreditNote.RaisedBy,
 			&i.InvoiceNumber,
 		); err != nil {
 			return nil, err
@@ -599,7 +682,7 @@ func (q *Queries) ListStaffCreditNotes(ctx context.Context, arg ListStaffCreditN
 }
 
 const listTenantCreditNotes = `-- name: ListTenantCreditNotes :many
-SELECT n.id, n.tenant_id, n.invoice_id, n.number, n.reason, n.net_minor, n.tax_minor, n.reversal_id, n.status, n.etims_status, n.etims_number, n.created_by, n.approved_by, n.issued_at, n.receivable_minor, n.wallet_credit_minor, n.ledger_transaction_id, n.rejected_by, n.rejection_reason, n.decided_at, n.etims_signature, n.etims_next_attempt_at, n.etims_invoice_no, n.etims_receipt, n.etims_first_attempt_at, n.pdf_object_key, n.delivered_at, n.created_at, n.version, i.number AS invoice_number FROM billing.credit_notes n
+SELECT n.id, n.tenant_id, n.invoice_id, n.number, n.reason, n.net_minor, n.tax_minor, n.reversal_id, n.status, n.etims_status, n.etims_number, n.created_by, n.approved_by, n.issued_at, n.receivable_minor, n.wallet_credit_minor, n.ledger_transaction_id, n.rejected_by, n.rejection_reason, n.decided_at, n.etims_signature, n.etims_next_attempt_at, n.etims_invoice_no, n.etims_receipt, n.etims_first_attempt_at, n.pdf_object_key, n.delivered_at, n.created_at, n.version, n.raised_by, i.number AS invoice_number FROM billing.credit_notes n
 JOIN billing.invoices i ON i.id = n.invoice_id
 WHERE n.status = 'issued'
   AND ($1::boolean OR (n.issued_at, n.id) < ($2::timestamptz, $3::uuid))
@@ -664,6 +747,7 @@ func (q *Queries) ListTenantCreditNotes(ctx context.Context, arg ListTenantCredi
 			&i.BillingCreditNote.DeliveredAt,
 			&i.BillingCreditNote.CreatedAt,
 			&i.BillingCreditNote.Version,
+			&i.BillingCreditNote.RaisedBy,
 			&i.InvoiceNumber,
 		); err != nil {
 			return nil, err
@@ -681,7 +765,7 @@ UPDATE billing.credit_notes
 SET status = 'rejected', rejected_by = $1, rejection_reason = $2, decided_at = $3,
     version = version + 1
 WHERE id = $4 AND status = 'pending_approval'
-RETURNING id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version
+RETURNING id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version, raised_by
 `
 
 type RejectCreditNoteParams struct {
@@ -729,6 +813,7 @@ func (q *Queries) RejectCreditNote(ctx context.Context, arg RejectCreditNotePara
 		&i.DeliveredAt,
 		&i.CreatedAt,
 		&i.Version,
+		&i.RaisedBy,
 	)
 	return i, err
 }

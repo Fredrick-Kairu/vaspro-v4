@@ -15,7 +15,7 @@ import (
 const deliverCreditNote = `-- name: DeliverCreditNote :one
 UPDATE billing.credit_notes SET delivered_at = $1, pdf_object_key = $2, version = version + 1
 WHERE id = $3 AND delivered_at IS NULL
-RETURNING id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version
+RETURNING id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version, raised_by
 `
 
 type DeliverCreditNoteParams struct {
@@ -57,6 +57,7 @@ func (q *Queries) DeliverCreditNote(ctx context.Context, arg DeliverCreditNotePa
 		&i.DeliveredAt,
 		&i.CreatedAt,
 		&i.Version,
+		&i.RaisedBy,
 	)
 	return i, err
 }
@@ -65,7 +66,7 @@ const deliverInvoice = `-- name: DeliverInvoice :one
 UPDATE billing.invoices SET delivered_at = $1, due_at = $2, pdf_object_key = $3,
   version = version + 1
 WHERE id = $4 AND delivered_at IS NULL
-RETURNING id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version
+RETURNING id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version, payment_terms_days
 `
 
 type DeliverInvoiceParams struct {
@@ -122,12 +123,13 @@ func (q *Queries) DeliverInvoice(ctx context.Context, arg DeliverInvoiceParams) 
 		&i.PreV4,
 		&i.CreatedAt,
 		&i.Version,
+		&i.PaymentTermsDays,
 	)
 	return i, err
 }
 
 const getCreditNoteForDelivery = `-- name: GetCreditNoteForDelivery :one
-SELECT id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version FROM billing.credit_notes WHERE id = $1 FOR UPDATE SKIP LOCKED
+SELECT id, tenant_id, invoice_id, number, reason, net_minor, tax_minor, reversal_id, status, etims_status, etims_number, created_by, approved_by, issued_at, receivable_minor, wallet_credit_minor, ledger_transaction_id, rejected_by, rejection_reason, decided_at, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, pdf_object_key, delivered_at, created_at, version, raised_by FROM billing.credit_notes WHERE id = $1 FOR UPDATE SKIP LOCKED
 `
 
 func (q *Queries) GetCreditNoteForDelivery(ctx context.Context, id uuid.UUID) (BillingCreditNote, error) {
@@ -163,12 +165,13 @@ func (q *Queries) GetCreditNoteForDelivery(ctx context.Context, id uuid.UUID) (B
 		&i.DeliveredAt,
 		&i.CreatedAt,
 		&i.Version,
+		&i.RaisedBy,
 	)
 	return i, err
 }
 
 const getInvoiceForDelivery = `-- name: GetInvoiceForDelivery :one
-SELECT id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version FROM billing.invoices WHERE id = $1 FOR UPDATE SKIP LOCKED
+SELECT id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version, payment_terms_days FROM billing.invoices WHERE id = $1 FOR UPDATE SKIP LOCKED
 `
 
 // The invoice, locked, unless another sweep is delivering it.
@@ -213,6 +216,7 @@ func (q *Queries) GetInvoiceForDelivery(ctx context.Context, id uuid.UUID) (Bill
 		&i.PreV4,
 		&i.CreatedAt,
 		&i.Version,
+		&i.PaymentTermsDays,
 	)
 	return i, err
 }

@@ -10,7 +10,9 @@
     "asset_id",
     "kind",
     "invoice_id",
-    "since"
+    "since",
+    "source_type",
+    "source_id"
   ],
   "properties": {
     "tenant_id": {
@@ -38,6 +40,16 @@
     "since": {
       "type": "string",
       "format": "date-time"
+    },
+    "source_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z_]{1,39}$",
+      "description": "The producer's record type the asset came from (billable_asset.activated's asset_type): application_item, ussd_code, staff ... (task 10.5)."
+    },
+    "source_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The producer's record (task 10.5): Applications matches its network item by it."
     }
   },
   "additionalProperties": false

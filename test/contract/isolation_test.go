@@ -54,6 +54,12 @@ var adapters = map[string]map[string]adapterRow{
 		"kycfakevendor.go": {kind: dashboardOnly, note: "the fake vendor's client, the same KYC path"},
 		"scanner.go":       {kind: internal, note: "clamd, VASPRO's own scanner"},
 	},
+	"applications": {
+		"accounts.go": {kind: internal, note: "access checks, the account's tier and its documents' types (10.2)"},
+		"identity.go": {kind: internal, note: "staff and step-up for the ops tickets (10.4)"},
+		"billing.go":  {kind: internal, note: "an approved code's setup fee invoice and a lapse's credit note (10.5); live only"},
+		"email.go":    {kind: split, refusals: []string{"email_test.go:TestStatusEmail_LiveOnly"}, note: "status emails (10.6): live only; sandbox applications are never emailed"},
+	},
 	"billing": {
 		"accounts.go": {kind: internal, note: "access checks and an account's details for its billing profile (9.2)"},
 		"identity.go": {kind: internal, note: "staff, step-up and a creator's email (9.2)"},
@@ -114,6 +120,10 @@ var adapters = map[string]map[string]adapterRow{
 // internal or split.
 var clientOperations = map[string][]string{
 	"payments.yaml": {"createCheckoutLink", "createTopup", "getTopup"},
+	"applications.yaml": { // tasks 10.2 and 10.4
+		"chooseApplicationOption", "createApplication", "getApplication", "getApplicationForm", "listApplications",
+		"requestMoreApplicationOptions", "submitApplication", "updateApplication", "withdrawApplication",
+	},
 	"messaging.yaml": {
 		"cancelCampaign", "confirmRecipientUpload", "createCampaign", "createRecipientUpload",
 		"getCampaign", "getMessage", "getMessageTimeline", "getRecipientUpload",

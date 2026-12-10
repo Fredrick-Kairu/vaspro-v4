@@ -1,9 +1,9 @@
 # Build status
 
-**Updated:** 2026-12-09
+**Updated:** 2026-12-10
 **Current phase:** Phase 10, Applications and staff console (plan agreed 2026-12-08, OQ-53).
-**Current step:** 10.5 done (9 Dec). **Next: 10.6, notifications** (plan it first).
-**Branch:** `p10/phase-10`, from `origin/main` at `c3e44d5`; not pushed. Phase 10's work (10.3 to 10.5) is staged, not committed: it is committed as one change at the phase's end.
+**Current step:** Phase 10's gate run 10 Dec: `make check` (test cache cleared, 30m) and `make test-perf` (5m35s) green; the phase committed as one change. **Next:** push `p10/phase-10` and open the PR (the user confirms the merge); the staging and importer gate boxes stay open.
+**Branch:** `p10/phase-10`, from `origin/main` at `c3e44d5`; not pushed. Phase 10's work (10.0 to 10.9) is committed as one change.
 
 This file stays under 20,000 characters (`make check` fails above it). Finished detail lives in `docs/status/`; see the index at the end.
 
@@ -17,18 +17,13 @@ The plan with each task's tests: `docs/status/phase-10.md` ("Phase 10 plan"). Ea
 - [x] 10.2 Service, wizard API, KYB documents by ID, submit and withdraw, gateway route (10.2a contracts and other services; 10.2b the service)
 - [x] 10.4 Ops tickets, MNO options, the client's pick, SLA timers, the sandbox sweep (10.4a domain and use cases; 10.4b API, gateway, docs run, service)
 - [x] 10.5 Payment window: billing's one-off invoice, `invoice.paid` activates once, lapse credits and releases (10.5a billing; 10.5b applications; OQ-54)
-- [ ] 10.6 Notifications: email, a dashboard list, `application.status_changed` to webhooks; webhooks reading `APPLICATIONS_EVENTS` and `BILLING_EVENTS` (next)
-- [ ] 10.7 Staff console APIs (queue, checklists, operator batches with CSV, bulk updates, renewals, expiry with `billable_asset.released`) and `docs/frontend/console-handoff.md`
-- [ ] 10.8 v3 importer (design plus the status mapping once v3's values are given; OQ-53)
-- [ ] 10.9 OD-15's waves (ADR) and `docs/runbooks/cutover.md` v1
-- [ ] Gate: sender ID draft → active on staging through the console; the importer maps every v3 status; then `make check` and `make test-perf` on a quiet machine, the phase's one commit, the PR
-
-### What 10.6 needs (from the plan and earlier tasks)
-- One email, one dashboard notification row and one `application.status_changed` event per change, never two on redelivery; events valid against their schemas; no contact details or secrets in logs.
-- The event and the `notifications` table already exist (10.0, 10.1); the store has `CreateNotification` (once per change) and the reads.
-- The email needs applications' own SMTP sender; billing's mailer is the pattern (`internal/billing/adapters/email.go`, its fake in `tools/fakes/billingdeps`). The client's email comes from accounts or identity, never stored by applications.
-- A dashboard list operation (`listApplicationNotifications`, and marking read) in `docs/api/applications.yaml`.
-- **Known gap to fix:** webhooks' fan-out and ClickHouse sink don't read `APPLICATIONS_EVENTS` or `BILLING_EVENTS`, so neither applications' nor billing's client events (Phase 9's `invoice.*` included) reach clients' endpoints. Add both to webhooks' consumer lists (`internal/webhooks/webhooks.go`) with a test that publishes on each stream, as 6.4 and 7.12 did; keep `applications.dead_letter.*` and `billing.dead_letter.*` out of the filters.
+- [x] 10.6 Notifications: dashboard list and mark-read, status emails (creator's address, else the billing email; actionable live moves only; at least once with retries), webhooks reading `APPLICATIONS_EVENTS` and `BILLING_EVENTS` without their dead letters (`FilterSubjects` in `platform/bus`); OQ-55
+- [x] 10.7 Staff console's APIs (OQ-56): **10.7a** staff suspend, reactivate and expire; the operator's expiry date; renewal-due and expiry sweeps with `billable_asset.released`; bulk updates (≤100, all or nothing across accounts). **10.7b** document checklists required to approve, operator batches (CSV out, results CSV in), the queue's filters, `docs/frontend/console-handoff.md`
+- [>] 10.8 v3 importer: **designed, not built** (ADR 0018, OQ-57): operator files map v3's statuses, networks and fees; all records, in-flight as open tickets; live codes billed from the wave's cut-over; silent. Built with v3's status values and an export
+- [x] 10.9 OD-15's waves: ADR 0019 (OQ-58; a client or reseller's tree per unit; waves of all, 5, 20, 1 a night; reversible until confirmed, money included; v3 locked from the switch) and `docs/runbooks/cutover.md` v1
+- [x] Gate's checks: `make check` and `make test-perf` on a quiet machine (10 Dec), the phase's one commit; the PR next
+- [ ] Gate: sender ID draft → active on staging through the console (waits for a staging cluster)
+- [ ] Gate: the importer maps every v3 status (waits for 10.8's build: v3's status values and an export)
 
 ## Working rules (from the user)
 - **One commit per phase:** don't commit each task; keep it staged and commit the whole phase at its end, after `make check` and `make test-perf`. (The STATUS restructure of 9 Dec was committed on its own, at the user's request.)
@@ -44,17 +39,19 @@ Full text in `docs/decisions/open-questions.md`.
 - **OQ-27** v3 contacts export: tables, columns, how opt-outs were recorded (6.6's build).
 - **OQ-46** Post-paid v3 clients need a v4 answer before they migrate.
 - **OQ-52** v3 billing export: columns, fee services, balances netting unpaid invoices, resellers' clients (9.11's build).
+- **OQ-57** v3 applications export: the status values per source, the shortcode and USSD tables, each code's recurring fee, shared sender IDs, `expires_on` (10.8's build).
 - Still open inside answered questions: **OQ-08** which business registry to integrate and when; **OQ-22** the M-Pesa org-portal statement's columns; **OQ-26** the opt-out consent model is a legal call to confirm with counsel; **OQ-43** the SDKs' package names and registry accounts.
 
 ## Blockers and who they wait on
-- **v3 export or anonymised copy** (OQ-02, OQ-12, OQ-21, OQ-27, OQ-52): the builds of 2.11, 3.10, 6.6 and 9.11, and the v3 dry-run gate boxes of Phases 2, 3 and 6. Waits on v3 access (the user).
+- **v3 export or anonymised copy** (OQ-02, OQ-12, OQ-21, OQ-27, OQ-52, OQ-57): the builds of 2.11, 3.10, 6.6, 9.11 and 10.8, and the v3 dry-run gate boxes of Phases 2, 3, 6 and 10. Waits on v3 access (the user).
 - **Finance:** review of Phase 3's worked examples and reversal rules; sign-off of Phase 9's sample invoices; KE's KRA item codes; DPO's and Pesapal's fee rates; VASPRO's legal name for documents.
 - **KRA sandbox** (Phase 9's gate): the `KRA_SANDBOX_*` repository secrets (the user).
 - **Staging cluster and host** (Phases 4, 7, 8 gates): a cluster, Safaricom's callback ranges, the SMS engine's report ranges (the user, Safaricom, the engine owners).
 - **SMS engine owners:** Safaricom 6D's report format (7.9), the MANIFEST captures, ADR 0014's questions; a v3 traffic copy for the shadow run (7.14).
 - **Frontend team:** the portal's screens (Phase 8's gate, `docs/frontend/portal-handoff.md`).
 - **Sandbox secrets** for the nightly jobs: `DARAJA_SANDBOX_*` and the card providers' (the user).
-- **Ops and finance:** KE's applications values in the pack (networks, documents, windows, SLAs) are pending their confirmation.
+- **Ops and finance:** KE's applications values in the pack (networks, documents, windows, SLAs) are pending their confirmation; ops also owe each operator's filing format (10.7b's CSV columns are a placeholder).
+- **Frontend team:** the staff console's screens (`docs/frontend/console-handoff.md`), as well as the portal's.
 
 ## Phase gates still open from earlier phases
 - Phase 0: `make up` healthy on a clean machine.
@@ -65,7 +62,7 @@ Full text in `docs/decisions/open-questions.md`.
 - Phase 9: finance's sign-off of sample invoices; KRA's sandbox accepting an invoice and a credit note.
 
 ## Next steps
-1. 10.6, then 10.7, 10.8, 10.9 and Phase 10's gate.
+1. Phase 10's PR: push `p10/phase-10`, open the PR, merge on your confirmation; then `git push release` (you). Then Phase 11, on a branch carrying this STATUS update.
 2. Phase 9's gate: finance's sign-off; the KRA secrets; `git push release` for `c3e44d5` if not done.
 3. The frontend team builds the portal from `docs/frontend/portal-handoff.md`; then Phase 8's gate.
 4. Staging: a cluster and host (`docs/runbooks/staging.md`); billing and applications join staging's manifests.

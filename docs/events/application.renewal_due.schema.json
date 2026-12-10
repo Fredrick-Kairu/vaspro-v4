@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/application.renewal_due.schema.json",
+  "title": "application.renewal_due",
+  "x-vaspro-webhook": false,
+  "description": "Published by Applications when a live network's code or sender ID is due for renewal with its operator: the pack's renewal_notice_days before the operator's expiry date (task 10.7, OQ-56). Once per expiry date; staff renew by recording the operator's new date. Internal: the client hears only if it expires. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "required": ["tenant_id", "application_id", "item_id", "reference", "kind", "network", "label", "expires_on", "due_at"],
+  "properties": {
+    "tenant_id": {"type": "string", "format": "uuid"},
+    "application_id": {"type": "string", "format": "uuid"},
+    "item_id": {"type": "string", "format": "uuid"},
+    "reference": {"type": "string", "pattern": "^APP-[0-9]{6,}$"},
+    "kind": {"type": "string", "enum": ["sender_id", "shortcode", "ussd_code"]},
+    "network": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,31}$"},
+    "label": {"type": "string", "minLength": 1, "maxLength": 64},
+    "expires_on": {"type": "string", "format": "date"},
+    "due_at": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

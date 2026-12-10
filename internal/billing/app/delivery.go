@@ -111,7 +111,11 @@ func (s *Service) deliverInvoice(ctx context.Context, q *store.Queries, tx pgx.T
 		return false, err
 	}
 	now := s.clock.Now().UTC()
-	due := domain.DueAt(now, int(profile.PaymentTermsDays), zone) // the pack's terms, copied to the profile (task 9.2)
+	terms := int(profile.PaymentTermsDays) // the pack's terms, copied to the profile (task 9.2)
+	if inv.PaymentTermsDays.Valid {
+		terms = int(inv.PaymentTermsDays.Int16) // the invoice's own: an approved code's payment window (task 10.5)
+	}
+	due := domain.DueAt(now, terms, zone)
 	lines, err := q.ListInvoiceLines(ctx, id)
 	if err != nil {
 		return false, err

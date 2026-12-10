@@ -69,7 +69,7 @@ func TestGateway_DocsExamples_RunInTheSandbox(t *testing.T) {
 	identityGRPC, accountsGRPC, ledgerGRPC, contactsGRPC := freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t)
 	webhooksGRPC := freeTCPAddr(t)
 	accountsHTTP, ledgerHTTP, paymentsHTTP, webhooksHTTP := freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t)
-	contactsHTTP, messagingHTTP := freeTCPAddr(t), freeTCPAddr(t)
+	contactsHTTP, messagingHTTP, applicationsHTTP := freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t)
 
 	startService(t, "accounts", accountsHTTP,
 		"ACCOUNTS_DATABASE_URL="+dsn("accounts"), "ACCOUNTS_NATS_URL="+natsURL, "ACCOUNTS_HTTP_ADDR="+accountsHTTP,
@@ -94,6 +94,7 @@ func TestGateway_DocsExamples_RunInTheSandbox(t *testing.T) {
 		identity: identityURL, accounts: "http://" + accountsHTTP, ledger: "http://" + ledgerHTTP,
 		payments: "http://" + paymentsHTTP, webhooks: "http://" + webhooksHTTP,
 		contacts: "http://" + contactsHTTP, messaging: "http://" + messagingHTTP,
+		applications: "http://" + applicationsHTTP,
 	}, slog.New(slog.NewJSONHandler(gwLogs, nil)))
 	gw := httptest.NewServer(r)
 	t.Cleanup(gw.Close)
@@ -125,6 +126,16 @@ func TestGateway_DocsExamples_RunInTheSandbox(t *testing.T) {
 		"MESSAGING_OBJECT_STORAGE_ENDPOINT="+store.Endpoint, "MESSAGING_OBJECT_STORAGE_PUBLIC_ENDPOINT="+store.Endpoint,
 		"MESSAGING_OBJECT_STORAGE_ACCESS_KEY="+store.AccessKey, "MESSAGING_OBJECT_STORAGE_SECRET_KEY="+store.SecretKey,
 		"MESSAGING_OBJECT_STORAGE_REGION=us-east-1", "MESSAGING_CLAMAV_ADDR="+scanner.Addr(), "MESSAGING_FILES_KMS_KEY="+randomBase64Key(t))
+
+	startService(t, "applications", applicationsHTTP,
+		"APPLICATIONS_DATABASE_URL="+dsn("applications"), "APPLICATIONS_NATS_URL="+natsURL, "APPLICATIONS_HTTP_ADDR="+applicationsHTTP,
+		"APPLICATIONS_ACCOUNTS_GRPC_ADDR="+accountsGRPC, "APPLICATIONS_IDENTITY_GRPC_ADDR="+identityGRPC, "APPLICATIONS_PACKS_DIR="+packsDir,
+		// Billing isn't in this stack: the sandbox never reaches it, and the address is dialled lazily.
+		"APPLICATIONS_BILLING_GRPC_ADDR=127.0.0.1:1",
+		"APPLICATIONS_SANDBOX_DELAY=200ms", "APPLICATIONS_SANDBOX_INTERVAL=100ms",
+		// The sandbox never emails; the settings are required all the same.
+		"APPLICATIONS_SMTP_ADDR="+smtp.Addr(), "APPLICATIONS_EMAIL_FROM=no-reply@vaspro.example",
+		"APPLICATIONS_DASHBOARD_URL=https://dashboard.example.test")
 
 	// --- the developer signs up and creates a Kenyan account ---
 	_, session := signUpVerifySetPasswordAndSignIn(t, r, smtp, "dev@example.com")
@@ -173,7 +184,7 @@ func TestGateway_DocsExamples_RunInTheSandbox(t *testing.T) {
 	run.step("createStepUpTotpVerification", authSession, p, nil, set("code", codes.next(t)))
 
 	// --- API clients: a sandbox client for everything an API key calls ---
-	scopes := []any{"sms:send", "sms:read", "payments:topup", "payments:checkout"}
+	scopes := []any{"sms:send", "sms:read", "payments:topup", "payments:checkout", "applications:read", "applications:manage"}
 	client := run.step("createApiClient", authSession, p, nil, func(b map[string]any) {
 		b["name"], b["environment"], b["scopes"], b["ip_allowlist"] = "Docs examples", "sandbox", scopes, []any{}
 	})
@@ -206,7 +217,7 @@ func TestGateway_DocsExamples_RunInTheSandbox(t *testing.T) {
 	p["secretId"] = extra["id"].(string)
 	run.step("revokeApiClientSecret", authSession, p, nil, nil)
 	tok := run.step("createOAuthToken", authNone, p, nil, func(b map[string]any) {
-		b["client_id"], b["client_secret"], b["scope"] = clientID, clientSecret, "sms:send sms:read payments:topup payments:checkout"
+		b["client_id"], b["client_secret"], b["scope"] = clientID, clientSecret, "sms:send sms:read payments:topup payments:checkout applications:read applications:manage"
 	})
 	run.token = tok["access_token"].(string)
 	explorer := run.step("createExplorerToken", authSession, p, nil, func(b map[string]any) { b["client_id"] = clientID })
@@ -290,6 +301,67 @@ func TestGateway_DocsExamples_RunInTheSandbox(t *testing.T) {
 	run.step("getCampaign", authClient, p, nil, nil)
 	run.step("listCampaigns", authClient, p, nil, nil)
 	run.step("cancelCampaign", authClient, p, nil, nil)
+
+	// --- a sandbox sender ID application (task 10.2): a sandbox
+	// client's needs neither the tier nor its documents, so each step
+	// runs its own example ---
+	p["kind"] = "sender_id"
+	run.step("getApplicationForm", authClient, p, nil, nil)
+	appl := run.step("createApplication", authClient, p, nil, nil)
+	if appl["environment"] != "sandbox" {
+		t.Fatalf("a sandbox client's application is %v", appl["environment"])
+	}
+	p["applicationId"] = appl["id"].(string)
+	run.step("listApplications", authClient, p, nil, nil)
+	run.step("updateApplication", authClient, p, nil, nil)
+	submitted := run.step("submitApplication", authClient, p, nil, nil)
+	if ref, _ := submitted["reference"].(string); !strings.HasPrefix(ref, "APP-") {
+		t.Fatalf("submitted with no reference: %v", submitted)
+	}
+	run.step("getApplication", authClient, p, nil, nil)
+	run.step("withdrawApplication", authClient, p, nil, nil)
+
+	// A sandbox shortcode: the sandbox finds its options on its own; the
+	// client asks for more, then chooses one (task 10.4). The choice names
+	// an option that must exist, so its ID is overridden.
+	status, code, _ := run.call("createApplication", authClient, p, nil, func(b map[string]any) {
+		b["kind"], b["networks"], b["preference"] = "shortcode", []any{"SAFARICOM"}, "Something short"
+		delete(b, "name")
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("a sandbox shortcode: %d %v", status, code)
+	}
+	p["applicationId"], p["network"] = code["id"].(string), "SAFARICOM"
+	if status, got, _ := run.call("submitApplication", authClient, p, nil, nil); status != http.StatusOK {
+		t.Fatalf("submitting the shortcode: %d %v", status, got)
+	}
+	choosing := func() map[string]any {
+		var opt map[string]any
+		eventually(t, "the sandbox to offer options", 20*time.Second, func() bool {
+			_, got, _ := run.call("getApplication", authClient, p, nil, nil)
+			it := got["items"].([]any)[0].(map[string]any)
+			if it["state"] != "client_choosing" {
+				return false
+			}
+			opt = it["options"].([]any)[0].(map[string]any)
+			return true
+		})
+		return opt
+	}
+	choosing()
+	run.step("requestMoreApplicationOptions", authClient, p, nil, nil)
+	opt := choosing()
+	run.step("chooseApplicationOption", authClient, p, nil, func(b map[string]any) { b["option_id"] = opt["id"] })
+
+	// The dashboard's notifications of those moves (task 10.6); marking
+	// one read names one that must exist, so its ID is overridden.
+	notes := run.step("listApplicationNotifications", authSession, p, nil, nil)
+	if list, _ := notes["notifications"].([]any); len(list) == 0 {
+		t.Fatalf("no notifications: %v", notes)
+	} else {
+		p["notificationId"] = list[0].(map[string]any)["id"].(string)
+	}
+	run.step("markApplicationNotificationRead", authSession, p, nil, nil)
 
 	// --- wallets and tokens (the live KES wallet staff topped up) ---
 	run.step("listTenantTokenPrices", authSession, p, nil, nil)

@@ -416,7 +416,7 @@ func (q *Queries) ListUndoneDunningSteps(ctx context.Context, invoiceID uuid.UUI
 const markInvoiceOverdue = `-- name: MarkInvoiceOverdue :one
 UPDATE billing.invoices SET status = 'overdue', version = version + 1
 WHERE id = $1 AND status IN ('issued', 'partially_paid')
-RETURNING id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version
+RETURNING id, tenant_id, number, kind, status, source_key, country_code, currency, period_start, period_end, subtotal_minor, tax_minor, total_minor, paid_minor, credited_minor, bill_to, issued_at, due_at, paid_at, voided_at, void_reason, ledger_transaction_id, pdf_object_key, etims_status, etims_number, etims_signature, etims_next_attempt_at, etims_invoice_no, etims_receipt, etims_first_attempt_at, void_transaction_id, voided_by, auto_pay_attempted_at, delivered_at, pre_v4, created_at, version, payment_terms_days
 `
 
 // MarkInvoiceOverdue: an open invoice past its due date.
@@ -461,6 +461,7 @@ func (q *Queries) MarkInvoiceOverdue(ctx context.Context, id uuid.UUID) (Billing
 		&i.PreV4,
 		&i.CreatedAt,
 		&i.Version,
+		&i.PaymentTermsDays,
 	)
 	return i, err
 }

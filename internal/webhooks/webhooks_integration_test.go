@@ -296,6 +296,71 @@ func TestService_DeliversABusEventEndToEnd(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
+	// Applications' and billing's client events reach the endpoint and
+	// ClickHouse (task 10.6); their dead letters, copies of other
+	// streams' events, reach neither.
+	for _, s := range []struct{ stream, subjects string }{{"APPLICATIONS_EVENTS", "applications.>"}, {"BILLING_EVENTS", "billing.>"}} {
+		if err := b.EnsureStream(ctx, s.stream, []string{s.subjects}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var deadCopies []uuid.UUID
+	for _, subject := range []string{"billing.dead_letter.usage", "applications.dead_letter.billing"} {
+		copyOf, _ := events.New(uuid.New(), "invoice.paid", 1, tenant, time.Now().UTC(), "", map[string]any{"tenant_id": tenant, "environment": "live"})
+		rawCopy, _ := json.Marshal(copyOf)
+		if err := b.Publish(ctx, subject, rawCopy); err != nil {
+			t.Fatal(err)
+		}
+		deadCopies = append(deadCopies, copyOf.ID)
+	}
+	for _, e := range []struct{ subject, eventType, source string }{
+		{"applications.application.status_changed", "application.status_changed", "applications"},
+		{"billing.invoice.paid", "invoice.paid", "billing"},
+		{"billing.credit_note.issued", "credit_note.issued", "billing"},
+		{"billing.asset.suspended", "asset.suspended", "billing"},
+	} {
+		ev, err := events.New(uuid.New(), e.eventType, 1, tenant, time.Now().UTC(), "", map[string]any{"tenant_id": tenant, "environment": "live"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rawEv, _ := json.Marshal(ev)
+		if err := b.Publish(ctx, e.subject, rawEv); err != nil {
+			t.Fatal(err)
+		}
+		deadline = time.Now().Add(20 * time.Second)
+		for arrived := false; !arrived; {
+			mu.Lock()
+			for _, r := range received {
+				arrived = arrived || r.Header.Get(domain.HeaderID) == ev.ID.String()
+			}
+			mu.Unlock()
+			var n int64
+			_ = raw2.QueryRowContext(ctx, "SELECT count() FROM events FINAL WHERE id = ? AND source = ?", ev.ID, e.source).Scan(&n)
+			arrived = arrived && n == 1
+			if !arrived && time.Now().After(deadline) {
+				t.Fatalf("%s didn't reach both the endpoint and ClickHouse", e.eventType)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	// The dead letters were published first, so they'd have arrived by now.
+	mu.Lock()
+	for _, r := range received {
+		for _, id := range deadCopies {
+			if r.Header.Get(domain.HeaderID) == id.String() {
+				t.Errorf("a dead letter (%s) reached the endpoint", id)
+			}
+		}
+	}
+	mu.Unlock()
+	for _, id := range deadCopies {
+		var n int64
+		_ = raw2.QueryRowContext(ctx, "SELECT count() FROM events WHERE id = ?", id).Scan(&n)
+		if n != 0 {
+			t.Errorf("a dead letter (%s) reached ClickHouse", id)
+		}
+	}
+
 	// The gateway's calls to deprecated operations reach ClickHouse too
 	// (ADR 0015, task 8.1), never an endpoint.
 	if err := b.EnsureStream(ctx, "GATEWAY_EVENTS", []string{"gateway.>"}); err != nil {

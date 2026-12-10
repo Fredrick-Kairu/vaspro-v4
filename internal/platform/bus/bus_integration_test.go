@@ -328,3 +328,58 @@ func TestConsume_ErrDeadLetterSkipsRetries(t *testing.T) {
 		t.Fatalf("handled %d times, want once", n)
 	}
 }
+
+// TestConsume_FilterSubjects: a consumer given several filters gets every
+// subject they match and nothing else on the stream (task 10.6: webhooks
+// reads a stream's event families, never its dead letters).
+func TestConsume_FilterSubjects(t *testing.T) {
+	ctx := context.Background()
+	b := testkit.StartNATS(t)
+	if err := b.EnsureStream(ctx, "FILTERS", []string{"filters.>"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	filters := []string{"filters.invoice.>", "filters.asset.>"}
+	var mu sync.Mutex
+	var got, gotBatch []string
+	cc, err := b.Consume(ctx, bus.ConsumeConfig{Stream: "FILTERS", Durable: "single", FilterSubjects: filters, AckWait: 2 * time.Second, MaxDeliver: 3},
+		func(_ context.Context, data []byte) error {
+			mu.Lock()
+			got = append(got, string(data))
+			mu.Unlock()
+			return nil
+		})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	defer cc.Stop()
+	bctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		_ = b.ConsumeBatch(bctx, bus.ConsumeConfig{Stream: "FILTERS", Durable: "batch", FilterSubjects: filters, AckWait: 2 * time.Second, MaxDeliver: 3},
+			bus.BatchConfig{Max: 10, Wait: 100 * time.Millisecond}, func(_ context.Context, msgs []bus.Message) error {
+				mu.Lock()
+				for _, m := range msgs {
+					gotBatch = append(gotBatch, m.Subject)
+				}
+				mu.Unlock()
+				return nil
+			})
+	}()
+	for _, s := range []string{"filters.invoice.paid", "filters.dead_letter.usage", "filters.asset.suspended", "filters.other.thing"} {
+		if err := b.Publish(ctx, s, []byte(s)); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	waitFor(t, 5*time.Second, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(got) >= 2 && len(gotBatch) >= 2
+	})
+	time.Sleep(300 * time.Millisecond) // anything else would have arrived by now
+	mu.Lock()
+	defer mu.Unlock()
+	want := "[filters.invoice.paid filters.asset.suspended]"
+	if fmt.Sprint(got) != want || fmt.Sprint(gotBatch) != want {
+		t.Fatalf("Consume got %v, ConsumeBatch %v; want %s", got, gotBatch, want)
+	}
+}

@@ -222,7 +222,8 @@ func (s *Service) release(ctx context.Context, tx pgx.Tx, id uuid.UUID, on time.
 
 // assetEvent writes one of the register's client events.
 func (s *Service) assetEvent(ctx context.Context, tx pgx.Tx, eventType string, a store.BillingBillableAsset, extra map[string]any) error {
-	data := map[string]any{"tenant_id": a.TenantID, "environment": "live", "asset_id": a.ID, "kind": a.Kind, "label": a.Label}
+	data := map[string]any{"tenant_id": a.TenantID, "environment": "live", "asset_id": a.ID, "kind": a.Kind, "label": a.Label,
+		"source_type": a.SourceType, "source_id": a.SourceID} // task 10.5: the producer finds its record
 	for k, v := range extra {
 		data[k] = v
 	}

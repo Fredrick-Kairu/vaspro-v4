@@ -13,6 +13,46 @@ service BillingService {
   // with no invoice; a token that isn't one billing gave is UNKNOWN. A
   // malformed token is INVALID_ARGUMENT.
   rpc ResolvePayLink(ResolvePayLinkRequest) returns (ResolvePayLinkResponse);
+
+  // IssueSourceInvoice issues another service's one-off invoice (task
+  // 10.5, OQ-54): applications' setup fee for an approved code, once per
+  // source key (application_item:<id>); a second call answers the first's
+  // invoice. Its due date is payment_terms_days from delivery. An account
+  // with no billing profile is FAILED_PRECONDITION; a malformed request
+  // INVALID_ARGUMENT.
+  rpc IssueSourceInvoice(IssueSourceInvoiceRequest) returns (IssueSourceInvoiceResponse);
+
+  // CreditSourceInvoice clears a source's unpaid invoice when its payment
+  // window lapses: a full credit note billing raises itself, once (a
+  // second call answers it). No invoice for the source is NOT_FOUND;
+  // anything paid on it FAILED_PRECONDITION.
+  rpc CreditSourceInvoice(CreditSourceInvoiceRequest) returns (CreditSourceInvoiceResponse);
+}
+
+message IssueSourceInvoiceRequest {
+  string tenant_id = 1;
+  string source_key = 2;
+  string description = 3;
+  int64 amount_minor = 4;
+  bool prices_include_tax = 5;
+  string revenue_code = 6;   // sender_id, shortcode or ussd
+  string currency = 7;
+  int32 payment_terms_days = 8;
+}
+
+message IssueSourceInvoiceResponse {
+  string invoice_id = 1;
+  string number = 2;
+}
+
+message CreditSourceInvoiceRequest {
+  string tenant_id = 1;
+  string source_key = 2;
+  string reason = 3;
+}
+
+message CreditSourceInvoiceResponse {
+  string credit_note_id = 1;
 }
 
 message ResolvePayLinkRequest {
