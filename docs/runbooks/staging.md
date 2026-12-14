@@ -34,7 +34,9 @@ The first staging environment (task 8.7, ADR 0016, OQ-44): every service from it
 | `vaspro-webhooks` | `WEBHOOKS_DATABASE_URL`, `WEBHOOKS_CLICKHOUSE_URL` (`clickhouse://<user>:<password>@clickhouse:9000/<db>`), `WEBHOOKS_SECRETS_KMS_KEY`, `WEBHOOKS_SECRET_FINGERPRINT_KEY` |
 | `vaspro-contacts` | `CONTACTS_DATABASE_URL`, `CONTACTS_OBJECT_STORAGE_ACCESS_KEY`, `CONTACTS_OBJECT_STORAGE_SECRET_KEY` (an identity in `vaspro-object-storage`'s `s3.json`), `CONTACTS_FILES_KMS_KEY`, `CONTACTS_DOWNLOAD_KEY` |
 | `vaspro-messaging` | `MESSAGING_DATABASE_URL`, `MESSAGING_ENGINE_AMQP_URL` (**the engine owners' staging broker**, never production), `MESSAGING_RECIPIENT_HASH_KEY`, `MESSAGING_DLR_TOKEN_KEY`, `MESSAGING_DLR_SOURCE_CIDRS` (the engine's ranges, from its owners; empty refuses every report) |
-| `vaspro-migrate` | `MIGRATE_DATABASE_URL` (the database owner's), `MIGRATE_CLICKHOUSE_URL`, and `MIGRATE_IDENTITY_PASSWORD`, `MIGRATE_ACCOUNTS_PASSWORD`, `MIGRATE_LEDGER_PASSWORD`, `MIGRATE_PAYMENTS_PASSWORD`, `MIGRATE_WEBHOOKS_PASSWORD`, `MIGRATE_CONTACTS_PASSWORD`, `MIGRATE_MESSAGING_PASSWORD` (each service's login role's; hex or URL-safe, as they go into the database URLs) |
+| `vaspro-billing` | `BILLING_DATABASE_URL`, `BILLING_DOCUMENTS_KMS_KEY` (seals invoices' and credit notes' PDFs: kept as tax records, so never lose it), `BILLING_ETIMS_KMS_KEY` (seals KRA's device key; needed once eTIMS is on), `BILLING_OBJECT_STORAGE_ACCESS_KEY`, `BILLING_OBJECT_STORAGE_SECRET_KEY` (an identity in `vaspro-object-storage`'s `s3.json`, as contacts' is) |
+| `vaspro-applications` | `APPLICATIONS_DATABASE_URL` |
+| `vaspro-migrate` | `MIGRATE_DATABASE_URL` (the database owner's), `MIGRATE_CLICKHOUSE_URL`, and `MIGRATE_IDENTITY_PASSWORD`, `MIGRATE_ACCOUNTS_PASSWORD`, `MIGRATE_LEDGER_PASSWORD`, `MIGRATE_PAYMENTS_PASSWORD`, `MIGRATE_WEBHOOKS_PASSWORD`, `MIGRATE_CONTACTS_PASSWORD`, `MIGRATE_MESSAGING_PASSWORD`, `MIGRATE_BILLING_PASSWORD`, `MIGRATE_APPLICATIONS_PASSWORD` (each service's login role's; hex or URL-safe, as they go into the database URLs) |
 | `vaspro-postgres` | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` |
 | `vaspro-clickhouse` | `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_DB` |
 | `vaspro-object-storage` | `s3.json`: SeaweedFS's S3 identities, as `deploy/compose/seaweedfs-s3.json` but with staging's own key |
@@ -42,7 +44,7 @@ The first staging environment (task 8.7, ADR 0016, OQ-44): every service from it
 
 The gateway needs no Secret.
 
-**Changing a key later** breaks what it sealed or signed: data sealed under a KMS key can't be opened, checkout links and callback and DLR URLs already sent stop working. Rotate deliberately, never by recreating a Secret on a whim.
+**Changing a key later** breaks what it sealed or signed: data sealed under a KMS key can't be opened (billing's stored PDFs among them), checkout links and callback and DLR URLs already sent stop working. Rotate deliberately, never by recreating a Secret on a whim.
 
 ## Deploying
 
@@ -62,13 +64,18 @@ As in the dev environment, with `vaspro-cli` (`kubectl -n vaspro-staging run cli
 
 1. Grant staff: `vaspro identity grant-staff -by <operator> <email>`, and finance leads.
 2. VASPRO's paybill with **Daraja sandbox** credentials: `vaspro payments add-rail-account`, `set-rail-credential` three times (secrets on stdin), `verify-rail-account`, `register-c2b`.
-3. Dev top-ups are on in staging (`LEDGER_DEV_TOPUPS=true`), so an account can be taken through the go-live checklist.
+3. **Billing's eTIMS (KRA), when KRA's sandbox credentials exist.** Until then Kenyan rental, one-off and usage invoices wait "pending eTIMS": not emailed, never due, never dunned (top-up requests are delivered). To turn it on:
+   - KE's KRA item codes in `packs/ke/pack.yaml` (`billing.item_codes`; finance supplies them, they're null now) in a release;
+   - `BILLING_ETIMS_BASE_URL` (KRA's sandbox) in the overlay's `vaspro-billing` settings, with `BILLING_ETIMS_KMS_KEY` already in its Secret;
+   - initialise the device: `vaspro billing etims-init -by <staff email> -country KE -tin <VASPRO's KRA PIN> -branch 00 -serial <the device serial KRA issued>`.
+4. Billing's documents go to its own bucket (`billing-documents`, made at startup) through the identity above; Gotenberg (in the cluster, reachable only from billing) renders them. Invoice, dunning and applications emails go to Mailpit.
+5. Dev top-ups are on in staging (`LEDGER_DEV_TOPUPS=true`), so an account can be taken through the go-live checklist.
 
 ## Checking it
 
 - `kubectl -n vaspro-staging get pods`: every pod ready, the `migrate` Job complete.
 - Sign up through `https://<host>/v1/auth/signups`; the code is in Mailpit (`kubectl -n vaspro-staging port-forward svc/mailpit 8025`).
-- The phase exit gates waiting on staging: a real Daraja sandbox top-up (Phase 4), real SMS through the engine owners' staging engine (Phase 7).
+- The phase exit gates waiting on staging: a real Daraja sandbox top-up (Phase 4), real SMS through the engine owners' staging engine (Phase 7), KRA's sandbox accepting an invoice and a credit note (Phase 9), a sender ID from draft to active through the console (Phase 10).
 
 ## Not here yet
 

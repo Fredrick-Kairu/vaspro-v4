@@ -22,7 +22,17 @@ const (
 )
 
 // stagingServices are the services the manifests run.
-var stagingServices = []string{"identity", "accounts", "ledger", "payments", "webhooks", "contacts", "messaging", "gateway"}
+var stagingServices = []string{"identity", "accounts", "ledger", "payments", "webhooks", "contacts", "messaging", "billing", "applications", "gateway"}
+
+// stagingWants are settings a service's code leaves optional that staging
+// must still give: without them billing delivers no invoice (so none falls
+// due), and the gateway and payments never reach billing or applications.
+var stagingWants = map[string][]string{
+	"billing": {"BILLING_GOTENBERG_URL", "BILLING_OBJECT_STORAGE_ENDPOINT", "BILLING_OBJECT_STORAGE_ACCESS_KEY",
+		"BILLING_OBJECT_STORAGE_SECRET_KEY", "BILLING_DOCUMENTS_KMS_KEY"},
+	"payments": {"PAYMENTS_BILLING_GRPC_ADDR"},
+	"gateway":  {"GATEWAY_BILLING_BASE_URL", "GATEWAY_APPLICATIONS_BASE_URL"},
+}
 
 // TestStagingManifests (task 8.7, ADR 0016): the staging overlay builds
 // and validates against Kubernetes 1.31; every service runs from GHCR,
@@ -112,12 +122,17 @@ func TestStagingManifests(t *testing.T) {
 				t.Errorf("%s requires %s, which neither its ConfigMap nor its Secret gives", svc, k)
 			}
 		}
+		for _, k := range stagingWants[svc] {
+			if !given[k] {
+				t.Errorf("staging's %s needs %s, which neither its ConfigMap nor its Secret gives", svc, k)
+			}
+		}
 	}
 	if objects["Job/migrate"] == nil {
 		t.Error("no migrations Job")
 	}
 	for _, infra := range []string{"StatefulSet/postgres", "Deployment/redis", "StatefulSet/nats", "StatefulSet/clickhouse",
-		"StatefulSet/object-storage", "Deployment/clamav", "Deployment/mailpit"} {
+		"StatefulSet/object-storage", "Deployment/clamav", "Deployment/mailpit", "Deployment/gotenberg"} {
 		if objects[infra] == nil {
 			t.Errorf("staging has no %s", infra)
 		}
