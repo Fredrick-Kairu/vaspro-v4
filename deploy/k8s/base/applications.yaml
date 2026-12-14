@@ -1,0 +1,79 @@
+# applications (Phase 10, data model §13): sender IDs, shortcodes and USSD
+# codes applied for, the ops tickets, the payment window. Its settings: the
+# ConfigMap vaspro-applications (this folder's kustomization and the
+# overlay). Its secret comes from the Secret vaspro-applications, made from
+# the secrets manager as docs/runbooks/staging.md says, never committed:
+#   APPLICATIONS_DATABASE_URL
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: applications
+  labels:
+    app.kubernetes.io/name: applications
+  annotations:
+    # The keys its Secret holds; test/contract checks every required
+    # setting is here or in its ConfigMap.
+    vaspro.io/secret-keys: "APPLICATIONS_DATABASE_URL"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: applications
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: applications
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: applications
+          image: vaspro-applications
+          ports:
+            - name: http
+              containerPort: 8089
+          envFrom:
+            - configMapRef:
+                name: vaspro-applications
+            - secretRef:
+                name: vaspro-applications
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: applications
+  labels:
+    app.kubernetes.io/name: applications
+spec:
+  selector:
+    app.kubernetes.io/name: applications
+  ports:
+    - name: http
+      port: 8089
+      targetPort: http

@@ -45,7 +45,7 @@ func TestStagingProfile_StartsAndServes(t *testing.T) {
 		"CLICKHOUSE_HTTP_PORT", "CLICKHOUSE_PORT", "S3_PORT", "S3_UI_PORT", "CLAMAV_PORT", "SMTP_PORT", "MAILPIT_PORT",
 		"GRAFANA_PORT", "OTLP_GRPC_PORT", "OTLP_HTTP_PORT", "GATEWAY_PORT",
 		"IDENTITY_HTTP_PORT", "ACCOUNTS_HTTP_PORT", "LEDGER_HTTP_PORT", "PAYMENTS_HTTP_PORT",
-		"WEBHOOKS_HTTP_PORT", "CONTACTS_HTTP_PORT", "MESSAGING_HTTP_PORT"} {
+		"WEBHOOKS_HTTP_PORT", "CONTACTS_HTTP_PORT", "MESSAGING_HTTP_PORT", "BILLING_HTTP_PORT", "APPLICATIONS_HTTP_PORT", "GOTENBERG_PORT"} {
 		ports[p] = freePort(t)
 	}
 	env := []string{}
@@ -59,15 +59,15 @@ func TestStagingProfile_StartsAndServes(t *testing.T) {
 	t.Cleanup(func() {
 		if t.Failed() {
 			out, _ := exec.Command("docker", append(compose, "logs", "--no-color", "--tail", "60", //nolint:gosec // the test's own compose call
-				"migrate", "identity", "accounts", "ledger", "payments", "webhooks", "contacts", "messaging", "gateway")...).CombinedOutput()
+				"migrate", "identity", "accounts", "ledger", "payments", "webhooks", "contacts", "messaging", "billing", "applications", "gateway")...).CombinedOutput()
 			t.Logf("the services' logs:\n%s", out)
 		}
 		_ = exec.Command("docker", append(compose, "down", "-v", "--remove-orphans")...).Run() //nolint:gosec // the test's own compose call
 	})
 	run(t, root, env, "docker", append(compose, "up", "-d",
-		"migrate", "identity", "accounts", "ledger", "payments", "webhooks", "contacts", "messaging", "gateway")...)
+		"migrate", "identity", "accounts", "ledger", "payments", "webhooks", "contacts", "messaging", "billing", "applications", "gateway")...)
 
-	for _, svc := range []string{"IDENTITY", "ACCOUNTS", "LEDGER", "PAYMENTS", "WEBHOOKS", "CONTACTS", "MESSAGING", "GATEWAY"} {
+	for _, svc := range []string{"IDENTITY", "ACCOUNTS", "LEDGER", "PAYMENTS", "WEBHOOKS", "CONTACTS", "MESSAGING", "BILLING", "APPLICATIONS", "GATEWAY"} {
 		port := ports[svc+"_HTTP_PORT"]
 		if svc == "GATEWAY" {
 			port = ports["GATEWAY_PORT"]

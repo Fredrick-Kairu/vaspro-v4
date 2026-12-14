@@ -64,7 +64,7 @@ docs:
 # them to GHCR from main.
 IMAGE_TAG ?= local
 IMAGE_PREFIX ?= vaspro-
-IMAGE_CMDS := identity accounts ledger payments webhooks contacts messaging gateway vaspro-migrate
+IMAGE_CMDS := identity accounts ledger payments webhooks contacts messaging billing applications gateway vaspro-migrate
 images:
 	@for c in $(IMAGE_CMDS); do \
 		name=$$c; [ "$$c" = vaspro-migrate ] && name=migrate; \

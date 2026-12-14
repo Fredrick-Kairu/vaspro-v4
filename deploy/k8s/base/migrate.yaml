@@ -5,7 +5,8 @@
 #   MIGRATE_CLICKHOUSE_URL
 #   MIGRATE_<SCHEMA>_PASSWORD  each service's login role's, for IDENTITY,
 #                              ACCOUNTS, LEDGER, PAYMENTS, WEBHOOKS,
-#                              CONTACTS and MESSAGING
+#                              CONTACTS, MESSAGING, BILLING and
+#                              APPLICATIONS
 apiVersion: batch/v1
 kind: Job
 metadata:
