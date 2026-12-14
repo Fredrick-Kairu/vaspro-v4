@@ -132,7 +132,7 @@ func TestWebhookSnippets_VerifyOurVectors(t *testing.T) {
 		cmd                  []string
 	}{
 		{
-			name: "go", image: "golang:1.26.11-alpine", workdir: "/verify/go",
+			name: "go", image: "golang:1.26.12-alpine", workdir: "/verify/go",
 			env: map[string]string{"GOTOOLCHAIN": "local", "GOPROXY": "off", "GOFLAGS": "-mod=mod"},
 			cmd: []string{"sh", "-c", `out=$(gofmt -l .) && [ -z "$out" ] || { echo "gofmt: $out"; exit 1; }; go vet ./... && go run ./checkvectors /verify/testdata/vectors.json`},
 		},
