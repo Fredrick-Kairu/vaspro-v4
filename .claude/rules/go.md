@@ -13,3 +13,4 @@ paths:
 - Events: publish only through platform/outbox in the same transaction as the change.
 - Adapters live behind interfaces; tests use the fakes in tools/fakes.
 - Keep functions small; domain/ has no imports of store/, adapters/ or net/http.
+- Dependencies: pin exact versions released at least two weeks ago (Go modules, Docker images, tools in CI and tests). Exception: a newer release is allowed when it fixes a vulnerability govulncheck reports as reachable, the module is the Go standard library or golang.org/x/*, and full CI (unit, contract, e2e, security) is green. A PR taking the exception names the vulnerability, why it's reachable, the release date, and every module that moved with it.
