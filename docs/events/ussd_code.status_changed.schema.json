@@ -1,0 +1,90 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/ussd_code.status_changed.schema.json",
+  "title": "ussd_code.status_changed",
+  "x-vaspro-webhook": true,
+  "description": "Published by ussd when one of a client's USSD codes, shared channels or extension ranges changes status (task 11.0, data model \u00a714, OQ-59): allocated (active), suspended, reactivated or released. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tenant_id",
+    "environment",
+    "code_id",
+    "kind",
+    "code",
+    "from_status",
+    "to_status",
+    "reason",
+    "changed_at"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "live",
+        "sandbox"
+      ]
+    },
+    "code_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "ussd_code",
+        "ussd_shared_channel",
+        "ussd_extension_range"
+      ]
+    },
+    "code": {
+      "type": "string",
+      "pattern": "^\\*[0-9*#-]{2,40}$",
+      "description": "The code, e.g. *309*12#, or a range *309*100#-*309*109#."
+    },
+    "network": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Z][A-Z0-9_]{1,31}$",
+      "description": "A dedicated code's network; null for a shared one."
+    },
+    "from_status": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "active",
+        "suspended",
+        "released",
+        null
+      ],
+      "description": "Null when it was just allocated."
+    },
+    "to_status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "suspended",
+        "released"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 500
+    },
+    "changed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

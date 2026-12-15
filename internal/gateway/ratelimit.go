@@ -81,6 +81,16 @@ func rateLimitByIP(r *http.Request) (string, bool) {
 	return "ip:" + addr.String(), true
 }
 
+// rateLimitUSSDByIP counts a USSD gateway's address apart from the
+// clients' counter for the same address.
+func rateLimitUSSDByIP(r *http.Request) (string, bool) {
+	addr, ok := callerIP(r)
+	if !ok {
+		return "", false
+	}
+	return "ussd-ip:" + addr.String(), true
+}
+
 func rateLimitByClientID(r *http.Request) (string, bool) {
 	claims, ok := claimsFromContext(r.Context())
 	if !ok || claims.ClientID == "" {

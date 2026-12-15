@@ -140,7 +140,7 @@ func toProblem(err error) error {
 		return problem.New(problem.VAL4003, "not found")
 	case errors.Is(err, app.ErrMakerCannotApprove):
 		return problem.New(problem.VAL4013, "another staff member must decide what you entered")
-	case errors.Is(err, app.ErrPriceDecided):
+	case errors.Is(err, app.ErrPriceDecided), errors.Is(err, app.ErrChargeDecided):
 		return problem.New(problem.VAL4014, err.Error())
 	case errors.Is(err, domain.ErrReversalDecided):
 		return problem.New(problem.VAL4014, err.Error())

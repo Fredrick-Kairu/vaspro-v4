@@ -94,6 +94,30 @@ The payer must be a reserved number too. The amount is whole shillings.
 - **Auto-buy:** a sandbox wallet starts with a rule (buy 1,000 tokens when under 100); **live wallets have none unless the user sets one**. A message whose send bought tokens carries `auto_buy` (tokens, cost) and a `balances` link: show "bought 1,000 tokens for 800.00 KES (test)" on it, never silently.
 - Sandbox money can't be moved to live, converted, withdrawn or carried over; there's nothing to build for that.
 
+### Wallet alerts and the top-up page (task 11.7)
+
+- **Each service wallet's `alert`** on `listBalances` is `none`, `low_balance` (its tokens fell below its level: a few days of recent use left) or `empty` (a request needing tokens was refused, or none are left). Show a **banner** for the wallet while it isn't `none`, with a **Top up** button. `low_balance_level` is the level, when one is set.
+- **The top-up page:** billing's low-balance and empty emails link to **`/billing/top-up?service=<code>`** on the dashboard (e.g. `?service=ussd`). Build that route: the wallet's balance, a quote and purchase for that service (`quoteTokenPurchase`, `createTokenPurchase`), the main wallet's balance with a link to top it up (`getTopupDetails`), and the auto-buy rule for that service (`setTenantAutoBuyRule`).
+- **USSD setup:** `getUssdStatus` answers the USSD wallet's alert, tokens and level, the last 7 days' average daily tokens, and `auto_buy`. When `auto_buy` is false, **offer an auto-buy rule** during USSD setup (a suggestion: buy 7 days' worth when under the level). Every live USSD session is charged the network's per-session rate; an empty wallet ends sessions at once with the app's unavailable message.
+
+## The USSD simulator (task 11.8)
+
+A handset on the page, where a client tries a USSD service before callers dial it. The backend runs it; the page only shows its screens and sends what's typed.
+
+| Calls | |
+|---|---|
+| `startUssdSimulation` | Dial a sandbox code (`code`, e.g. `*999*12#`) or open an app (`app_id`); `version` `published` (default) or `draft`; `phone_number` (a reserved test number, default `+254700000001`); `network`. Answers the first screen (201). |
+| `sendUssdSimulationInput` | What the user typed (`text`); the next screen. |
+| `cancelUssdSimulation` | The handset's cancel. |
+
+- **The handset:** a phone frame with the `screen` text (keep its line breaks; 182 characters at most for GSM-7), an input box and a keypad when `continue` is true, **Send** and **Cancel**. When `continue` is false the session has ended: show the last screen, `ended_reason` in small text ("Ended: app_end"), and a **Dial again** button.
+- **Which version ran:** show `version` on every screen ("Draft" or "Published v3"); for a menu app being edited, a toggle between the draft and the published version (the builder's natural "Test" button runs the draft).
+- **Preview (a live menu):** `preview` true. Show a **Preview** badge and "Nothing is called and nothing is recorded" under the handset. At an `api_call` node the screen lists the node's branches; also render `choices` as buttons (`input` → `branch`), each sending its `input`. Screens starting `[preview]` are the backend's placeholders for a forward or a node that isn't available yet: show them as such (grey, italic).
+- **Sandbox runs:** a sandbox app is run for real: its URL is called (the request log is the client's own server's). It's never charged.
+- **Pickers:** the app or the sandbox code (from `listUssdApps`, `listUssdCodes` with `environment=sandbox`), the number (the reserved block, +254700000001 to +254700000099), the network (SAFARICOM, AIRTEL_KE, TELKOM_KE).
+- **Limits:** 200 sessions a day per account (previews included) answer **LIM-4507**: "You've used today's simulator sessions; they reset at midnight". 60 steps a minute answer **RATE-4290** with `Retry-After`: disable Send for that many seconds with a countdown.
+- **Who:** users with `ussd:manage` (Admin, Developer); a sandbox API key can call the same operations.
+
 ## The webhook inspector
 
 Endpoints and every delivery to them, updating as they happen.

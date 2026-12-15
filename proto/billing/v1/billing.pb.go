@@ -82,6 +82,118 @@ func (PayLinkState) EnumDescriptor() ([]byte, []int) {
 	return file_billing_v1_billing_proto_rawDescGZIP(), []int{0}
 }
 
+type GetAssetStandingRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	SourceType    string                 `protobuf:"bytes,2,opt,name=source_type,json=sourceType,proto3" json:"source_type,omitempty"` // the producer's record type, e.g. ussd_code
+	SourceId      string                 `protobuf:"bytes,3,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAssetStandingRequest) Reset() {
+	*x = GetAssetStandingRequest{}
+	mi := &file_billing_v1_billing_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAssetStandingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAssetStandingRequest) ProtoMessage() {}
+
+func (x *GetAssetStandingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_billing_v1_billing_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAssetStandingRequest.ProtoReflect.Descriptor instead.
+func (*GetAssetStandingRequest) Descriptor() ([]byte, []int) {
+	return file_billing_v1_billing_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *GetAssetStandingRequest) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *GetAssetStandingRequest) GetSourceType() string {
+	if x != nil {
+		return x.SourceType
+	}
+	return ""
+}
+
+func (x *GetAssetStandingRequest) GetSourceId() string {
+	if x != nil {
+		return x.SourceId
+	}
+	return ""
+}
+
+type GetAssetStandingResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Found          bool                   `protobuf:"varint,1,opt,name=found,proto3" json:"found,omitempty"`
+	UnpaidInvoices int32                  `protobuf:"varint,2,opt,name=unpaid_invoices,json=unpaidInvoices,proto3" json:"unpaid_invoices,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetAssetStandingResponse) Reset() {
+	*x = GetAssetStandingResponse{}
+	mi := &file_billing_v1_billing_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAssetStandingResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAssetStandingResponse) ProtoMessage() {}
+
+func (x *GetAssetStandingResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_billing_v1_billing_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAssetStandingResponse.ProtoReflect.Descriptor instead.
+func (*GetAssetStandingResponse) Descriptor() ([]byte, []int) {
+	return file_billing_v1_billing_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *GetAssetStandingResponse) GetFound() bool {
+	if x != nil {
+		return x.Found
+	}
+	return false
+}
+
+func (x *GetAssetStandingResponse) GetUnpaidInvoices() int32 {
+	if x != nil {
+		return x.UnpaidInvoices
+	}
+	return 0
+}
+
 type IssueSourceInvoiceRequest struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	TenantId         string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -98,7 +210,7 @@ type IssueSourceInvoiceRequest struct {
 
 func (x *IssueSourceInvoiceRequest) Reset() {
 	*x = IssueSourceInvoiceRequest{}
-	mi := &file_billing_v1_billing_proto_msgTypes[0]
+	mi := &file_billing_v1_billing_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -110,7 +222,7 @@ func (x *IssueSourceInvoiceRequest) String() string {
 func (*IssueSourceInvoiceRequest) ProtoMessage() {}
 
 func (x *IssueSourceInvoiceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_billing_v1_billing_proto_msgTypes[0]
+	mi := &file_billing_v1_billing_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -123,7 +235,7 @@ func (x *IssueSourceInvoiceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueSourceInvoiceRequest.ProtoReflect.Descriptor instead.
 func (*IssueSourceInvoiceRequest) Descriptor() ([]byte, []int) {
-	return file_billing_v1_billing_proto_rawDescGZIP(), []int{0}
+	return file_billing_v1_billing_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *IssueSourceInvoiceRequest) GetTenantId() string {
@@ -192,7 +304,7 @@ type IssueSourceInvoiceResponse struct {
 
 func (x *IssueSourceInvoiceResponse) Reset() {
 	*x = IssueSourceInvoiceResponse{}
-	mi := &file_billing_v1_billing_proto_msgTypes[1]
+	mi := &file_billing_v1_billing_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -204,7 +316,7 @@ func (x *IssueSourceInvoiceResponse) String() string {
 func (*IssueSourceInvoiceResponse) ProtoMessage() {}
 
 func (x *IssueSourceInvoiceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_billing_v1_billing_proto_msgTypes[1]
+	mi := &file_billing_v1_billing_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -217,7 +329,7 @@ func (x *IssueSourceInvoiceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueSourceInvoiceResponse.ProtoReflect.Descriptor instead.
 func (*IssueSourceInvoiceResponse) Descriptor() ([]byte, []int) {
-	return file_billing_v1_billing_proto_rawDescGZIP(), []int{1}
+	return file_billing_v1_billing_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *IssueSourceInvoiceResponse) GetInvoiceId() string {
@@ -245,7 +357,7 @@ type CreditSourceInvoiceRequest struct {
 
 func (x *CreditSourceInvoiceRequest) Reset() {
 	*x = CreditSourceInvoiceRequest{}
-	mi := &file_billing_v1_billing_proto_msgTypes[2]
+	mi := &file_billing_v1_billing_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -257,7 +369,7 @@ func (x *CreditSourceInvoiceRequest) String() string {
 func (*CreditSourceInvoiceRequest) ProtoMessage() {}
 
 func (x *CreditSourceInvoiceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_billing_v1_billing_proto_msgTypes[2]
+	mi := &file_billing_v1_billing_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -270,7 +382,7 @@ func (x *CreditSourceInvoiceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreditSourceInvoiceRequest.ProtoReflect.Descriptor instead.
 func (*CreditSourceInvoiceRequest) Descriptor() ([]byte, []int) {
-	return file_billing_v1_billing_proto_rawDescGZIP(), []int{2}
+	return file_billing_v1_billing_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CreditSourceInvoiceRequest) GetTenantId() string {
@@ -303,7 +415,7 @@ type CreditSourceInvoiceResponse struct {
 
 func (x *CreditSourceInvoiceResponse) Reset() {
 	*x = CreditSourceInvoiceResponse{}
-	mi := &file_billing_v1_billing_proto_msgTypes[3]
+	mi := &file_billing_v1_billing_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -315,7 +427,7 @@ func (x *CreditSourceInvoiceResponse) String() string {
 func (*CreditSourceInvoiceResponse) ProtoMessage() {}
 
 func (x *CreditSourceInvoiceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_billing_v1_billing_proto_msgTypes[3]
+	mi := &file_billing_v1_billing_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -328,7 +440,7 @@ func (x *CreditSourceInvoiceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreditSourceInvoiceResponse.ProtoReflect.Descriptor instead.
 func (*CreditSourceInvoiceResponse) Descriptor() ([]byte, []int) {
-	return file_billing_v1_billing_proto_rawDescGZIP(), []int{3}
+	return file_billing_v1_billing_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CreditSourceInvoiceResponse) GetCreditNoteId() string {
@@ -347,7 +459,7 @@ type ResolvePayLinkRequest struct {
 
 func (x *ResolvePayLinkRequest) Reset() {
 	*x = ResolvePayLinkRequest{}
-	mi := &file_billing_v1_billing_proto_msgTypes[4]
+	mi := &file_billing_v1_billing_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -359,7 +471,7 @@ func (x *ResolvePayLinkRequest) String() string {
 func (*ResolvePayLinkRequest) ProtoMessage() {}
 
 func (x *ResolvePayLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_billing_v1_billing_proto_msgTypes[4]
+	mi := &file_billing_v1_billing_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -372,7 +484,7 @@ func (x *ResolvePayLinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolvePayLinkRequest.ProtoReflect.Descriptor instead.
 func (*ResolvePayLinkRequest) Descriptor() ([]byte, []int) {
-	return file_billing_v1_billing_proto_rawDescGZIP(), []int{4}
+	return file_billing_v1_billing_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ResolvePayLinkRequest) GetToken() string {
@@ -394,7 +506,7 @@ type PayLinkLine struct {
 
 func (x *PayLinkLine) Reset() {
 	*x = PayLinkLine{}
-	mi := &file_billing_v1_billing_proto_msgTypes[5]
+	mi := &file_billing_v1_billing_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -406,7 +518,7 @@ func (x *PayLinkLine) String() string {
 func (*PayLinkLine) ProtoMessage() {}
 
 func (x *PayLinkLine) ProtoReflect() protoreflect.Message {
-	mi := &file_billing_v1_billing_proto_msgTypes[5]
+	mi := &file_billing_v1_billing_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -419,7 +531,7 @@ func (x *PayLinkLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PayLinkLine.ProtoReflect.Descriptor instead.
 func (*PayLinkLine) Descriptor() ([]byte, []int) {
-	return file_billing_v1_billing_proto_rawDescGZIP(), []int{5}
+	return file_billing_v1_billing_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PayLinkLine) GetDescription() string {
@@ -480,7 +592,7 @@ type ResolvePayLinkResponse struct {
 
 func (x *ResolvePayLinkResponse) Reset() {
 	*x = ResolvePayLinkResponse{}
-	mi := &file_billing_v1_billing_proto_msgTypes[6]
+	mi := &file_billing_v1_billing_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -492,7 +604,7 @@ func (x *ResolvePayLinkResponse) String() string {
 func (*ResolvePayLinkResponse) ProtoMessage() {}
 
 func (x *ResolvePayLinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_billing_v1_billing_proto_msgTypes[6]
+	mi := &file_billing_v1_billing_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -505,7 +617,7 @@ func (x *ResolvePayLinkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolvePayLinkResponse.ProtoReflect.Descriptor instead.
 func (*ResolvePayLinkResponse) Descriptor() ([]byte, []int) {
-	return file_billing_v1_billing_proto_rawDescGZIP(), []int{6}
+	return file_billing_v1_billing_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ResolvePayLinkResponse) GetState() PayLinkState {
@@ -646,7 +758,15 @@ var File_billing_v1_billing_proto protoreflect.FileDescriptor
 const file_billing_v1_billing_proto_rawDesc = "" +
 	"\n" +
 	"\x18billing/v1/billing.proto\x12\n" +
-	"billing.v1\"\xb7\x02\n" +
+	"billing.v1\"t\n" +
+	"\x17GetAssetStandingRequest\x12\x1b\n" +
+	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1f\n" +
+	"\vsource_type\x18\x02 \x01(\tR\n" +
+	"sourceType\x12\x1b\n" +
+	"\tsource_id\x18\x03 \x01(\tR\bsourceId\"Y\n" +
+	"\x18GetAssetStandingResponse\x12\x14\n" +
+	"\x05found\x18\x01 \x01(\bR\x05found\x12'\n" +
+	"\x0funpaid_invoices\x18\x02 \x01(\x05R\x0eunpaidInvoices\"\xb7\x02\n" +
 	"\x19IssueSourceInvoiceRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1d\n" +
 	"\n" +
@@ -706,11 +826,12 @@ const file_billing_v1_billing_proto_rawDesc = "" +
 	"\x13PAY_LINK_STATE_PAID\x10\x03\x12\x17\n" +
 	"\x13PAY_LINK_STATE_VOID\x10\x04\x12\x1a\n" +
 	"\x16PAY_LINK_STATE_EXPIRED\x10\x05\x12\x1a\n" +
-	"\x16PAY_LINK_STATE_REVOKED\x10\x062\xb6\x02\n" +
+	"\x16PAY_LINK_STATE_REVOKED\x10\x062\x95\x03\n" +
 	"\x0eBillingService\x12W\n" +
 	"\x0eResolvePayLink\x12!.billing.v1.ResolvePayLinkRequest\x1a\".billing.v1.ResolvePayLinkResponse\x12c\n" +
 	"\x12IssueSourceInvoice\x12%.billing.v1.IssueSourceInvoiceRequest\x1a&.billing.v1.IssueSourceInvoiceResponse\x12f\n" +
-	"\x13CreditSourceInvoice\x12&.billing.v1.CreditSourceInvoiceRequest\x1a'.billing.v1.CreditSourceInvoiceResponseB@Z>github.com/Fredrick-Kairu/vaspro-v4/proto/billing/v1;billingv1b\x06proto3"
+	"\x13CreditSourceInvoice\x12&.billing.v1.CreditSourceInvoiceRequest\x1a'.billing.v1.CreditSourceInvoiceResponse\x12]\n" +
+	"\x10GetAssetStanding\x12#.billing.v1.GetAssetStandingRequest\x1a$.billing.v1.GetAssetStandingResponseB@Z>github.com/Fredrick-Kairu/vaspro-v4/proto/billing/v1;billingv1b\x06proto3"
 
 var (
 	file_billing_v1_billing_proto_rawDescOnce sync.Once
@@ -725,28 +846,32 @@ func file_billing_v1_billing_proto_rawDescGZIP() []byte {
 }
 
 var file_billing_v1_billing_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_billing_v1_billing_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_billing_v1_billing_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_billing_v1_billing_proto_goTypes = []any{
 	(PayLinkState)(0),                   // 0: billing.v1.PayLinkState
-	(*IssueSourceInvoiceRequest)(nil),   // 1: billing.v1.IssueSourceInvoiceRequest
-	(*IssueSourceInvoiceResponse)(nil),  // 2: billing.v1.IssueSourceInvoiceResponse
-	(*CreditSourceInvoiceRequest)(nil),  // 3: billing.v1.CreditSourceInvoiceRequest
-	(*CreditSourceInvoiceResponse)(nil), // 4: billing.v1.CreditSourceInvoiceResponse
-	(*ResolvePayLinkRequest)(nil),       // 5: billing.v1.ResolvePayLinkRequest
-	(*PayLinkLine)(nil),                 // 6: billing.v1.PayLinkLine
-	(*ResolvePayLinkResponse)(nil),      // 7: billing.v1.ResolvePayLinkResponse
+	(*GetAssetStandingRequest)(nil),     // 1: billing.v1.GetAssetStandingRequest
+	(*GetAssetStandingResponse)(nil),    // 2: billing.v1.GetAssetStandingResponse
+	(*IssueSourceInvoiceRequest)(nil),   // 3: billing.v1.IssueSourceInvoiceRequest
+	(*IssueSourceInvoiceResponse)(nil),  // 4: billing.v1.IssueSourceInvoiceResponse
+	(*CreditSourceInvoiceRequest)(nil),  // 5: billing.v1.CreditSourceInvoiceRequest
+	(*CreditSourceInvoiceResponse)(nil), // 6: billing.v1.CreditSourceInvoiceResponse
+	(*ResolvePayLinkRequest)(nil),       // 7: billing.v1.ResolvePayLinkRequest
+	(*PayLinkLine)(nil),                 // 8: billing.v1.PayLinkLine
+	(*ResolvePayLinkResponse)(nil),      // 9: billing.v1.ResolvePayLinkResponse
 }
 var file_billing_v1_billing_proto_depIdxs = []int32{
 	0, // 0: billing.v1.ResolvePayLinkResponse.state:type_name -> billing.v1.PayLinkState
-	6, // 1: billing.v1.ResolvePayLinkResponse.lines:type_name -> billing.v1.PayLinkLine
-	5, // 2: billing.v1.BillingService.ResolvePayLink:input_type -> billing.v1.ResolvePayLinkRequest
-	1, // 3: billing.v1.BillingService.IssueSourceInvoice:input_type -> billing.v1.IssueSourceInvoiceRequest
-	3, // 4: billing.v1.BillingService.CreditSourceInvoice:input_type -> billing.v1.CreditSourceInvoiceRequest
-	7, // 5: billing.v1.BillingService.ResolvePayLink:output_type -> billing.v1.ResolvePayLinkResponse
-	2, // 6: billing.v1.BillingService.IssueSourceInvoice:output_type -> billing.v1.IssueSourceInvoiceResponse
-	4, // 7: billing.v1.BillingService.CreditSourceInvoice:output_type -> billing.v1.CreditSourceInvoiceResponse
-	5, // [5:8] is the sub-list for method output_type
-	2, // [2:5] is the sub-list for method input_type
+	8, // 1: billing.v1.ResolvePayLinkResponse.lines:type_name -> billing.v1.PayLinkLine
+	7, // 2: billing.v1.BillingService.ResolvePayLink:input_type -> billing.v1.ResolvePayLinkRequest
+	3, // 3: billing.v1.BillingService.IssueSourceInvoice:input_type -> billing.v1.IssueSourceInvoiceRequest
+	5, // 4: billing.v1.BillingService.CreditSourceInvoice:input_type -> billing.v1.CreditSourceInvoiceRequest
+	1, // 5: billing.v1.BillingService.GetAssetStanding:input_type -> billing.v1.GetAssetStandingRequest
+	9, // 6: billing.v1.BillingService.ResolvePayLink:output_type -> billing.v1.ResolvePayLinkResponse
+	4, // 7: billing.v1.BillingService.IssueSourceInvoice:output_type -> billing.v1.IssueSourceInvoiceResponse
+	6, // 8: billing.v1.BillingService.CreditSourceInvoice:output_type -> billing.v1.CreditSourceInvoiceResponse
+	2, // 9: billing.v1.BillingService.GetAssetStanding:output_type -> billing.v1.GetAssetStandingResponse
+	6, // [6:10] is the sub-list for method output_type
+	2, // [2:6] is the sub-list for method input_type
 	2, // [2:2] is the sub-list for extension type_name
 	2, // [2:2] is the sub-list for extension extendee
 	0, // [0:2] is the sub-list for field type_name
@@ -763,7 +888,7 @@ func file_billing_v1_billing_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_billing_v1_billing_proto_rawDesc), len(file_billing_v1_billing_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

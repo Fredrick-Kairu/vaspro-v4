@@ -295,5 +295,12 @@ func (s *Service) settleEachWindow(ctx context.Context) {
 		} else if expired.Expired > 0 || expired.Failed > 0 {
 			slog.InfoContext(ctx, "ledger: expired holds", "expired", expired.Expired, "failed", expired.Failed)
 		}
+		// Then collect uncollected charges the wallets now cover (task 11.7).
+		collected, err := s.app.CollectUncollected(ctx)
+		if err != nil {
+			slog.ErrorContext(ctx, "ledger: collection run failed", "error", err)
+		} else if collected.Collected > 0 || collected.Failed > 0 {
+			slog.InfoContext(ctx, "ledger: collected uncollected charges", "collected", collected.Collected, "failed", collected.Failed)
+		}
 	}
 }

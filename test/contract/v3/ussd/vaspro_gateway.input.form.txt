@@ -1,0 +1,4 @@
+POST /v1/ussd/gateway/vaspro
+Content-Type: application/x-www-form-urlencoded
+
+sessionId=ATUid_00000000000000000000000000000001&serviceCode=%2A999%2A12%23&phoneNumber=%2B254700000001&networkCode=63902&text=1%2A250

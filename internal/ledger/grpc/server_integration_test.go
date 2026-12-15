@@ -605,3 +605,51 @@ func TestLedgerService_InvoiceAndVoid(t *testing.T) {
 		}
 	}
 }
+
+// TestLedgerService_WalletAlerts (task 11.7): the low-balance level, the
+// wallet's alert on its balance, and a capture's outcome, over gRPC.
+func TestLedgerService_WalletAlerts(t *testing.T) {
+	client := newClient(t)
+	ctx := context.Background()
+	tenant := uuid.NewString()
+	if _, err := client.PostTransaction(ctx, &ledgerv1.PostTransactionRequest{TenantId: tenant, Posting: posting("topup", line(mpesaKES, "D", 8000), line(mainKES, "C", 8000))}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.PurchaseTokens(ctx, &ledgerv1.PurchaseTokensRequest{TenantId: tenant, IdempotencyKey: uuid.NewString(), ServiceCode: "sms", Currency: "KES", Tokens: "100"}); err != nil {
+		t.Fatal(err)
+	}
+	set, err := client.SetLowBalanceLevel(ctx, &ledgerv1.SetLowBalanceLevelRequest{TenantId: tenant, ServiceCode: "sms", Currency: "KES", LevelTokens: "150", SetBy: "system"})
+	if err != nil || set.GetLevelTokens() != "150" || set.GetSetBy() != "system" || set.GetKept() || set.GetAlert() != "low_balance" {
+		t.Fatalf("set: %+v, %v", set, err)
+	}
+	bals, err := client.GetBalances(ctx, &ledgerv1.GetBalancesRequest{TenantId: tenant})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range bals.GetAccounts() {
+		switch b.GetAccount().GetType() {
+		case "service_wallet":
+			if b.GetAlert() != "low_balance" || b.GetLowBalanceLevel() != "150" {
+				t.Fatalf("the wallet: %+v", b)
+			}
+		case "main_wallet":
+			if b.GetAlert() != "" || b.GetLowBalanceLevel() != "" {
+				t.Fatalf("a main wallet has no alert: %+v", b)
+			}
+		}
+	}
+	_, err = client.SetLowBalanceLevel(ctx, &ledgerv1.SetLowBalanceLevelRequest{TenantId: tenant, ServiceCode: "sms", Currency: "XTS", LevelTokens: "1", SetBy: "system"})
+	wantStatus(t, err, codes.InvalidArgument, "VAL-4000")
+	_, err = client.SetLowBalanceLevel(ctx, &ledgerv1.SetLowBalanceLevelRequest{TenantId: tenant, ServiceCode: "sms", Currency: "KES", LevelTokens: "x", SetBy: "system"})
+	wantStatus(t, err, codes.InvalidArgument, "")
+
+	ref := uuid.NewString()
+	if _, err := client.PlaceHold(ctx, &ledgerv1.PlaceHoldRequest{TenantId: tenant, Account: smsKES, ReferenceType: "ussd_session", ReferenceId: ref,
+		Tokens: "1", ExpiresAtUnix: now.Add(time.Hour).Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	captured, err := client.CaptureHold(ctx, &ledgerv1.CaptureHoldRequest{TenantId: tenant, ReferenceType: "ussd_session", ReferenceId: ref, CapturedTokens: "1"})
+	if err != nil || captured.GetOutcome() != "captured" || captured.GetUncollectedChargeId() != "" {
+		t.Fatalf("capture: %+v, %v", captured, err)
+	}
+}

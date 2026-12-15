@@ -99,6 +99,25 @@ func (s *Server) CreditSourceInvoice(ctx context.Context, req *billingv1.CreditS
 	return &billingv1.CreditSourceInvoiceResponse{CreditNoteId: id.String()}, nil
 }
 
+// GetAssetStanding implements billingv1.BillingServiceServer (task
+// 11.6).
+func (s *Server) GetAssetStanding(ctx context.Context, req *billingv1.GetAssetStandingRequest) (*billingv1.GetAssetStandingResponse, error) {
+	tenant, err := uuid.Parse(req.GetTenantId())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "tenant_id must be a UUID")
+	}
+	source, err := uuid.Parse(req.GetSourceId())
+	if err != nil || req.GetSourceType() == "" {
+		return nil, status.Error(codes.InvalidArgument, "source_type and a source_id UUID are required")
+	}
+	found, unpaid, err := s.svc.AssetStanding(ctx, tenant, req.GetSourceType(), source)
+	if err != nil {
+		s.log.ErrorContext(ctx, "billing: gRPC call failed", "error", err)
+		return nil, status.Error(codes.Internal, "an unexpected error occurred")
+	}
+	return &billingv1.GetAssetStandingResponse{Found: found, UnpaidInvoices: int32(unpaid)}, nil //nolint:gosec // a count of invoices
+}
+
 func (s *Server) sourceStatus(ctx context.Context, what string, err error) error {
 	switch {
 	case errors.Is(err, app.ErrValidation):

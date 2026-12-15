@@ -379,19 +379,186 @@ paths:
           $ref: '#/components/responses/Problem'
         default:
           $ref: '#/components/responses/Problem'
+  /v1/ledger/staff/uncollected-charges:
+    get:
+      operationId: listUncollectedCharges
+      summary: Uncollected charges across clients (staff only)
+      description: >
+        Charges for expired token holds the wallet couldn't cover when
+        they were captured (task 11.7): oldest first, filtered by client
+        and status (open is finance's queue), paged with next_cursor.
+        Open charges are collected automatically, oldest first, when the
+        wallet next covers them; otherwise staff write them off, maker
+        and checker apart.
+      security:
+        - sessionBearer: []
+      parameters:
+        - name: tenant_id
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/UncollectedChargeStatus'
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: A page of charges.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UncollectedChargeList'
+        "400":
+          $ref: '#/components/responses/Problem'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/ledger/staff/uncollected-charges/{chargeId}/write-off:
+    post:
+      operationId: requestWriteOff
+      summary: Ask to write off an open uncollected charge (staff only, step-up)
+      description: >
+        The maker of maker-checker: a staff member with a fresh step-up
+        (AUTH-4012) and a reason. Only an open charge (VAL-4014). If the
+        wallet covers it before a decision, it's collected and the
+        request is void.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/ChargeID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WriteOffReason'
+            example:
+              reason: "The account closed before the session's charge could be collected"
+      responses:
+        "200":
+          description: The charge, its write-off requested, with its changes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UncollectedCharge'
+        "400":
+          $ref: '#/components/responses/Problem'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/ledger/staff/uncollected-charges/{chargeId}/write-off/approval:
+    post:
+      operationId: approveWriteOff
+      summary: Write off an uncollected charge (staff only, step-up)
+      description: >
+        The checker: a staff member other than the maker (VAL-4013), with
+        a fresh step-up. Only a charge whose write-off is requested
+        (VAL-4014).
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/ChargeID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          description: The written-off charge, with its changes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UncollectedCharge'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/ledger/staff/uncollected-charges/{chargeId}/write-off/rejection:
+    post:
+      operationId: rejectWriteOff
+      summary: Refuse a requested write-off (staff only, step-up)
+      description: >
+        A staff member other than the maker (VAL-4013), with a fresh
+        step-up and a reason: the charge is open again, to be collected.
+      security:
+        - sessionBearer: []
+      parameters:
+        - $ref: '#/components/parameters/ChargeID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WriteOffReason'
+            example:
+              reason: "The client is active; it will be collected at their next purchase"
+      responses:
+        "200":
+          description: The charge, open again, with its changes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UncollectedCharge'
+        "400":
+          $ref: '#/components/responses/Problem'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
   /v1/ledger/tenants/{tenantId}/balances:
     get:
       operationId: listBalances
-      x-vaspro-public: portal
+      x-vaspro-public: client
       summary: The account's wallets and balances
       description: >
         Every ledger account of the client: the main wallet, each
-        service wallet with its tokens, bonus and receivable, with
-        balance, held and available amounts. Needs billing:read in the
-        account (AUTH-4024 otherwise); an account the caller isn't a
-        member of is VAL-4003, as if it didn't exist.
+        service wallet with its tokens, its alert (none, low_balance or
+        empty) and its low-balance level, bonus and receivable, with
+        balance, held and available amounts. A dashboard session needs
+        billing:read in the account (AUTH-4024 otherwise); an API
+        client's token needs the billing:read scope and sees its own
+        environment's wallets (sandbox: XTS). An account the caller
+        can't see is VAL-4003, as if it didn't exist.
       security:
         - sessionBearer: []
+        - clientToken:
+          - billing:read
       parameters:
         - $ref: '#/components/parameters/TenantID'
       responses:
@@ -421,6 +588,7 @@ paths:
                     tokens_remaining: "1000"
                     held_tokens: "1"
                     tokens_available: "999"
+                    alert: none
                 sandbox_credit_resets_at: "2026-12-31T21:00:00Z"
         "401":
           $ref: '#/components/responses/Problem'
@@ -815,7 +983,26 @@ components:
         A dashboard session token (Authorization: Bearer
         <session_token>) from identity's sign-in. The gateway resolves
         it and forwards the user and session to the ledger.
+    clientToken:
+      type: oauth2
+      description: >
+        An API client's access token from identity's /v1/oauth/token
+        (client credentials). The gateway checks it (signature,
+        audience, expiry, scope, IP allowlist, rate limit) and forwards
+        the client, its account and its environment (sandbox or live) to
+        the ledger.
+      flows:
+        clientCredentials:
+          tokenUrl: "/v1/oauth/token"
+          scopes:
+            billing:read: Read the account's wallets, their balances and alerts.
   parameters:
+    ChargeID:
+      name: chargeId
+      in: path
+      required: true
+      schema:
+        type: string
     PriceID:
       name: priceId
       in: path
@@ -949,6 +1136,18 @@ components:
           type: string
         tokens_available:
           type: string
+        alert:
+          type: string
+          enum: [none, low_balance, empty]
+          description: >
+            Service wallets only: low_balance once the tokens
+            available fall below the wallet's low-balance level, empty
+            when they reach 0 or a hold was refused for tokens; for the
+            dashboard's banner. wallet.low_balance and wallet.empty go
+            to webhooks at the same moments.
+        low_balance_level:
+          type: string
+          description: Service wallets only, a decimal; absent when none is set.
     BalanceList:
       type: object
       required: [balances]
@@ -1282,6 +1481,87 @@ components:
           type: integer
           format: int64
           description: Their value at their lots' prices.
+    UncollectedChargeStatus:
+      type: string
+      enum: [open, collected, write_off_requested, written_off]
+    WriteOffReason:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    UncollectedChange:
+      type: object
+      required: [change, to, at]
+      properties:
+        change:
+          type: string
+          enum: [recorded, collected, write_off_requested, written_off, write_off_rejected, write_off_voided]
+        from:
+          type: string
+        to:
+          type: string
+        actor:
+          type: string
+          description: The staff member; absent for the ledger's own changes.
+        reason:
+          type: string
+        at:
+          type: string
+          format: date-time
+    UncollectedCharge:
+      type: object
+      required: [id, tenant_id, account_id, hold_id, tokens, events, status, created_at]
+      properties:
+        id:
+          type: string
+        tenant_id:
+          type: string
+        account_id:
+          type: string
+          description: The service wallet.
+        hold_id:
+          type: string
+          description: The expired token hold the charge is for.
+        tokens:
+          type: string
+        events:
+          type: integer
+          format: int64
+        status:
+          $ref: '#/components/schemas/UncollectedChargeStatus'
+        created_at:
+          type: string
+          format: date-time
+        collected_at:
+          type: string
+          format: date-time
+        requested_by:
+          type: string
+        request_reason:
+          type: string
+        decided_by:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+        changes:
+          type: array
+          description: Its audit trail, oldest first, when read after a decision.
+          items:
+            $ref: '#/components/schemas/UncollectedChange'
+    UncollectedChargeList:
+      type: object
+      required: [charges]
+      properties:
+        charges:
+          type: array
+          items:
+            $ref: '#/components/schemas/UncollectedCharge'
+        next_cursor:
+          type: string
     ReversalList:
       type: object
       required: [reversals]

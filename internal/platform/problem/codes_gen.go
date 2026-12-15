@@ -55,6 +55,7 @@ const (
 	LIM4504  Code = "LIM-4504"
 	LIM4505  Code = "LIM-4505"
 	LIM4506  Code = "LIM-4506"
+	LIM4507  Code = "LIM-4507"
 	PAY6501  Code = "PAY-6501"
 	PAY6502  Code = "PAY-6502"
 	PAY6503  Code = "PAY-6503"
@@ -106,6 +107,8 @@ const (
 	VAL4033  Code = "VAL-4033"
 	VAL4034  Code = "VAL-4034"
 	VAL4035  Code = "VAL-4035"
+	VAL4036  Code = "VAL-4036"
+	VAL4037  Code = "VAL-4037"
 )
 
 var registry = map[Code]entry{
@@ -410,6 +413,14 @@ var registry = map[Code]entry{
 		Title:     "Tier limit reached",
 		Cause:     "The account has reached VASPRO's cap for its verification tier (for example 500 SMS a day on Starter in Kenya).",
 		Fix:       "Wait for the period to reset, or complete business verification to move to a higher tier.",
+		Retryable: false,
+		Billable:  false,
+	},
+	LIM4507: {
+		Status:    429,
+		Title:     "Daily simulator sessions reached",
+		Cause:     "The account has started as many USSD simulator sessions today as its country allows (KE 200 a day, previews of live menus included).",
+		Fix:       "Wait for the next day in the account's country, or test on a live code.",
 		Retryable: false,
 		Billable:  false,
 	},
@@ -818,6 +829,22 @@ var registry = map[Code]entry{
 		Title:     "Application can't change this way",
 		Cause:     "The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take.",
 		Fix:       "Read the application and each network's state; a draft can be edited and submitted, and anything before payment withdrawn. To change an ended application, apply again.",
+		Retryable: false,
+		Billable:  false,
+	},
+	VAL4036: {
+		Status:    409,
+		Title:     "USSD code not available",
+		Cause:     "The USSD code, shared channel or extension range can't be taken (data model §14). Another account holds it, it's reserved for its owner from v3, it was released, the country's self-service isn't open yet, or its monthly fee isn't set.",
+		Fix:       "List the free channels and ranges and pick another, or apply for a dedicated code. A reserved code is kept for the account that had it in v3.",
+		Retryable: false,
+		Billable:  false,
+	},
+	VAL4037: {
+		Status:    409,
+		Title:     "Menu version can't change this way",
+		Cause:     "The menu version can't be edited, published or rolled back now (data model §14). A published version is read-only, a version using a node that isn't available yet (checkout, survey question, reward) can't be published, and a rollback needs an earlier published version.",
+		Fix:       "Copy the published version into a new draft to change it; remove the unavailable nodes before publishing; publish a version before rolling back to it.",
 		Retryable: false,
 		Billable:  false,
 	},

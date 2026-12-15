@@ -69,7 +69,7 @@ func TestGateway_DocsExamples_RunInTheSandbox(t *testing.T) {
 	identityGRPC, accountsGRPC, ledgerGRPC, contactsGRPC := freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t)
 	webhooksGRPC := freeTCPAddr(t)
 	accountsHTTP, ledgerHTTP, paymentsHTTP, webhooksHTTP := freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t)
-	contactsHTTP, messagingHTTP, applicationsHTTP := freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t)
+	contactsHTTP, messagingHTTP, applicationsHTTP, ussdHTTP := freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t), freeTCPAddr(t)
 
 	startService(t, "accounts", accountsHTTP,
 		"ACCOUNTS_DATABASE_URL="+dsn("accounts"), "ACCOUNTS_NATS_URL="+natsURL, "ACCOUNTS_HTTP_ADDR="+accountsHTTP,
@@ -94,7 +94,7 @@ func TestGateway_DocsExamples_RunInTheSandbox(t *testing.T) {
 		identity: identityURL, accounts: "http://" + accountsHTTP, ledger: "http://" + ledgerHTTP,
 		payments: "http://" + paymentsHTTP, webhooks: "http://" + webhooksHTTP,
 		contacts: "http://" + contactsHTTP, messaging: "http://" + messagingHTTP,
-		applications: "http://" + applicationsHTTP,
+		applications: "http://" + applicationsHTTP, ussd: "http://" + ussdHTTP,
 	}, slog.New(slog.NewJSONHandler(gwLogs, nil)))
 	gw := httptest.NewServer(r)
 	t.Cleanup(gw.Close)
@@ -136,6 +136,13 @@ func TestGateway_DocsExamples_RunInTheSandbox(t *testing.T) {
 		// The sandbox never emails; the settings are required all the same.
 		"APPLICATIONS_SMTP_ADDR="+smtp.Addr(), "APPLICATIONS_EMAIL_FROM=no-reply@vaspro.example",
 		"APPLICATIONS_DASHBOARD_URL=https://dashboard.example.test")
+	startService(t, "ussd", ussdHTTP,
+		"USSD_DATABASE_URL="+dsn("ussd"), "USSD_NATS_URL="+natsURL, "USSD_HTTP_ADDR="+ussdHTTP,
+		"USSD_REDIS_URL="+testkit.StartRedisURL(t), "USSD_ACCOUNTS_GRPC_ADDR="+accountsGRPC, "USSD_PACKS_DIR="+packsDir,
+		"USSD_NUMBER_HASH_KEY="+randomBase64Key(t), "USSD_SECRETS_KMS_KEY="+randomBase64Key(t),
+		"USSD_GATEWAY_VASPRO_SECRETS="+randomBase64Key(t),
+		// Billing isn't in this stack: the sandbox never asks it, and the address is dialled lazily.
+		"USSD_BILLING_GRPC_ADDR=127.0.0.1:1", "USSD_LEDGER_GRPC_ADDR="+ledgerGRPC)
 
 	// --- the developer signs up and creates a Kenyan account ---
 	_, session := signUpVerifySetPasswordAndSignIn(t, r, smtp, "dev@example.com")
@@ -184,7 +191,7 @@ func TestGateway_DocsExamples_RunInTheSandbox(t *testing.T) {
 	run.step("createStepUpTotpVerification", authSession, p, nil, set("code", codes.next(t)))
 
 	// --- API clients: a sandbox client for everything an API key calls ---
-	scopes := []any{"sms:send", "sms:read", "payments:topup", "payments:checkout", "applications:read", "applications:manage"}
+	scopes := []any{"sms:send", "sms:read", "payments:topup", "payments:checkout", "applications:read", "applications:manage", "ussd:read", "ussd:manage", "billing:read"}
 	client := run.step("createApiClient", authSession, p, nil, func(b map[string]any) {
 		b["name"], b["environment"], b["scopes"], b["ip_allowlist"] = "Docs examples", "sandbox", scopes, []any{}
 	})
@@ -217,7 +224,7 @@ func TestGateway_DocsExamples_RunInTheSandbox(t *testing.T) {
 	p["secretId"] = extra["id"].(string)
 	run.step("revokeApiClientSecret", authSession, p, nil, nil)
 	tok := run.step("createOAuthToken", authNone, p, nil, func(b map[string]any) {
-		b["client_id"], b["client_secret"], b["scope"] = clientID, clientSecret, "sms:send sms:read payments:topup payments:checkout applications:read applications:manage"
+		b["client_id"], b["client_secret"], b["scope"] = clientID, clientSecret, "sms:send sms:read payments:topup payments:checkout applications:read applications:manage ussd:read ussd:manage billing:read"
 	})
 	run.token = tok["access_token"].(string)
 	explorer := run.step("createExplorerToken", authSession, p, nil, func(b map[string]any) { b["client_id"] = clientID })
@@ -321,6 +328,77 @@ func TestGateway_DocsExamples_RunInTheSandbox(t *testing.T) {
 	run.step("getApplication", authClient, p, nil, nil)
 	run.step("withdrawApplication", authClient, p, nil, nil)
 
+	// --- a sandbox USSD menu app (task 11.4): created, changed, its
+	// secret replaced, a menu drafted and published twice, then rolled
+	// back to the first ---
+	ussdApp := run.step("createUssdApp", authClient, p, nil, nil)
+	if a := ussdApp["app"].(map[string]any); a["environment"] != "sandbox" || ussdApp["secret"] == nil {
+		t.Fatalf("a sandbox client's USSD app: %v", ussdApp)
+	} else {
+		p["appId"] = a["id"].(string)
+	}
+	run.step("listUssdApps", authClient, p, nil, nil)
+	run.step("getUssdApp", authClient, p, nil, nil)
+	run.step("updateUssdApp", authClient, p, nil, nil)
+	run.step("rotateUssdAppSecret", authClient, p, nil, nil)
+	run.step("saveUssdMenuDraft", authClient, p, nil, nil)
+	run.step("publishUssdMenuDraft", authClient, p, nil, nil)
+	if status, got, _ := run.call("saveUssdMenuDraft", authClient, p, nil, nil); status != http.StatusOK {
+		t.Fatalf("a second draft: %d %v", status, got)
+	}
+	if status, got, _ := run.call("publishUssdMenuDraft", authClient, p, nil, nil); status != http.StatusOK || got["number"] != float64(2) {
+		t.Fatalf("version 2: %d %v", status, got)
+	}
+	run.step("listUssdMenuVersions", authClient, p, nil, nil)
+	p["number"] = "1"
+	run.step("getUssdMenuVersion", authClient, p, nil, nil)
+	if back := run.step("rollBackUssdMenu", authClient, p, nil, nil); back["current_version"] != float64(1) {
+		t.Fatalf("rolled back to %v", back["current_version"])
+	}
+	// --- the handset simulator (task 11.8): the sandbox client walks its
+	// menu through the API alone, then cancels a second session ---
+	sim := run.step("startUssdSimulation", authClient, p, nil, func(b map[string]any) {
+		delete(b, "code")
+		b["app_id"] = p["appId"]
+	})
+	if sim["version"] != "published v1" || sim["preview"] != false || sim["continue"] != true {
+		t.Fatalf("the simulator's first screen: %v", sim)
+	}
+	p["simulationId"] = sim["session_id"].(string)
+	run.step("sendUssdSimulationInput", authClient, p, nil, nil)
+	if status, again, _ := run.call("startUssdSimulation", authClient, p, nil, func(b map[string]any) {
+		delete(b, "code")
+		b["app_id"] = p["appId"]
+	}); status != http.StatusCreated {
+		t.Fatalf("a second simulation: %d %v", status, again)
+	} else {
+		p["simulationId"] = again["session_id"].(string)
+	}
+	if ended := run.step("cancelUssdSimulation", authClient, p, nil, nil); ended["ended_reason"] != "user_cancel" {
+		t.Fatalf("cancelled: %v", ended)
+	}
+
+	// --- a sandbox channel on the sandbox's shared code (task 11.6):
+	// listed free, claimed, pointed at the app, released ---
+	p["parent"] = "999"
+	run.step("listFreeUssdCodes", authClient, p, url.Values{"kind": {"ussd_shared_channel"}, "limit": {"2"}}, nil)
+	ussdCode := run.step("claimUssdCode", authClient, p, nil, nil)
+	if ussdCode["environment"] != "sandbox" || ussdCode["code"] != "*999*12#" {
+		t.Fatalf("a sandbox client's channel: %v", ussdCode)
+	}
+	p["codeId"] = ussdCode["id"].(string)
+	run.step("listUssdCodes", authClient, p, nil, nil)
+	run.step("getUssdCode", authClient, p, nil, nil)
+	run.step("setUssdCodeApp", authClient, p, nil, func(b map[string]any) { b["app_id"] = p["appId"] })
+	if released := run.step("releaseUssdCode", authClient, p, nil, nil); released["status"] != "released" {
+		t.Fatalf("released: %v", released)
+	}
+	// --- the USSD setup's status (task 11.7): the sandbox's USSD wallet,
+	// never charged, through the real ledger ---
+	if st := run.step("getUssdStatus", authClient, p, nil, nil); st["alert"] != "none" || st["auto_buy"] != false || st["low_balance_level"] != nil {
+		t.Fatalf("a sandbox client's USSD status: %v", st)
+	}
+
 	// A sandbox shortcode: the sandbox finds its options on its own; the
 	// client asks for more, then chooses one (task 10.4). The choice names
 	// an option that must exist, so its ID is overridden.
@@ -378,6 +456,17 @@ func TestGateway_DocsExamples_RunInTheSandbox(t *testing.T) {
 		}
 	}
 	run.step("getStatement", authSession, p, nil, nil)
+	// The wallets through the sandbox client's own token (task 11.7): its
+	// environment's only, each service wallet with its alert.
+	status, clientBals, _ := run.call("listBalances", authClient, p, nil, nil)
+	if status != http.StatusOK || len(clientBals["balances"].([]any)) == 0 {
+		t.Fatalf("a client's balances: %d %v", status, clientBals)
+	}
+	for _, b := range clientBals["balances"].([]any) {
+		if b := b.(map[string]any); b["currency"] != "XTS" || (b["type"] == "service_wallet" && b["alert"] == nil) {
+			t.Fatalf("a sandbox client sees %v", b)
+		}
+	}
 
 	// --- top-up details and the payer allowlist ---
 	stepUp(t, r, smtp, session)

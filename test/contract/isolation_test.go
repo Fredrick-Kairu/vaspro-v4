@@ -42,8 +42,29 @@ type adapterRow struct {
 	// refusals, for split: "file:TestName" for the tests that show each
 	// side refusing the other environment.
 	refusals []string
-	note     string
+	// exception lets an event-driven adapter stay in a service that opens
+	// operations to API clients, with its reason and its proof.
+	exception *exception
+	note      string
 }
+
+// exception is why an event-driven adapter may stay beside operations
+// open to API clients: a category exceptionCategories allows, and the
+// tests that prove it ("dir/file.go:TestName", from internal/<service>/).
+// The proof must show that no client operation reaches the adapter and
+// that what it calls is scoped to the environment; a missing test fails
+// the contract, so an exception can't outlive its proof.
+type exception struct {
+	category string
+	proofs   []string
+}
+
+// ownURLScoped: the adapter calls the tenant's own registered URL, and
+// only one of the session's (or the event's) environment.
+const ownURLScoped = "calls the tenant's own registered URL, scoped to the session's environment"
+
+// exceptionCategories are the reasons an exception may give.
+var exceptionCategories = []string{ownURLScoped}
 
 // adapters is every non-test file in internal/<service>/adapters.
 var adapters = map[string]map[string]adapterRow{
@@ -59,6 +80,21 @@ var adapters = map[string]map[string]adapterRow{
 		"identity.go": {kind: internal, note: "staff and step-up for the ops tickets (10.4)"},
 		"billing.go":  {kind: internal, note: "an approved code's setup fee invoice and a lapse's credit note (10.5); live only"},
 		"email.go":    {kind: split, refusals: []string{"email_test.go:TestStatusEmail_LiveOnly"}, note: "status emails (10.6): live only; sandbox applications are never emailed"},
+	},
+	"ussd": {
+		"accounts.go":  {kind: internal, note: "access checks for the apps API (11.4)"},
+		"billing.go":   {kind: internal, note: "billing's standing of a released live channel, before its owner reclaims it (11.6)"},
+		"blocked.go":   {kind: internal, note: "the blocked codes in VASPRO's own Redis (11.6)"},
+		"ledger.go":    {kind: internal, note: "a live session's hold and capture, the USSD wallet's level and status (11.7); the sandbox is never charged"},
+		"simlimits.go": {kind: internal, note: "the simulator's limits per account, in VASPRO's own Redis (11.8)"},
+		"clienturl.go": {kind: eventDriven, exception: &exception{category: ownURLScoped, proofs: []string{
+			"isolation_test.go:TestClientURLs_NoClientOperationReachesThem",
+			"app/environment_integration_test.go:TestClientURLs_EnvironmentScoped",
+			"app/environment_integration_test.go:TestClientURLs_EnvironmentScoped_Simulator",
+		}}, note: "the client's own app URL, and a menu's api_call and forward nodes' URLs (11.4), called for a gateway's step (11.5) or a simulator session (11.8), a sandbox one calling only a sandbox app's URLs (a live menu is previewed with none); a session calls only an app of its own environment"},
+		"gateway.go":      {kind: internal, note: "the VASPRO USSD gateway's format (11.2); a session's environment comes from the code dialled, never the gateway"},
+		"gateway_auth.go": {kind: internal, note: "authenticates the USSD gateway itself (11.2), not a client's key"},
+		"sessions.go":     {kind: internal, note: "live sessions in VASPRO's own Redis (11.1); each carries its environment, set from the code it reached"},
 	},
 	"billing": {
 		"accounts.go": {kind: internal, note: "access checks and an account's details for its billing profile (9.2)"},
@@ -110,7 +146,10 @@ var adapters = map[string]map[string]adapterRow{
 		"accounts.go":   {kind: internal},
 		"identity.go":   {kind: internal},
 		"clickhouse.go": {kind: internal},
-		"sender.go":     {kind: eventDriven, note: "the client's own URL; events reach only endpoints of their environment from 8.2d"},
+		"sender.go": {kind: eventDriven, exception: &exception{category: ownURLScoped, proofs: []string{
+			"api/sender_reach_test.go:TestSender_NoClientOperationReachesIt",
+			"app/environment_integration_test.go:TestEndpointEnvironment",
+		}}, note: "the client's own URL; events reach only endpoints of their environment from 8.2d"},
 	},
 }
 
@@ -123,6 +162,12 @@ var clientOperations = map[string][]string{
 	"applications.yaml": { // tasks 10.2 and 10.4
 		"chooseApplicationOption", "createApplication", "getApplication", "getApplicationForm", "listApplications",
 		"requestMoreApplicationOptions", "submitApplication", "updateApplication", "withdrawApplication",
+	},
+	"ledger.yaml": {"listBalances"}, // task 11.7: an API client reads its own environment's wallets
+	"ussd.yaml": { // tasks 11.4, 11.6, 11.7 and 11.8
+		"claimUssdCode", "createUssdApp", "getUssdApp", "getUssdCode", "getUssdMenuVersion", "getUssdStatus", "listFreeUssdCodes", "startUssdSimulation", "sendUssdSimulationInput", "cancelUssdSimulation",
+		"listUssdApps", "listUssdCodes", "listUssdMenuVersions", "publishUssdMenuDraft", "releaseUssdCode",
+		"rollBackUssdMenu", "rotateUssdAppSecret", "saveUssdMenuDraft", "setUssdCodeApp", "updateUssdApp",
 	},
 	"messaging.yaml": {
 		"cancelCampaign", "confirmRecipientUpload", "createCampaign", "createRecipientUpload",
@@ -155,6 +200,9 @@ func TestSandboxIsolation_EveryAdapterIsAccountedFor(t *testing.T) {
 			if !ok {
 				t.Errorf("internal/%s/adapters/%s isn't accounted for: say how it keeps sandbox and live apart", svc, name)
 				continue
+			}
+			for _, p := range exceptionProblems(t, svc, row) {
+				t.Errorf("%s/%s: %s", svc, name, p)
 			}
 			if row.kind == split && len(row.refusals) == 0 {
 				t.Errorf("%s/%s is split but names no refusal test", svc, name)
@@ -207,6 +255,9 @@ func TestSandboxIsolation_ClientOperationsReachOnlySplitAdapters(t *testing.T) {
 			t.Errorf("%s opens operations to API clients but its service has no row", name)
 		}
 		for file, row := range rows {
+			if row.kind == eventDriven && row.exception != nil && len(exceptionProblems(t, svc, row)) == 0 {
+				continue // its proof is checked above, and must exist
+			}
 			if row.kind != internal && row.kind != split {
 				t.Errorf("%s opens operations to API clients, so %s/%s must be split (a fake for sandbox), not %s", name, svc, file, row.kind)
 			}
@@ -241,6 +292,56 @@ func clientTokenOperations(t *testing.T, path string) []string {
 		}
 	}
 	return out
+}
+
+// exceptionProblems is what's wrong with a row's exception: only an
+// event-driven adapter may have one, its category must be allowed, and
+// each of its proofs must name a test that exists. None for a row
+// without an exception.
+func exceptionProblems(t *testing.T, svc string, row adapterRow) []string {
+	t.Helper()
+	e := row.exception
+	if e == nil {
+		return nil
+	}
+	var out []string
+	if row.kind != eventDriven {
+		out = append(out, "an exception is for an event-driven adapter only")
+	}
+	if !slices.Contains(exceptionCategories, e.category) {
+		out = append(out, "an exception's category isn't one allowed: "+e.category)
+	}
+	if len(e.proofs) == 0 {
+		out = append(out, "an exception names no proof")
+	}
+	for _, ref := range e.proofs {
+		file, test, _ := strings.Cut(ref, ":")
+		if !hasTest(t, filepath.Join("../../internal", svc, file), test) {
+			out = append(out, "its proof "+ref+" doesn't exist")
+		}
+	}
+	return out
+}
+
+// TestSandboxIsolation_ExceptionsNeedTheirProof pins exceptionProblems.
+func TestSandboxIsolation_ExceptionsNeedTheirProof(t *testing.T) {
+	proven := []string{"isolation_test.go:TestClientURLs_NoClientOperationReachesThem"}
+	for name, c := range map[string]struct {
+		row  adapterRow
+		want int
+	}{
+		"none":                       {adapterRow{kind: eventDriven}, 0},
+		"a proven exception":         {adapterRow{kind: eventDriven, exception: &exception{ownURLScoped, proven}}, 0},
+		"a proof that doesn't exist": {adapterRow{kind: eventDriven, exception: &exception{ownURLScoped, []string{"isolation_test.go:TestNothing"}}}, 1},
+		"a file that doesn't exist":  {adapterRow{kind: eventDriven, exception: &exception{ownURLScoped, []string{"nowhere_test.go:TestClientURLs_NoClientOperationReachesThem"}}}, 1},
+		"no proof":                   {adapterRow{kind: eventDriven, exception: &exception{ownURLScoped, nil}}, 1},
+		"a category not allowed":     {adapterRow{kind: eventDriven, exception: &exception{"it's fine", proven}}, 1},
+		"not event-driven":           {adapterRow{kind: dashboardOnly, exception: &exception{ownURLScoped, proven}}, 1},
+	} {
+		if got := exceptionProblems(t, "ussd", c.row); len(got) != c.want {
+			t.Errorf("%s: %v, want %d problems", name, got, c.want)
+		}
+	}
 }
 
 func hasTest(t *testing.T, path, name string) bool {

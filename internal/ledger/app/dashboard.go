@@ -54,6 +54,30 @@ type StatementLine struct {
 	TokensAfter       *decimal.Decimal
 }
 
+// ClientBalances is an API client's wallet list (task 11.7): its own
+// account only, and only its environment's wallets (sandbox: XTS).
+// Another account is ErrNotFound, as if it didn't exist.
+func (s *Service) ClientBalances(ctx context.Context, clientTenant uuid.UUID, environment string, tenant uuid.UUID) (BalancesView, error) {
+	if clientTenant != tenant || (environment != "live" && environment != "sandbox") {
+		return BalancesView{}, fmt.Errorf("%w: no account %s", ErrNotFound, tenant)
+	}
+	var resets *time.Time
+	if environment == "sandbox" {
+		resets = s.creditSandboxOnRead(ctx, tenant)
+	}
+	bals, err := s.GetBalances(ctx, &tenant)
+	if err != nil {
+		return BalancesView{}, err
+	}
+	out := BalancesView{SandboxCreditResetsAt: resets, Balances: []Balance{}}
+	for _, b := range bals {
+		if environmentOf(b.Account.Currency) == environment {
+			out.Balances = append(out.Balances, b)
+		}
+	}
+	return out, nil
+}
+
 // Statement is one page of an account's lines, newest first.
 type Statement struct {
 	AccountID  uuid.UUID

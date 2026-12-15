@@ -62,6 +62,90 @@ type Pack struct {
 	// Applications is applying for sender IDs, shortcodes and USSD codes
 	// here (task 10.0); nil when the country takes none yet.
 	Applications *Applications
+	// USSD is USSD here (task 11.0); nil when the country has none yet.
+	USSD *USSD
+}
+
+// USSD is a country's USSD rules (task 11.0, OQ-59; data model §14).
+type USSD struct {
+	// Gateways are the USSD gateways v4 takes sessions from (OQ-60), by
+	// name.
+	Gateways map[string]USSDGateway
+	// ScreenChars is the characters per screen, in GSM-7 septets;
+	// ScreenCharsUCS2 its length in UTF-16 units for a screen that isn't
+	// GSM-7.
+	ScreenChars     int
+	ScreenCharsUCS2 int
+	// BudgetMargin is kept back from each network's response budget for
+	// v4's own work; less than every budget.
+	BudgetMargin time.Duration
+	Networks     map[string]USSDNetwork
+	// LiveParentCodes are VASPRO's shared codes (OD-14), empty until
+	// confirmed; SandboxParentCodes are the simulator's.
+	LiveParentCodes    []string
+	SandboxParentCodes []string
+	// SelfServiceOpen is whether clients may take live channels and
+	// ranges: once v3's allocations are reserved (11.9).
+	SelfServiceOpen bool
+	// RangeSize is the consecutive extensions in an extension range,
+	// aligned to it (task 11.6).
+	RangeSize int
+	// ExtensionsFrom and ExtensionsTo bound the extensions self-service
+	// offers on a parent code (task 11.6).
+	ExtensionsFrom, ExtensionsTo int
+	// CooloffDays is how long a released channel or range is kept from
+	// anyone but its previous owner; ReleasedMessage what dialling it
+	// shows meanwhile.
+	CooloffDays     int
+	ReleasedMessage string
+	// SandboxCodesPerTenant caps an account's sandbox channels and ranges.
+	SandboxCodesPerTenant int
+	// The monthly fees, minor units; nil until finance sets them, which
+	// refuses live allocation.
+	SharedChannelFeeMinor  *int64
+	ExtensionRangeFeeMinor *int64
+	// FeesIncludeTax is whether those fees include VAT (task 11.6;
+	// billable_asset.activated's prices_include_tax).
+	FeesIncludeTax bool
+	// UnavailableMessage is shown when a code can't serve a session and
+	// its app has no message of its own.
+	UnavailableMessage string
+	// LowBalanceDays: warn when the wallet covers fewer days of the last
+	// 7 days' average sessions.
+	LowBalanceDays        int
+	SandboxSessionsPerDay int
+	// SandboxStepsPerMinute caps a tenant's simulator steps a minute
+	// (task 11.8): each may call a client's URL.
+	SandboxStepsPerMinute int
+}
+
+// USSDNetwork is one network's timing.
+type USSDNetwork struct {
+	// ResponseBudget is how long the gateway waits for v4's answer.
+	ResponseBudget time.Duration
+	// SessionTimeout is how long a session lives with no step.
+	SessionTimeout time.Duration
+}
+
+// USSDGateway is one gateway's view of the networks (task 11.2).
+type USSDGateway struct {
+	// Networks maps the code the gateway sends to the pack's network.
+	Networks map[string]string
+	// Unconfirmed are networks whose code isn't known yet: they map
+	// nothing.
+	Unconfirmed []string
+}
+
+// GatewayNetwork is the pack's network for the code a gateway sent.
+func (u *USSD) GatewayNetwork(gateway, code string) (string, bool) {
+	n, ok := u.Gateways[gateway].Networks[code]
+	return n, ok
+}
+
+// Network is a network's timing, if the country serves USSD on it.
+func (u *USSD) Network(code string) (USSDNetwork, bool) {
+	n, ok := u.Networks[code]
+	return n, ok
 }
 
 // Applications is a country's rules for applications (task 10.0, OQ-53).
@@ -380,6 +464,40 @@ type jsonPack struct {
 		SLA               ApplicationSLA             `json:"sla"`
 		Kinds             map[string]ApplicationKind `json:"kinds"`
 	} `json:"applications"`
+	USSD *struct {
+		Gateways map[string]struct {
+			Networks map[string]*string `json:"networks"`
+		} `json:"gateways"`
+		ScreenChars     int    `json:"screen_chars"`
+		ScreenCharsUCS2 int    `json:"screen_chars_ucs2"`
+		BudgetMargin    string `json:"budget_margin"`
+		Networks        map[string]struct {
+			ResponseBudget string `json:"response_budget"`
+			SessionTimeout string `json:"session_timeout"`
+		} `json:"networks"`
+		SharedCodes struct {
+			Live            []string `json:"live"`
+			Sandbox         []string `json:"sandbox"`
+			SelfServiceOpen bool     `json:"self_service_open"`
+			RangeSize       int      `json:"range_size"`
+			Extensions      struct {
+				From int `json:"from"`
+				To   int `json:"to"`
+			} `json:"extensions"`
+			CooloffDays           int `json:"cooloff_days"`
+			SandboxCodesPerTenant int `json:"sandbox_codes_per_tenant"`
+		} `json:"shared_codes"`
+		Fees struct {
+			SharedChannelMinor  *int64 `json:"shared_channel_minor"`
+			ExtensionRangeMinor *int64 `json:"extension_range_minor"`
+			PricesIncludeTax    bool   `json:"prices_include_tax"`
+		} `json:"fees"`
+		UnavailableMessage    string `json:"unavailable_message"`
+		ReleasedMessage       string `json:"released_message"`
+		LowBalanceDays        int    `json:"low_balance_days"`
+		SandboxSessionsPerDay int    `json:"sandbox_sessions_per_day"`
+		SandboxStepsPerMinute int    `json:"sandbox_steps_per_minute"`
+	} `json:"ussd"`
 	RateCards []struct {
 		Service        string `json:"service"`
 		Operator       string `json:"operator"`
@@ -508,7 +626,12 @@ func Parse(schemaJSON, packYAML []byte) (*Pack, error) {
 	if err != nil {
 		return nil, err
 	}
+	ussd, err := parseUSSD(jp)
+	if err != nil {
+		return nil, err
+	}
 	return &Pack{
+		USSD:         ussd,
 		Applications: applications,
 		Billing:      billing,
 		Cards:        cards,
@@ -723,6 +846,109 @@ func parseApplications(jp jsonPack) (*Applications, error) {
 		PaymentWindowDays: a.PaymentWindowDays, RenewalNoticeDays: a.RenewalNoticeDays,
 		SLA: a.SLA, Kinds: a.Kinds,
 	}, nil
+}
+
+// parseUSSD checks what the schema can't: each budget below its
+// network's timeout and above the margin, no parent code both live and
+// in the sandbox, self-service only with a live code, and a USSD rate
+// card for each network.
+func parseUSSD(jp jsonPack) (*USSD, error) {
+	u := jp.USSD
+	if u == nil {
+		return nil, nil
+	}
+	margin, err := time.ParseDuration(u.BudgetMargin)
+	if err != nil || margin <= 0 {
+		return nil, fmt.Errorf("packs: ussd budget_margin %q must be more than 0", u.BudgetMargin)
+	}
+	rated := map[string]bool{}
+	for _, rc := range jp.RateCards {
+		if rc.Service == "ussd" {
+			rated[rc.Operator] = true
+		}
+	}
+	networks := make(map[string]USSDNetwork, len(u.Networks))
+	for code, n := range u.Networks {
+		budget, err := time.ParseDuration(n.ResponseBudget)
+		if err != nil {
+			return nil, fmt.Errorf("packs: ussd %s response_budget %q: %w", code, n.ResponseBudget, err)
+		}
+		timeout, err := time.ParseDuration(n.SessionTimeout)
+		if err != nil {
+			return nil, fmt.Errorf("packs: ussd %s session_timeout %q: %w", code, n.SessionTimeout, err)
+		}
+		if budget >= timeout {
+			return nil, fmt.Errorf("packs: ussd %s's response budget %s isn't shorter than its session timeout %s", code, budget, timeout)
+		}
+		if margin >= budget {
+			return nil, fmt.Errorf("packs: ussd budget_margin %s leaves nothing of %s's response budget %s", margin, code, budget)
+		}
+		if !rated[code] {
+			return nil, fmt.Errorf("packs: ussd network %s has no rate card for service ussd", code)
+		}
+		networks[code] = USSDNetwork{ResponseBudget: budget, SessionTimeout: timeout}
+	}
+	if u.ScreenCharsUCS2 >= u.ScreenChars {
+		return nil, fmt.Errorf("packs: ussd screen_chars_ucs2 %d isn't less than screen_chars %d", u.ScreenCharsUCS2, u.ScreenChars)
+	}
+	gateways, err := parseUSSDGateways(u.Gateways, networks)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range u.SharedCodes.Live {
+		if slices.Contains(u.SharedCodes.Sandbox, c) {
+			return nil, fmt.Errorf("packs: ussd parent code %s is both live and the sandbox's", c)
+		}
+	}
+	if u.SharedCodes.SelfServiceOpen && len(u.SharedCodes.Live) == 0 {
+		return nil, fmt.Errorf("packs: ussd self-service is open with no live parent code")
+	}
+	if ext := u.SharedCodes.Extensions; roundUp(ext.From, u.SharedCodes.RangeSize)+u.SharedCodes.RangeSize-1 > ext.To {
+		return nil, fmt.Errorf("packs: ussd extensions %d to %d hold no aligned range of %d", ext.From, ext.To, u.SharedCodes.RangeSize)
+	}
+	return &USSD{
+		Gateways: gateways, ScreenChars: u.ScreenChars, ScreenCharsUCS2: u.ScreenCharsUCS2, BudgetMargin: margin, Networks: networks,
+		LiveParentCodes: u.SharedCodes.Live, SandboxParentCodes: u.SharedCodes.Sandbox,
+		SelfServiceOpen: u.SharedCodes.SelfServiceOpen, RangeSize: u.SharedCodes.RangeSize,
+		ExtensionsFrom: u.SharedCodes.Extensions.From, ExtensionsTo: u.SharedCodes.Extensions.To,
+		CooloffDays: u.SharedCodes.CooloffDays, ReleasedMessage: u.ReleasedMessage,
+		SandboxCodesPerTenant: u.SharedCodes.SandboxCodesPerTenant,
+		SharedChannelFeeMinor: u.Fees.SharedChannelMinor, ExtensionRangeFeeMinor: u.Fees.ExtensionRangeMinor,
+		FeesIncludeTax:     u.Fees.PricesIncludeTax,
+		UnavailableMessage: u.UnavailableMessage, LowBalanceDays: u.LowBalanceDays,
+		SandboxSessionsPerDay: u.SandboxSessionsPerDay, SandboxStepsPerMinute: u.SandboxStepsPerMinute,
+	}, nil
+}
+
+// roundUp is n rounded up to a multiple of m.
+func roundUp(n, m int) int { return (n + m - 1) / m * m }
+
+// parseUSSDGateways checks each gateway's network codes: a code names a
+// network the block serves, and one network only; a null code is a
+// placeholder.
+func parseUSSDGateways(in map[string]struct {
+	Networks map[string]*string `json:"networks"`
+}, served map[string]USSDNetwork) (map[string]USSDGateway, error) {
+	out := make(map[string]USSDGateway, len(in))
+	for name, g := range in {
+		gw := USSDGateway{Networks: map[string]string{}}
+		for network, code := range g.Networks {
+			if code == nil {
+				gw.Unconfirmed = append(gw.Unconfirmed, network)
+				continue
+			}
+			if _, ok := served[network]; !ok {
+				return nil, fmt.Errorf("packs: ussd gateway %s has a code for %s, a network the block doesn't serve", name, network)
+			}
+			if other, dup := gw.Networks[*code]; dup {
+				return nil, fmt.Errorf("packs: ussd gateway %s gives code %s to both %s and %s", name, *code, other, network)
+			}
+			gw.Networks[*code] = network
+		}
+		slices.Sort(gw.Unconfirmed)
+		out[name] = gw
+	}
+	return out, nil
 }
 
 // parseCards checks what the schema can't: each provider once, its rail

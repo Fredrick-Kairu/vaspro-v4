@@ -182,6 +182,7 @@ type LedgerHold struct {
 	CapturedTokens pgtype.Numeric     `json:"captured_tokens"`
 	CapturedEvents pgtype.Int8        `json:"captured_events"`
 	UsageBatchID   pgtype.UUID        `json:"usage_batch_id"`
+	CapturedLate   bool               `json:"captured_late"`
 }
 
 type LedgerIdempotencyKey struct {
@@ -317,6 +318,35 @@ type LedgerTransaction struct {
 	PostedAt       time.Time     `json:"posted_at"`
 }
 
+type LedgerUncollectedCharge struct {
+	ID            uuid.UUID          `json:"id"`
+	TenantID      uuid.UUID          `json:"tenant_id"`
+	AccountID     uuid.UUID          `json:"account_id"`
+	HoldID        uuid.UUID          `json:"hold_id"`
+	Tokens        pgtype.Numeric     `json:"tokens"`
+	Events        int64              `json:"events"`
+	Status        string             `json:"status"`
+	CreatedAt     time.Time          `json:"created_at"`
+	CollectedAt   pgtype.Timestamptz `json:"collected_at"`
+	RequestedBy   pgtype.UUID        `json:"requested_by"`
+	RequestReason pgtype.Text        `json:"request_reason"`
+	RequestedAt   pgtype.Timestamptz `json:"requested_at"`
+	DecidedBy     pgtype.UUID        `json:"decided_by"`
+	DecidedAt     pgtype.Timestamptz `json:"decided_at"`
+}
+
+type LedgerUncollectedChargeChange struct {
+	ID         uuid.UUID   `json:"id"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	ChargeID   uuid.UUID   `json:"charge_id"`
+	Change     string      `json:"change"`
+	FromStatus pgtype.Text `json:"from_status"`
+	ToStatus   string      `json:"to_status"`
+	Actor      pgtype.UUID `json:"actor"`
+	Reason     pgtype.Text `json:"reason"`
+	At         time.Time   `json:"at"`
+}
+
 type LedgerUsageBatch struct {
 	ID            uuid.UUID      `json:"id"`
 	TenantID      uuid.UUID      `json:"tenant_id"`
@@ -326,4 +356,16 @@ type LedgerUsageBatch struct {
 	Events        int64          `json:"events"`
 	Tokens        pgtype.Numeric `json:"tokens"`
 	TransactionID pgtype.UUID    `json:"transaction_id"`
+}
+
+type LedgerWalletAlert struct {
+	AccountID   uuid.UUID          `json:"account_id"`
+	TenantID    uuid.UUID          `json:"tenant_id"`
+	LevelTokens pgtype.Numeric     `json:"level_tokens"`
+	LevelSetBy  pgtype.Text        `json:"level_set_by"`
+	LevelSetAt  pgtype.Timestamptz `json:"level_set_at"`
+	State       string             `json:"state"`
+	LowArmed    bool               `json:"low_armed"`
+	LastLowAt   pgtype.Timestamptz `json:"last_low_at"`
+	LastEmptyAt pgtype.Timestamptz `json:"last_empty_at"`
 }

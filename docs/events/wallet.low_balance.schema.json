@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/wallet.low_balance.schema.json",
+  "title": "wallet.low_balance",
+  "x-vaspro-webhook": true,
+  "description": "Published by the ledger when a service wallet's available tokens fall below its low-balance level (data model §5, task 11.7): once on the crossing, and again only after they've risen back above the level, at most once an hour per wallet. A level is set by the system (USSD: N days of the last 7 days' average use) or, later, by the client; sandbox wallets have none. Billing emails the billing address and the account's admins (live only). Token quantities are decimal strings. This is the envelope's data field.",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "environment",
+    "account_id",
+    "service_code",
+    "currency",
+    "tokens_available",
+    "at",
+    "level_tokens"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "live",
+        "sandbox"
+      ],
+      "description": "sandbox for a sandbox wallet (XTS), live otherwise: webhooks sends it only to endpoints of this environment."
+    },
+    "account_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The service wallet."
+    },
+    "service_code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "tokens_available": {
+      "type": "string",
+      "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$",
+      "description": "The wallet's tokens left beyond those held, when the event was written."
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "level_tokens": {
+      "type": "string",
+      "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$",
+      "description": "The wallet's low-balance level, which available just fell below."
+    }
+  },
+  "additionalProperties": false
+}

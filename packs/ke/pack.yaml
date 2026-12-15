@@ -83,6 +83,19 @@ rate_cards:
   - service: sms
     tokens_per_event: "1"
     effective_from: "2026-01-01"
+  # USSD, per session per network (task 11.0, OQ-59): pending finance.
+  - service: ussd
+    operator: SAFARICOM
+    tokens_per_event: "1"
+    effective_from: "2026-01-01"
+  - service: ussd
+    operator: AIRTEL_KE
+    tokens_per_event: "1"
+    effective_from: "2026-01-01"
+  - service: ussd
+    operator: TELKOM_KE
+    tokens_per_event: "1"
+    effective_from: "2026-01-01"
 
 # Business verification (task 2.7): profiles are checked against the
 # Business Registration Service, by staff until a registry integration
@@ -197,6 +210,50 @@ applications:
     ussd_code:
       networks: [SAFARICOM, AIRTEL_KE, TELKOM_KE]
       required_documents: [incorporation_cert]
+
+# USSD (task 11.0, OQ-59; data model §14). PENDING OPS' AND FINANCE'S
+# CONFIRMATION: the budgets, timeouts, range size, fees and parent codes
+# are placeholders. VASPRO's live shared codes stay empty until confirmed
+# (OD-14; 309, from v3's config, is a candidate); self-service opens once
+# v3's allocations are reserved (11.9). Fees are monthly, null until
+# finance sets them (live allocation is refused until then).
+ussd:
+  # Each gateway's network codes (task 11.2): provisional MCC-MNC codes
+  # until OQ-60's captures show what the gateway sends. A network whose
+  # code is null is a placeholder and maps nothing.
+  gateways:
+    vaspro:
+      networks:
+        SAFARICOM: "63902"
+        AIRTEL_KE: "63903"
+        TELKOM_KE: "63907"
+        EQUITEL: null # code to confirm from captures
+  screen_chars: 182
+  # A screen that isn't GSM-7 travels as UCS-2: its UTF-16 units
+  # (placeholder until OQ-60's captures).
+  screen_chars_ucs2: 80
+  budget_margin: "500ms"
+  networks:
+    SAFARICOM: {response_budget: "5s", session_timeout: "180s"}
+    AIRTEL_KE: {response_budget: "5s", session_timeout: "180s"}
+    TELKOM_KE: {response_budget: "5s", session_timeout: "180s"}
+  shared_codes:
+    live: []
+    sandbox: ["999"]
+    self_service_open: false
+    range_size: 10                   # aligned blocks: *309*20# to *309*29# (task 11.6)
+    extensions: {from: 10, to: 999}  # the pool on each parent code; PENDING OPS
+    cooloff_days: 30                 # a released channel kept from anyone but its previous owner
+    sandbox_codes_per_tenant: 5
+  fees:
+    shared_channel_minor: null
+    extension_range_minor: null
+    prices_include_tax: false        # PENDING FINANCE, with the fees
+  unavailable_message: "This service is not available right now. Please try again later."
+  released_message: "This service is no longer available."
+  low_balance_days: 3
+  sandbox_sessions_per_day: 200
+  sandbox_steps_per_minute: 60
 
 # Billing and invoicing (task 9.0, OQ-45). PENDING FINANCE CONFIRMATION:
 # the payment terms, the dunning schedule and the prefixes are defaults.

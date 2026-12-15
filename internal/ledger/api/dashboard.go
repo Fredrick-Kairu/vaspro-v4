@@ -17,7 +17,13 @@ import (
 // the access check answers it as not found.
 
 func (h *Handlers) ListBalances(ctx context.Context, request ListBalancesRequestObject) (ListBalancesResponseObject, error) {
-	v, err := h.app.TenantBalances(ctx, callerFromContext(ctx), parseOrNil(request.TenantId))
+	var v app.BalancesView
+	var err error
+	if c, ok := clientFromContext(ctx); ok { // an API client's token (task 11.7)
+		v, err = h.app.ClientBalances(ctx, c.tenant, c.environment, parseOrNil(request.TenantId))
+	} else {
+		v, err = h.app.TenantBalances(ctx, callerFromContext(ctx), parseOrNil(request.TenantId))
+	}
 	if err != nil {
 		return nil, toProblem(err)
 	}
@@ -170,6 +176,9 @@ func balanceResponse(b app.Balance) Balance {
 		out.TokensRemaining = decimalString(&b.TokensRemaining)
 		out.HeldTokens = decimalString(&b.HeldTokens)
 		out.TokensAvailable = decimalString(&b.TokensAvailable)
+		alert := BalanceAlert(b.Alert)
+		out.Alert = &alert
+		out.LowBalanceLevel = decimalString(b.LowBalanceLevel)
 	}
 	return out
 }

@@ -127,7 +127,7 @@ func (s *Service) expireHold(ctx context.Context, tenant uuid.UUID, referenceTyp
 			return err
 		}
 		expired = true
-		return nil
+		return s.reviewAlert(ctx, tx, acct, domain.AlertRaised)
 	})
 	return expired, err
 }
