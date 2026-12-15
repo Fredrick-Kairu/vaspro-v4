@@ -137,7 +137,7 @@ func TestAccountTypes_MatchDomain(t *testing.T) {
 }
 
 // TestRowLevelSecurity_TenantOwnedTables runs the canonical RLS check
-// (data model §1) over the five tables with tenant_id NOT NULL.
+// (data model §1) over the tables with tenant_id NOT NULL.
 func TestRowLevelSecurity_TenantOwnedTables(t *testing.T) {
 	db := newLedgerDB(t)
 	price := listPrice(t, db, "0")
@@ -190,6 +190,28 @@ func TestRowLevelSecurity_TenantOwnedTables(t *testing.T) {
 			_, err = tx.Exec(ctx, `
 				INSERT INTO reversals (id, tenant_id, original_transaction_id, amount_minor, reason, status, requested_by, kind, currency)
 				VALUES ($1, $2, $3, 80000, 'chargeback', 'requested', $4, 'chargeback', 'KES')`, uuid.New(), tenant, txn, uuid.New())
+			return err
+		}},
+		{"wallet_alerts", func(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) error { // task 11.7
+			wallet, _, err := fundedServiceWallet(ctx, tx, tenant, 80000)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `INSERT INTO wallet_alerts (account_id, tenant_id, state) VALUES ($1, $2, 'empty')`, wallet, tenant)
+			return err
+		}},
+		{"uncollected_charges", func(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) error {
+			_, err := uncollectedCharge(ctx, tx, tenant)
+			return err
+		}},
+		{"uncollected_charge_changes", func(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) error {
+			charge, err := uncollectedCharge(ctx, tx, tenant)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `
+				INSERT INTO uncollected_charge_changes (id, tenant_id, charge_id, change, to_status, at)
+				VALUES ($1, $2, $3, 'recorded', 'open', now())`, uuid.New(), tenant, charge)
 			return err
 		}},
 	}

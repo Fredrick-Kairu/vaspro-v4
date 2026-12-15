@@ -56,6 +56,9 @@ func (s *Service) PlaceHold(ctx context.Context, req HoldRequest) (HoldResult, e
 			err = fmt.Errorf("%w: hold reference already in use", ErrIdempotencyConflict)
 		}
 	}
+	if errors.Is(err, ErrInsufficientTokens) {
+		s.noteEmpty(ctx, req) // the client hears of it (task 11.7)
+	}
 	return res, s.guardError(err)
 }
 
@@ -198,6 +201,9 @@ func (s *Service) placeHoldInTx(ctx context.Context, tx pgx.Tx, req HoldRequest)
 	if err != nil {
 		return HoldResult{}, fmt.Errorf("app: raising held: %w", err)
 	}
+	if err := s.reviewAlert(ctx, tx, acct, domain.AlertLowered); err != nil {
+		return HoldResult{}, err
+	}
 	return HoldResult{Hold: holdView(hold), AutoBuy: bought}, nil
 }
 
@@ -246,6 +252,9 @@ func (s *Service) captureInTx(ctx context.Context, tx pgx.Tx, req CaptureRequest
 		return HoldResult{}, err
 	}
 	tokenHold := hold.Tokens.Valid
+	if tokenHold && posting == nil && hold.Status == string(domain.HoldExpired) {
+		return s.captureExpiredInTx(ctx, tx, hold, acct, req) // task 11.7
+	}
 	used := req.CapturedMinor
 	events := req.Events
 	switch {
@@ -278,7 +287,7 @@ func (s *Service) captureInTx(ctx context.Context, tx pgx.Tx, req CaptureRequest
 			return HoldResult{}, fmt.Errorf("%w: already captured for %d events", domain.ErrHoldState, hold.CapturedEvents.Int64)
 		}
 		if posting == nil {
-			return HoldResult{Hold: view, Replayed: true}, nil
+			return HoldResult{Hold: view, Replayed: true, Outcome: captureOutcome(hold)}, nil
 		}
 		// The hold looks captured with a posting; that posting must exist
 		// under this key, or this would be a plain capture settled later.
@@ -296,7 +305,7 @@ func (s *Service) captureInTx(ctx context.Context, tx pgx.Tx, req CaptureRequest
 			return HoldResult{}, err
 		}
 		view.TransactionID = &r.TransactionID
-		return HoldResult{Hold: view, Replayed: true}, nil
+		return HoldResult{Hold: view, Replayed: true, Outcome: OutcomeCaptured}, nil
 	}
 
 	toLock := []uuid.UUID{acct.ID}
@@ -331,6 +340,9 @@ func (s *Service) captureInTx(ctx context.Context, tx pgx.Tx, req CaptureRequest
 	if err != nil {
 		return HoldResult{}, err
 	}
+	if err := s.reviewAlert(ctx, tx, acct, domain.AlertRaised); err != nil { // what's unused is free again
+		return HoldResult{}, err
+	}
 
 	view := holdView(hold)
 	if posting != nil {
@@ -346,7 +358,15 @@ func (s *Service) captureInTx(ctx context.Context, tx pgx.Tx, req CaptureRequest
 		}
 		view.TransactionID = &r.TransactionID
 	}
-	return HoldResult{Hold: view}, nil
+	return HoldResult{Hold: view, Outcome: OutcomeCaptured}, nil
+}
+
+// captureOutcome is a captured hold's outcome, for a repeat.
+func captureOutcome(h store.LedgerHold) string {
+	if h.CapturedLate {
+		return OutcomeCapturedLate
+	}
+	return OutcomeCaptured
 }
 
 // ReleaseHold gives an active hold's whole amount back. Releasing a
@@ -378,7 +398,7 @@ func (s *Service) ReleaseHold(ctx context.Context, tenant uuid.UUID, referenceTy
 			return err
 		}
 		res = HoldResult{Hold: holdView(hold)}
-		return nil
+		return s.reviewAlert(ctx, tx, acct, domain.AlertRaised)
 	})
 	return res, s.guardError(err)
 }

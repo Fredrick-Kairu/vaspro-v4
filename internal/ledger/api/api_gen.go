@@ -16,6 +16,27 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for BalanceAlert.
+const (
+	Empty      BalanceAlert = "empty"
+	LowBalance BalanceAlert = "low_balance"
+	None       BalanceAlert = "none"
+)
+
+// Valid indicates whether the value is a known member of the BalanceAlert enum.
+func (e BalanceAlert) Valid() bool {
+	switch e {
+	case Empty:
+		return true
+	case LowBalance:
+		return true
+	case None:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BalanceType.
 const (
 	Bonus               BalanceType = "bonus"
@@ -190,6 +211,60 @@ func (e TokenQuoteSource) Valid() bool {
 	}
 }
 
+// Defines values for UncollectedChangeChange.
+const (
+	UncollectedChangeChangeCollected         UncollectedChangeChange = "collected"
+	UncollectedChangeChangeRecorded          UncollectedChangeChange = "recorded"
+	UncollectedChangeChangeWriteOffRejected  UncollectedChangeChange = "write_off_rejected"
+	UncollectedChangeChangeWriteOffRequested UncollectedChangeChange = "write_off_requested"
+	UncollectedChangeChangeWriteOffVoided    UncollectedChangeChange = "write_off_voided"
+	UncollectedChangeChangeWrittenOff        UncollectedChangeChange = "written_off"
+)
+
+// Valid indicates whether the value is a known member of the UncollectedChangeChange enum.
+func (e UncollectedChangeChange) Valid() bool {
+	switch e {
+	case UncollectedChangeChangeCollected:
+		return true
+	case UncollectedChangeChangeRecorded:
+		return true
+	case UncollectedChangeChangeWriteOffRejected:
+		return true
+	case UncollectedChangeChangeWriteOffRequested:
+		return true
+	case UncollectedChangeChangeWriteOffVoided:
+		return true
+	case UncollectedChangeChangeWrittenOff:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UncollectedChargeStatus.
+const (
+	UncollectedChargeStatusCollected         UncollectedChargeStatus = "collected"
+	UncollectedChargeStatusOpen              UncollectedChargeStatus = "open"
+	UncollectedChargeStatusWriteOffRequested UncollectedChargeStatus = "write_off_requested"
+	UncollectedChargeStatusWrittenOff        UncollectedChargeStatus = "written_off"
+)
+
+// Valid indicates whether the value is a known member of the UncollectedChargeStatus enum.
+func (e UncollectedChargeStatus) Valid() bool {
+	switch e {
+	case UncollectedChargeStatusCollected:
+		return true
+	case UncollectedChargeStatusOpen:
+		return true
+	case UncollectedChargeStatusWriteOffRequested:
+		return true
+	case UncollectedChargeStatusWrittenOff:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListTokenPricesParamsStatus.
 const (
 	ListTokenPricesParamsStatusActive          ListTokenPricesParamsStatus = "active"
@@ -236,12 +311,18 @@ type AutoBuyRuleRequest struct {
 
 // Balance defines model for Balance.
 type Balance struct {
-	AccountId       string  `json:"account_id"`
-	AvailableMinor  int64   `json:"available_minor"`
-	BalanceMinor    int64   `json:"balance_minor"`
-	Currency        string  `json:"currency"`
-	HeldMinor       int64   `json:"held_minor"`
-	HeldTokens      *string `json:"held_tokens,omitempty"`
+	AccountId string `json:"account_id"`
+
+	// Alert Service wallets only: low_balance once the tokens available fall below the wallet's low-balance level, empty when they reach 0 or a hold was refused for tokens; for the dashboard's banner. wallet.low_balance and wallet.empty go to webhooks at the same moments.
+	Alert          *BalanceAlert `json:"alert,omitempty"`
+	AvailableMinor int64         `json:"available_minor"`
+	BalanceMinor   int64         `json:"balance_minor"`
+	Currency       string        `json:"currency"`
+	HeldMinor      int64         `json:"held_minor"`
+	HeldTokens     *string       `json:"held_tokens,omitempty"`
+
+	// LowBalanceLevel Service wallets only, a decimal; absent when none is set.
+	LowBalanceLevel *string `json:"low_balance_level,omitempty"`
 	ServiceCode     *string `json:"service_code,omitempty"`
 	Status          string  `json:"status"`
 	TokensAvailable *string `json:"tokens_available,omitempty"`
@@ -250,6 +331,9 @@ type Balance struct {
 	TokensRemaining *string     `json:"tokens_remaining,omitempty"`
 	Type            BalanceType `json:"type"`
 }
+
+// BalanceAlert Service wallets only: low_balance once the tokens available fall below the wallet's low-balance level, empty when they reach 0 or a hold was refused for tokens; for the dashboard's banner. wallet.low_balance and wallet.empty go to webhooks at the same moments.
+type BalanceAlert string
 
 // BalanceType defines model for Balance.Type.
 type BalanceType string
@@ -513,6 +597,60 @@ type TokenQuote struct {
 // TokenQuoteSource defines model for TokenQuote.Source.
 type TokenQuoteSource string
 
+// UncollectedChange defines model for UncollectedChange.
+type UncollectedChange struct {
+	// Actor The staff member; absent for the ledger's own changes.
+	Actor  *string                 `json:"actor,omitempty"`
+	At     time.Time               `json:"at"`
+	Change UncollectedChangeChange `json:"change"`
+	From   *string                 `json:"from,omitempty"`
+	Reason *string                 `json:"reason,omitempty"`
+	To     string                  `json:"to"`
+}
+
+// UncollectedChangeChange defines model for UncollectedChange.Change.
+type UncollectedChangeChange string
+
+// UncollectedCharge defines model for UncollectedCharge.
+type UncollectedCharge struct {
+	// AccountId The service wallet.
+	AccountId string `json:"account_id"`
+
+	// Changes Its audit trail, oldest first, when read after a decision.
+	Changes     *[]UncollectedChange `json:"changes,omitempty"`
+	CollectedAt *time.Time           `json:"collected_at,omitempty"`
+	CreatedAt   time.Time            `json:"created_at"`
+	DecidedAt   *time.Time           `json:"decided_at,omitempty"`
+	DecidedBy   *string              `json:"decided_by,omitempty"`
+	Events      int64                `json:"events"`
+
+	// HoldId The expired token hold the charge is for.
+	HoldId        string                  `json:"hold_id"`
+	Id            string                  `json:"id"`
+	RequestReason *string                 `json:"request_reason,omitempty"`
+	RequestedBy   *string                 `json:"requested_by,omitempty"`
+	Status        UncollectedChargeStatus `json:"status"`
+	TenantId      string                  `json:"tenant_id"`
+	Tokens        string                  `json:"tokens"`
+}
+
+// UncollectedChargeList defines model for UncollectedChargeList.
+type UncollectedChargeList struct {
+	Charges    []UncollectedCharge `json:"charges"`
+	NextCursor *string             `json:"next_cursor,omitempty"`
+}
+
+// UncollectedChargeStatus defines model for UncollectedChargeStatus.
+type UncollectedChargeStatus string
+
+// WriteOffReason defines model for WriteOffReason.
+type WriteOffReason struct {
+	Reason string `json:"reason"`
+}
+
+// ChargeID defines model for ChargeID.
+type ChargeID = string
+
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
 
@@ -587,6 +725,32 @@ type WithdrawTokenPriceParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListUncollectedChargesParams defines parameters for ListUncollectedCharges.
+type ListUncollectedChargesParams struct {
+	TenantId *string                  `form:"tenant_id,omitempty" json:"tenant_id,omitempty"`
+	Status   *UncollectedChargeStatus `form:"status,omitempty" json:"status,omitempty"`
+	Cursor   *string                  `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit    *int                     `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// RequestWriteOffParams defines parameters for RequestWriteOff.
+type RequestWriteOffParams struct {
+	// IdempotencyKey Required on every write.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ApproveWriteOffParams defines parameters for ApproveWriteOff.
+type ApproveWriteOffParams struct {
+	// IdempotencyKey Required on every write.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// RejectWriteOffParams defines parameters for RejectWriteOff.
+type RejectWriteOffParams struct {
+	// IdempotencyKey Required on every write.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // GetStatementParams defines parameters for GetStatement.
 type GetStatementParams struct {
 	From   *time.Time `form:"from,omitempty" json:"from,omitempty"`
@@ -628,6 +792,12 @@ type RejectReversalJSONRequestBody = ReversalRejectRequest
 // CreateTokenPriceJSONRequestBody defines body for CreateTokenPrice for application/json ContentType.
 type CreateTokenPriceJSONRequestBody = TokenPriceCreateRequest
 
+// RequestWriteOffJSONRequestBody defines body for RequestWriteOff for application/json ContentType.
+type RequestWriteOffJSONRequestBody = WriteOffReason
+
+// RejectWriteOffJSONRequestBody defines body for RejectWriteOff for application/json ContentType.
+type RejectWriteOffJSONRequestBody = WriteOffReason
+
 // SetTenantAutoBuyRuleJSONRequestBody defines body for SetTenantAutoBuyRule for application/json ContentType.
 type SetTenantAutoBuyRuleJSONRequestBody = AutoBuyRuleRequest
 
@@ -666,6 +836,18 @@ type ServerInterface interface {
 	// WithdrawTokenPrice Withdraw a pending or active token price (staff only, step-up)
 	// (POST /v1/ledger/staff/token-prices/{priceId}/withdrawal)
 	WithdrawTokenPrice(w http.ResponseWriter, r *http.Request, priceId PriceID, params WithdrawTokenPriceParams)
+	// ListUncollectedCharges Uncollected charges across clients (staff only)
+	// (GET /v1/ledger/staff/uncollected-charges)
+	ListUncollectedCharges(w http.ResponseWriter, r *http.Request, params ListUncollectedChargesParams)
+	// RequestWriteOff Ask to write off an open uncollected charge (staff only, step-up)
+	// (POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off)
+	RequestWriteOff(w http.ResponseWriter, r *http.Request, chargeId ChargeID, params RequestWriteOffParams)
+	// ApproveWriteOff Write off an uncollected charge (staff only, step-up)
+	// (POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off/approval)
+	ApproveWriteOff(w http.ResponseWriter, r *http.Request, chargeId ChargeID, params ApproveWriteOffParams)
+	// RejectWriteOff Refuse a requested write-off (staff only, step-up)
+	// (POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off/rejection)
+	RejectWriteOff(w http.ResponseWriter, r *http.Request, chargeId ChargeID, params RejectWriteOffParams)
 	// GetStatement One wallet's statement, newest first
 	// (GET /v1/ledger/tenants/{tenantId}/accounts/{accountId}/statement)
 	GetStatement(w http.ResponseWriter, r *http.Request, tenantId TenantID, accountId string, params GetStatementParams)
@@ -750,6 +932,30 @@ func (_ Unimplemented) ApproveTokenPrice(w http.ResponseWriter, r *http.Request,
 // WithdrawTokenPrice Withdraw a pending or active token price (staff only, step-up)
 // (POST /v1/ledger/staff/token-prices/{priceId}/withdrawal)
 func (_ Unimplemented) WithdrawTokenPrice(w http.ResponseWriter, r *http.Request, priceId PriceID, params WithdrawTokenPriceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListUncollectedCharges Uncollected charges across clients (staff only)
+// (GET /v1/ledger/staff/uncollected-charges)
+func (_ Unimplemented) ListUncollectedCharges(w http.ResponseWriter, r *http.Request, params ListUncollectedChargesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RequestWriteOff Ask to write off an open uncollected charge (staff only, step-up)
+// (POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off)
+func (_ Unimplemented) RequestWriteOff(w http.ResponseWriter, r *http.Request, chargeId ChargeID, params RequestWriteOffParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ApproveWriteOff Write off an uncollected charge (staff only, step-up)
+// (POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off/approval)
+func (_ Unimplemented) ApproveWriteOff(w http.ResponseWriter, r *http.Request, chargeId ChargeID, params ApproveWriteOffParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RejectWriteOff Refuse a requested write-off (staff only, step-up)
+// (POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off/rejection)
+func (_ Unimplemented) RejectWriteOff(w http.ResponseWriter, r *http.Request, chargeId ChargeID, params RejectWriteOffParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1338,6 +1544,240 @@ func (siw *ServerInterfaceWrapper) WithdrawTokenPrice(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListUncollectedCharges operation middleware
+func (siw *ServerInterfaceWrapper) ListUncollectedCharges(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListUncollectedChargesParams
+
+	// ------------- Optional query parameter "tenant_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tenant_id", r.URL.Query(), &params.TenantId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tenant_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tenant_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUncollectedCharges(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RequestWriteOff operation middleware
+func (siw *ServerInterfaceWrapper) RequestWriteOff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RequestWriteOffParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestWriteOff(w, r, chargeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveWriteOff operation middleware
+func (siw *ServerInterfaceWrapper) ApproveWriteOff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ApproveWriteOffParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveWriteOff(w, r, chargeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RejectWriteOff operation middleware
+func (siw *ServerInterfaceWrapper) RejectWriteOff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RejectWriteOffParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RejectWriteOff(w, r, chargeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetStatement operation middleware
 func (siw *ServerInterfaceWrapper) GetStatement(w http.ResponseWriter, r *http.Request) {
 
@@ -1839,6 +2279,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/v1/ledger/staff/reversals/{reversalId}/rejection", wrapper.RejectReversal)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/ledger/staff/uncollected-charges", wrapper.ListUncollectedCharges)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/ledger/staff/uncollected-charges/{chargeId}/write-off", wrapper.RequestWriteOff)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/ledger/staff/uncollected-charges/{chargeId}/write-off/approval", wrapper.ApproveWriteOff)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/ledger/staff/uncollected-charges/{chargeId}/write-off/rejection", wrapper.RejectWriteOff)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/v1/ledger/tenants/{tenantId}/balances", wrapper.ListBalances)
@@ -2848,6 +3300,413 @@ func (response WithdrawTokenPricedefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ListUncollectedChargesRequestObject struct {
+	Params ListUncollectedChargesParams
+}
+
+type ListUncollectedChargesResponseObject interface {
+	VisitListUncollectedChargesResponse(w http.ResponseWriter) error
+}
+
+type ListUncollectedCharges200JSONResponse UncollectedChargeList
+
+func (response ListUncollectedCharges200JSONResponse) VisitListUncollectedChargesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUncollectedCharges400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListUncollectedCharges400ApplicationProblemPlusJSONResponse) VisitListUncollectedChargesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUncollectedCharges401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListUncollectedCharges401ApplicationProblemPlusJSONResponse) VisitListUncollectedChargesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUncollectedCharges403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListUncollectedCharges403ApplicationProblemPlusJSONResponse) VisitListUncollectedChargesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUncollectedChargesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListUncollectedChargesdefaultApplicationProblemPlusJSONResponse) VisitListUncollectedChargesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestWriteOffRequestObject struct {
+	ChargeId ChargeID `json:"chargeId"`
+	Params   RequestWriteOffParams
+	Body     *RequestWriteOffJSONRequestBody
+}
+
+type RequestWriteOffResponseObject interface {
+	VisitRequestWriteOffResponse(w http.ResponseWriter) error
+}
+
+type RequestWriteOff200JSONResponse UncollectedCharge
+
+func (response RequestWriteOff200JSONResponse) VisitRequestWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestWriteOff400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RequestWriteOff400ApplicationProblemPlusJSONResponse) VisitRequestWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestWriteOff401ApplicationProblemPlusJSONResponse Problem
+
+func (response RequestWriteOff401ApplicationProblemPlusJSONResponse) VisitRequestWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestWriteOff403ApplicationProblemPlusJSONResponse Problem
+
+func (response RequestWriteOff403ApplicationProblemPlusJSONResponse) VisitRequestWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestWriteOff404ApplicationProblemPlusJSONResponse Problem
+
+func (response RequestWriteOff404ApplicationProblemPlusJSONResponse) VisitRequestWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestWriteOff409ApplicationProblemPlusJSONResponse Problem
+
+func (response RequestWriteOff409ApplicationProblemPlusJSONResponse) VisitRequestWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestWriteOffdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RequestWriteOffdefaultApplicationProblemPlusJSONResponse) VisitRequestWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveWriteOffRequestObject struct {
+	ChargeId ChargeID `json:"chargeId"`
+	Params   ApproveWriteOffParams
+}
+
+type ApproveWriteOffResponseObject interface {
+	VisitApproveWriteOffResponse(w http.ResponseWriter) error
+}
+
+type ApproveWriteOff200JSONResponse UncollectedCharge
+
+func (response ApproveWriteOff200JSONResponse) VisitApproveWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveWriteOff401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ApproveWriteOff401ApplicationProblemPlusJSONResponse) VisitApproveWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveWriteOff403ApplicationProblemPlusJSONResponse Problem
+
+func (response ApproveWriteOff403ApplicationProblemPlusJSONResponse) VisitApproveWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveWriteOff404ApplicationProblemPlusJSONResponse Problem
+
+func (response ApproveWriteOff404ApplicationProblemPlusJSONResponse) VisitApproveWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveWriteOff409ApplicationProblemPlusJSONResponse Problem
+
+func (response ApproveWriteOff409ApplicationProblemPlusJSONResponse) VisitApproveWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveWriteOffdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ApproveWriteOffdefaultApplicationProblemPlusJSONResponse) VisitApproveWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectWriteOffRequestObject struct {
+	ChargeId ChargeID `json:"chargeId"`
+	Params   RejectWriteOffParams
+	Body     *RejectWriteOffJSONRequestBody
+}
+
+type RejectWriteOffResponseObject interface {
+	VisitRejectWriteOffResponse(w http.ResponseWriter) error
+}
+
+type RejectWriteOff200JSONResponse UncollectedCharge
+
+func (response RejectWriteOff200JSONResponse) VisitRejectWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectWriteOff400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RejectWriteOff400ApplicationProblemPlusJSONResponse) VisitRejectWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectWriteOff401ApplicationProblemPlusJSONResponse Problem
+
+func (response RejectWriteOff401ApplicationProblemPlusJSONResponse) VisitRejectWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectWriteOff403ApplicationProblemPlusJSONResponse Problem
+
+func (response RejectWriteOff403ApplicationProblemPlusJSONResponse) VisitRejectWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectWriteOff404ApplicationProblemPlusJSONResponse Problem
+
+func (response RejectWriteOff404ApplicationProblemPlusJSONResponse) VisitRejectWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectWriteOff409ApplicationProblemPlusJSONResponse Problem
+
+func (response RejectWriteOff409ApplicationProblemPlusJSONResponse) VisitRejectWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectWriteOffdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RejectWriteOffdefaultApplicationProblemPlusJSONResponse) VisitRejectWriteOffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetStatementRequestObject struct {
 	TenantId  TenantID `json:"tenantId"`
 	AccountId string   `json:"accountId"`
@@ -3568,6 +4427,18 @@ type StrictServerInterface interface {
 	// WithdrawTokenPrice Withdraw a pending or active token price (staff only, step-up)
 	// (POST /v1/ledger/staff/token-prices/{priceId}/withdrawal)
 	WithdrawTokenPrice(ctx context.Context, request WithdrawTokenPriceRequestObject) (WithdrawTokenPriceResponseObject, error)
+	// ListUncollectedCharges Uncollected charges across clients (staff only)
+	// (GET /v1/ledger/staff/uncollected-charges)
+	ListUncollectedCharges(ctx context.Context, request ListUncollectedChargesRequestObject) (ListUncollectedChargesResponseObject, error)
+	// RequestWriteOff Ask to write off an open uncollected charge (staff only, step-up)
+	// (POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off)
+	RequestWriteOff(ctx context.Context, request RequestWriteOffRequestObject) (RequestWriteOffResponseObject, error)
+	// ApproveWriteOff Write off an uncollected charge (staff only, step-up)
+	// (POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off/approval)
+	ApproveWriteOff(ctx context.Context, request ApproveWriteOffRequestObject) (ApproveWriteOffResponseObject, error)
+	// RejectWriteOff Refuse a requested write-off (staff only, step-up)
+	// (POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off/rejection)
+	RejectWriteOff(ctx context.Context, request RejectWriteOffRequestObject) (RejectWriteOffResponseObject, error)
 	// GetStatement One wallet's statement, newest first
 	// (GET /v1/ledger/tenants/{tenantId}/accounts/{accountId}/statement)
 	GetStatement(ctx context.Context, request GetStatementRequestObject) (GetStatementResponseObject, error)
@@ -3915,6 +4786,127 @@ func (sh *strictHandler) WithdrawTokenPrice(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(WithdrawTokenPriceResponseObject); ok {
 		if err := validResponse.VisitWithdrawTokenPriceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListUncollectedCharges operation middleware
+func (sh *strictHandler) ListUncollectedCharges(w http.ResponseWriter, r *http.Request, params ListUncollectedChargesParams) {
+	var request ListUncollectedChargesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListUncollectedCharges(ctx, request.(ListUncollectedChargesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUncollectedCharges")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUncollectedChargesResponseObject); ok {
+		if err := validResponse.VisitListUncollectedChargesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RequestWriteOff operation middleware
+func (sh *strictHandler) RequestWriteOff(w http.ResponseWriter, r *http.Request, chargeId ChargeID, params RequestWriteOffParams) {
+	var request RequestWriteOffRequestObject
+
+	request.ChargeId = chargeId
+	request.Params = params
+
+	var body RequestWriteOffJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RequestWriteOff(ctx, request.(RequestWriteOffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RequestWriteOff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RequestWriteOffResponseObject); ok {
+		if err := validResponse.VisitRequestWriteOffResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApproveWriteOff operation middleware
+func (sh *strictHandler) ApproveWriteOff(w http.ResponseWriter, r *http.Request, chargeId ChargeID, params ApproveWriteOffParams) {
+	var request ApproveWriteOffRequestObject
+
+	request.ChargeId = chargeId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ApproveWriteOff(ctx, request.(ApproveWriteOffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApproveWriteOff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApproveWriteOffResponseObject); ok {
+		if err := validResponse.VisitApproveWriteOffResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RejectWriteOff operation middleware
+func (sh *strictHandler) RejectWriteOff(w http.ResponseWriter, r *http.Request, chargeId ChargeID, params RejectWriteOffParams) {
+	var request RejectWriteOffRequestObject
+
+	request.ChargeId = chargeId
+	request.Params = params
+
+	var body RejectWriteOffJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RejectWriteOff(ctx, request.(RejectWriteOffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RejectWriteOff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RejectWriteOffResponseObject); ok {
+		if err := validResponse.VisitRejectWriteOffResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

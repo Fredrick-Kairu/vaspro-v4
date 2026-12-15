@@ -95,13 +95,23 @@ func TestExpireHolds(t *testing.T) {
 		t.Fatalf("main wallet still holds %d", bal.HeldMinor)
 	}
 
-	t.Run("an expired hold can't be captured, and releasing it is a replay", func(t *testing.T) {
-		_, err := h.svc.CaptureHold(ctx, capture(b, tokenB, "30"))
-		wantErr(t, err, domain.ErrHoldState)
+	// Task 11.7 changed 3.6's rule for token holds: a capture after
+	// expiry is captured late when the wallet covers it (or recorded
+	// uncollected; alerts_integration_test.go). A money hold is still
+	// refused.
+	t.Run("releasing an expired hold is a replay; a token capture is late, a money capture refused", func(t *testing.T) {
 		res, err := h.svc.ReleaseHold(ctx, b, tokenB.ReferenceType, tokenB.ReferenceID)
 		if err != nil || !res.Replayed {
 			t.Fatalf("release: %+v, %v", res, err)
 		}
+		late, err := h.svc.CaptureHold(ctx, capture(b, tokenB, "30"))
+		if err != nil || late.Outcome != app.OutcomeCapturedLate {
+			t.Fatalf("the token capture: %+v, %v", late, err)
+		}
+		payments := domain.AccountKey{Type: domain.Revenue, ServiceCode: "payments", Currency: "KES"}
+		fee := post(a, domain.TxnUsage, d(mainKES, 600), c(payments, 517), c(vatKES, 83))
+		_, err = h.svc.CaptureHold(ctx, app.CaptureRequest{TenantID: a, ReferenceType: money.ReferenceType, ReferenceID: money.ReferenceID, CapturedMinor: 600, Posting: &fee})
+		wantErr(t, err, domain.ErrHoldState)
 	})
 
 	t.Run("a second run expires nothing more", func(t *testing.T) {

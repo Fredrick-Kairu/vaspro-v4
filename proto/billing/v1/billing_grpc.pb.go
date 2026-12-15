@@ -22,6 +22,7 @@ const (
 	BillingService_ResolvePayLink_FullMethodName      = "/billing.v1.BillingService/ResolvePayLink"
 	BillingService_IssueSourceInvoice_FullMethodName  = "/billing.v1.BillingService/IssueSourceInvoice"
 	BillingService_CreditSourceInvoice_FullMethodName = "/billing.v1.BillingService/CreditSourceInvoice"
+	BillingService_GetAssetStanding_FullMethodName    = "/billing.v1.BillingService/GetAssetStanding"
 )
 
 // BillingServiceClient is the client API for BillingService service.
@@ -49,6 +50,13 @@ type BillingServiceClient interface {
 	// second call answers it). No invoice for the source is NOT_FOUND;
 	// anything paid on it FAILED_PRECONDITION.
 	CreditSourceInvoice(ctx context.Context, in *CreditSourceInvoiceRequest, opts ...grpc.CallOption) (*CreditSourceInvoiceResponse, error)
+	// GetAssetStanding answers whether another service's asset still owes
+	// billing (task 11.6): USSD asks before its previous owner reclaims a
+	// channel released for non-payment. unpaid_invoices counts the issued
+	// invoices with a line for the asset that still owe something (total
+	// less paid less credited). An asset billing never registered answers
+	// found false. A malformed request is INVALID_ARGUMENT.
+	GetAssetStanding(ctx context.Context, in *GetAssetStandingRequest, opts ...grpc.CallOption) (*GetAssetStandingResponse, error)
 }
 
 type billingServiceClient struct {
@@ -89,6 +97,16 @@ func (c *billingServiceClient) CreditSourceInvoice(ctx context.Context, in *Cred
 	return out, nil
 }
 
+func (c *billingServiceClient) GetAssetStanding(ctx context.Context, in *GetAssetStandingRequest, opts ...grpc.CallOption) (*GetAssetStandingResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetAssetStandingResponse)
+	err := c.cc.Invoke(ctx, BillingService_GetAssetStanding_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // BillingServiceServer is the server API for BillingService service.
 // All implementations must embed UnimplementedBillingServiceServer
 // for forward compatibility.
@@ -114,6 +132,13 @@ type BillingServiceServer interface {
 	// second call answers it). No invoice for the source is NOT_FOUND;
 	// anything paid on it FAILED_PRECONDITION.
 	CreditSourceInvoice(context.Context, *CreditSourceInvoiceRequest) (*CreditSourceInvoiceResponse, error)
+	// GetAssetStanding answers whether another service's asset still owes
+	// billing (task 11.6): USSD asks before its previous owner reclaims a
+	// channel released for non-payment. unpaid_invoices counts the issued
+	// invoices with a line for the asset that still owe something (total
+	// less paid less credited). An asset billing never registered answers
+	// found false. A malformed request is INVALID_ARGUMENT.
+	GetAssetStanding(context.Context, *GetAssetStandingRequest) (*GetAssetStandingResponse, error)
 	mustEmbedUnimplementedBillingServiceServer()
 }
 
@@ -132,6 +157,9 @@ func (UnimplementedBillingServiceServer) IssueSourceInvoice(context.Context, *Is
 }
 func (UnimplementedBillingServiceServer) CreditSourceInvoice(context.Context, *CreditSourceInvoiceRequest) (*CreditSourceInvoiceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreditSourceInvoice not implemented")
+}
+func (UnimplementedBillingServiceServer) GetAssetStanding(context.Context, *GetAssetStandingRequest) (*GetAssetStandingResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetAssetStanding not implemented")
 }
 func (UnimplementedBillingServiceServer) mustEmbedUnimplementedBillingServiceServer() {}
 func (UnimplementedBillingServiceServer) testEmbeddedByValue()                        {}
@@ -208,6 +236,24 @@ func _BillingService_CreditSourceInvoice_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _BillingService_GetAssetStanding_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAssetStandingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BillingServiceServer).GetAssetStanding(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: BillingService_GetAssetStanding_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BillingServiceServer).GetAssetStanding(ctx, req.(*GetAssetStandingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // BillingService_ServiceDesc is the grpc.ServiceDesc for BillingService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -226,6 +272,10 @@ var BillingService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CreditSourceInvoice",
 			Handler:    _BillingService_CreditSourceInvoice_Handler,
+		},
+		{
+			MethodName: "GetAssetStanding",
+			Handler:    _BillingService_GetAssetStanding_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

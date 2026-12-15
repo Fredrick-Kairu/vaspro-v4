@@ -36,6 +36,20 @@ service AccountsService {
   // not the account's, or unknown, is left out. At most 50 IDs; a
   // malformed ID is INVALID_ARGUMENT.
   rpc ListDocuments(ListDocumentsRequest) returns (ListDocumentsResponse);
+
+  // ListTenantAdmins answers the user IDs of the account's active members
+  // with the built-in Admin role (task 11.7, for billing's wallet alert
+  // emails), with no user. An unknown account is NOT_FOUND; a malformed
+  // ID INVALID_ARGUMENT.
+  rpc ListTenantAdmins(ListTenantAdminsRequest) returns (ListTenantAdminsResponse);
+}
+
+message ListTenantAdminsRequest {
+  string tenant_id = 1;
+}
+
+message ListTenantAdminsResponse {
+  repeated string user_ids = 1;
 }
 
 message ListDocumentsRequest {

@@ -87,7 +87,7 @@ Each of the 14 services owns one schema; only high-volume event data and short-l
 | Billing and invoicing | `billing` | Billable assets, plans, invoices, credit notes, Pay now links, dunning | Object storage: PDFs | Part 2 |
 | Payments | `payments` | Payment intents, client paybills and tills, collection notices, payouts, rail credentials, reconciliation | — | Part 2 |
 | Messaging orchestrator | `messaging` | Message requests, campaigns, routes, client limits, MT subscriptions | ClickHouse: per-message events; Redis: limit counters | Part 3 |
-| USSD gateway | `ussd` | Codes, apps, menu versions | Redis: live sessions; ClickHouse: session events | Part 3 |
+| USSD gateway | `ussd` | Codes, apps, menu versions | Redis: live sessions; ClickHouse: session events | Part 3, §14 |
 | Contacts and consent | `contacts` | Contacts, groups, consents, suppression lists | — | Part 3 |
 | Applications | `applications` | Applications, per-network items, MNO options, ops tickets | Object storage | Part 3: section 13 |
 | Verify and lookup | `verify` | Verifications, lookups | Redis | Part 4 |
@@ -748,6 +748,61 @@ CREATE TABLE ledger.reversals (
 > - **Events:** `ledger.rebuild_failed` (P1) or `ledger.rebuild_passed`.
 > - **`ledger_audit`** reads every client's journal and copies, only for the rebuild.
 
+> **Built in task 11.7 (15 Dec 2026, your answers of 15 Dec).** Wallet alerts, late captures and uncollected charges, for every token wallet.
+> - **Wallet alerts** (`ledger.wallet_alerts`, one row per service wallet once it has a level or has been empty):
+>   - a **low-balance level** in tokens, with who set it (`system` or `client`) and when; a level the system computes never replaces a client's. Sandbox wallets have none. `SetLowBalanceLevel` (gRPC) sets it; 0 clears it. ussd sets the USSD wallet's daily (§14).
+>   - the **state** (`none`, `low_balance`, `empty`), kept after every change to the wallet's available tokens (holds, captures, releases, expiry, purchases, late captures) and shown on the balances (`alert`, `low_balance_level`).
+>   - **`wallet.low_balance`** goes out when available crosses below the level while armed (`low_armed`), then not again until available has risen above it; **`wallet.empty`** when a hold is refused for tokens (in its own transaction, after the refused one) or available reaches 0. Each at most once an hour per wallet (`last_low_at`, `last_empty_at`). Empty clears only when available rises above 0.
+>   - Billing emails them (live only) to the billing address and the account's Admins, deduplicated, with a top-up link (`BILLING_DASHBOARD_URL`/billing/top-up?service=…); webhooks delivers them.
+> - **Late capture:** a capture of an **expired token hold** (3.6 refused it; money holds still are) holds the tokens again and captures them, unsettled, so settlement posts them, when the wallet's available tokens cover it (`holds.captured_late`, outcome `captured_late`). Otherwise it's an **uncollected charge** (outcome `uncollected`). A repeat answers the same and never charges twice. Both log at error (`alert=ledger_late_capture`, `alert=ledger_uncollected_charge`) and are counted (`ledger.captures.late`).
+> - **Uncollected charges** (`ledger.uncollected_charges`, one per hold; `ledger.uncollected_charge_changes`, append-only, the audit trail; `uncollected_charge.changed`): **collected** oldest first when the wallet next covers them, in a manual purchase's transaction and after each settlement window (`ledger_settlement` finds them); or **written off** by staff, maker and checker apart, each with a fresh step-up and the request with a reason (`listUncollectedCharges`, `requestWriteOff`, `approveWriteOff`, `rejectWriteOff`; `ledger_uncollected_review` lists them across clients). A collection racing a pending request wins; the request is recorded void. A charge is never silently dropped.
+> - **Balances for API clients:** `listBalances` takes an API client's token (scope `billing:read`): its own account, its environment's wallets only.
+
+```sql
+CREATE TABLE ledger.wallet_alerts (
+  account_id     uuid PRIMARY KEY REFERENCES ledger.accounts (id),
+  tenant_id      uuid NOT NULL,
+  level_tokens   numeric(18,6) CHECK (level_tokens > 0),
+  level_set_by   text CHECK (level_set_by IN ('system', 'client')),
+  level_set_at   timestamptz,                       -- the three together, or none
+  state          text NOT NULL DEFAULT 'none' CHECK (state IN ('none', 'low_balance', 'empty')),
+  low_armed      boolean NOT NULL DEFAULT true,
+  last_low_at    timestamptz,
+  last_empty_at  timestamptz
+);
+
+ALTER TABLE ledger.holds ADD COLUMN captured_late boolean NOT NULL DEFAULT false;  -- only on a captured hold
+
+CREATE TABLE ledger.uncollected_charges (
+  id               uuid PRIMARY KEY,
+  tenant_id        uuid NOT NULL,
+  account_id       uuid NOT NULL REFERENCES ledger.accounts (id),
+  hold_id          uuid NOT NULL UNIQUE REFERENCES ledger.holds (id),
+  tokens           numeric(18,6) NOT NULL CHECK (tokens > 0),
+  events           bigint NOT NULL CHECK (events > 0),
+  status           text NOT NULL CHECK (status IN ('open', 'collected', 'write_off_requested', 'written_off')),
+  created_at       timestamptz NOT NULL,
+  collected_at     timestamptz,                     -- exactly when collected
+  requested_by     uuid,                            -- a requested write-off: who, why and when
+  request_reason   text,
+  requested_at     timestamptz,
+  decided_by       uuid,                            -- written off: never the requester
+  decided_at       timestamptz
+);
+
+CREATE TABLE ledger.uncollected_charge_changes (   -- append-only
+  id          uuid PRIMARY KEY,
+  tenant_id   uuid NOT NULL,
+  charge_id   uuid NOT NULL REFERENCES ledger.uncollected_charges (id),
+  change      text NOT NULL,                        -- recorded, collected, write_off_requested, written_off, write_off_rejected, write_off_voided
+  from_status text,
+  to_status   text NOT NULL,
+  actor       uuid,
+  reason      text,
+  at          timestamptz NOT NULL
+);
+```
+
 > **Built in task 3.9 (9 Nov 2026, OQ-20).** No schema change. The dashboard reads balances, statements (each line with the balance after it, from one snapshot), the prices in force and quotes, and buys tokens and sets auto-buy rules, with access checked by accounts (billing:read, billing:manage). Dev environments can credit main wallets from VASPRO's `sandbox` rail clearing (LEDGER_DEV_TOPUPS), as ordinary top-ups.
 
 **Worked example (Kenya, a client deal of KES 0.80 per SMS, renegotiated to KES 0.50; prices include VAT at 16%)**
@@ -776,7 +831,8 @@ Buying tokens (steps 2 and 5) carries no VAT, because it only moves the client's
 | --- | --- |
 | `wallet.credited` | A top-up or refund lands in the main wallet. Carries `rail`, the provider-clearing account it draws on, when there is one (task 5.6) |
 | `tokens.purchased` | Main wallet to service wallet, manual or auto-buy |
-| `tokens.low`, `tokens.depleted` | Service wallet below the client's alert level, or at zero |
+| `wallet.low_balance`, `wallet.empty` | A service wallet's available tokens fell below its low-balance level, or a hold was refused for tokens or they reached 0 (task 11.7; they replace the draft's `tokens.low` and `tokens.depleted`). Client-facing, with the environment, service code and tokens available; each at most once an hour per wallet, `wallet.low_balance` only on the crossing |
+| `uncollected_charge.changed` | An uncollected charge recorded, collected, or a write-off requested, written off or rejected (task 11.7; internal) |
 | `usage.posted` | A settlement batch posted, with tokens used and VAT |
 | `refund.posted` | Tokens or money returned with a reason code |
 | `reversal.requested`, `reversal.approved`, `reversal.posted`, `reversal.paid_back` | Reversal lifecycle (design doc 4.3) |
@@ -3017,12 +3073,289 @@ The import is silent: no notification, email or `application.status_changed`.
 - KE's values (payment window, SLAs, renewal notice, networks and documents per kind): pending ops' and finance's confirmation.
 - Whether an operator's code may be held for the client while choosing (`held_until` is recorded, not enforced).
 
-## 14. Next parts and open points
+## 14. USSD (ussd)
+
+Drafted for Phase 11 (OQ-59), as §13 was for Phase 10. Clients run USSD services on VASPRO's shared code (a **channel** or an **extension range**) or on a **dedicated code** they applied for (§13), with a **no-code menu**, their **own app** (as in v3) or a **developer callback**. Sessions are charged per session from the USSD token wallet.
+
+### How a session reaches v4 (OQ-59, OQ-60)
+
+- **The VASPRO USSD gateway stays.** It's a separate system v3 already uses (like the SMS engine: unchanged, its code not ours). It receives each operator's USSD traffic and calls the code's **callback URL** once per step. A code moves to v4 when the gateway's owners point its callback at v4's gateway route (`POST /v1/ussd/gateway/{gateway}`, or `.../{gateway}/{token}` with the secret in the path; `docs/api/ussd.yaml`), a cut-over step.
+- **The route** (task 11.5) sits beside the clients' chain in VASPRO's gateway service: no session and no Idempotency-Key (ussd authenticates the gateway; a repeated step gets its stored answer), the caller's address as the gateway service saw it, the request validated against ussd's spec, and its own limit per address (`GATEWAY_USSD_RATE_LIMIT`, 60,000 a minute by default), since one gateway address carries every session; the clients' 1,200 a minute would refuse real traffic. A refused gateway is AUTH-4013, an unreadable request VAL-4000, an unknown gateway VAL-4003, v4's own failure SYS-9000.
+- **One adapter per gateway, not per operator.** `ussd/adapters` parses the gateway's request (session ID, number, network, the code dialled, the user's input, whether the network ended the session) into the engine's terms, and writes the engine's answer back (continue with a screen, or end with one). Its format is **provisional** until OQ-60's captures exist; it's tested on fixtures. Per-operator adapters slot in behind the same interface if v4 ever replaces the gateway.
+- **Authenticating the gateway** (task 11.2): per gateway, a shared secret, an IP allow-list (CIDRs), or both, and every one configured must pass; the service refuses to start for a gateway with neither, so the route is never open. The secret (32 bytes or more) comes in the `X-Vaspro-Gateway-Token` header or in the path (`POST /v1/ussd/gateway/{gateway}/{token}`), since gateways shaped like Africa's Talking's are set up with a URL only. Each secret given must match; it's compared in constant time; two are active at once, so a secret rotates without downtime. The IP is the one VASPRO's gateway service saw (`X-Vaspro-Client-Ip`, which it strips from callers), never the connection's.
+- **The provisional format** (task 11.2, until OQ-60's captures; `test/contract/v3/ussd`, status `assumed`): Africa's Talking's USSD shape, which v3's other code already uses. A step is a form (`sessionId`, `serviceCode` as dialled, `phoneNumber`, `networkCode`, `text`: every input so far joined by `*`); the step's input is what `text` adds to the last step's, and the same `text` again is the gateway's retry. An end notice is the same fields with a `status`: `Success` (the app's END had ended it), `Incomplete` (read as the user's cancel; a timeout can't be told apart) or `Failed` (the network's end); any other status is refused. The answer is `CON <screen>` or `END <screen>` as plain text; an end notice gets an empty 200. A request that can't be read is refused; **a network not in the pack isn't**: the session is answered `END` with the code's unavailable message (else the pack's), logged and alerted (task 11.5).
+
+### The session engine (task 11.3)
+
+Pure (`ussd/domain`); the service runs it with Redis and the network.
+
+**States:** `started` (the gateway's first request), `awaiting_app` (the menu or the client's URL is answering), `awaiting_failover` (the failover URL is answering, after the client's URL missed its share), `awaiting_user` (a screen was sent, the user is typing), `ended`. **The user's cancel, the network's end and the timeout end a session from any live state;** an empty wallet or an unavailable code ends it before the app is asked; **a code suspended or released while a session waits for the user ends it at its next step** (task 11.6), with the code's unavailable message. **Steps** count the screens sent. The table of every state × event is `TestStep_EveryStateAndEvent` (task 11.3). **A session ends once,** with one reason:
+
+| Reason | When | What the user sees |
+|---|---|---|
+| `app_end` | the menu reaches an end node, or the client's URL answers END | the app's last screen |
+| `user_cancel` | the gateway says the user cancelled | nothing |
+| `network_end` | the gateway says the network ended or dropped it | nothing |
+| `timeout` | no step within the network's session timeout | nothing (the network has already gone) |
+| `app_failed` | the client's URL and its failover both missed the budget or failed | the app's **default message** |
+| `no_funds` | the session's hold couldn't be placed | the app's **"service unavailable" message** |
+| `charging_not_enabled` | live, before per-session charging is wired (task 11.5 until 11.7): no live session runs uncharged | the app's "service unavailable" message; **no low-balance alert to the client**, counted apart in metrics |
+| `unavailable` | the code is suspended, released, or has no published app | the code's unavailable message, else the pack's |
+
+- **The response budget** (per network, from the pack) is how long the gateway waits for v4's answer. v4 spends **the budget less a margin** (the pack's `budget_margin`) on the app: with a **failover URL**, the client's URL has the first half and the failover the second; without one, the client's URL has it all. A miss by both (or by the client's URL with no failover) answers with the default message and ends (`app_failed`). The next step tries the client's URL first again. The no-code menu answers within the budget by itself; its API-call node gets the same treatment.
+- **Each step is answered once.** A repeated gateway request for a step already answered gets the same answer (the gateway retries); a step after `ended` gets the ended answer.
+- **Pinned version:** a session runs the menu version published when it started, to its end; publishing or rolling back changes only new sessions.
+
+**Live sessions** are in Redis, keyed by the gateway and its session ID, with a TTL of the network's session timeout plus a grace (refreshed per step), and **indexed by when each is due** (task 11.5): a live session at its timeout, an ended one at once. A **sweep** (every 5s) ends the sessions past their timeout (`timeout`; the user walked away and the gateway sent no notice) and records the ended ones not yet recorded; the grace (10 minutes) keeps each in Redis until it has. **A session is recorded once:** its `ussd_session.ended` event's ID is the session's, so a repeat writes nothing; a record that fails is retried by the next sweep, and the step is still answered. A session holds: the tenant, code, app and pinned version, the current node, the inputs collected so far, the hold's reference, the network and the started time. Nothing about a session is in PostgreSQL. **Personal data:** the number lives only in Redis, for the session; events carry its keyed hash (USSD's own key, as messaging hashes its recipients).
+
+**Session events** (`ussd_session.ended`, internal) carry the code, app, version, network, reason, step count, the nodes visited and the duration; ClickHouse stores them for the analytics (sessions, completion rate, drop-off per node, timeouts, by network), as webhooks' reports read events today. **Per-day counts per tenant** are also kept in PostgreSQL (`daily_sessions`), for the low-balance warning.
+
+### Codes (task 11.6)
+
+- **Kinds** (billing's asset kinds): `ussd_shared_channel` (one extension on VASPRO's shared code, `*309*12#`), `ussd_extension_range` (a block of consecutive extensions on it, one asset), `ussd_code` (a dedicated code, from §13).
+- **A range is an aligned block** (task 11.6, your answer): `range_size` (10) consecutive extensions starting on a multiple of it, `*309*20#` to `*309*29#`, as dialled `*309*20#-*309*29#`. Alignment binds new allocations only: v3's channels are imported (11.9) as one-wide allocations wherever they are, even inside a block, `reserved` for their owners. **A block is offered only if every extension in it is free and none is reserved.** The pool on each parent is the pack's `extensions` (KE 10 to 999).
+- **Shared channels and ranges are self-service** (OQ-59): the client lists the free ones (`listFreeUssdCodes`) and claims one (`claimUssdCode`), the account's at once. Live, it's billed monthly from the day (`billable_asset.activated`: asset type `ussd_code`, source its ID, the pack's fee, `prices_include_tax` from the pack, interval `month`, no operator, revenue `ussd`). The live parent codes are **empty in KE until confirmed** and live self-service stays closed until v3's allocations are reserved (11.9); **a fee not set in the pack refuses live allocation**; the sandbox's are free, at most `sandbox_codes_per_tenant` (5) per account. **One winner per extension:** claims on a parent take turns (an advisory lock), and the exclusion constraint decides.
+- **Release** (`releaseUssdCode`, shared only): live, `billable_asset.released`; running sessions end at their next step. **It then cools off** for the pack's `cooloff_days` (30): kept from everyone but its previous owner, who may reclaim it (live, once billing says nothing is owed on it: `GetAssetStanding`, failing closed); dialling it shows the pack's `released_message`. A second release answers as it is.
+- **Dedicated codes** stay a staff-managed request through Applications: when `application.status_changed` says a `ussd_code` network went `active`, USSD registers the code on that network (`source` `application_item`, the item's ID). **Its label is read as dialled** (digits in levels joined by `*`, optionally led by `*` and ended by `#`: `483*55` is `*483*55#`); **a label that can't be read, or a code already registered on that network, is dead-lettered** at error level (`ussd.dead_letter.applications`), never guessed nor overwritten. Applications refuses a USSD option not in the dialled form when staff enter it, so the dead letter is a backstop. `suspended` suspends it, an ending (`expired`, `lapsed`, `withdrawn`, `rejected`) releases it; Applications bills it.
+- **Billing's events** (`asset.suspended`, `asset.reactivated`, `asset.released`), by `source_type` and `source_id` (ussd's own `ussd_code`, or Applications' `application_item`), move the code once per event; a release by billing isn't told back. **A suspended or released code's running sessions end at their next step** with the code's unavailable message (the engine's `unavailable` from `awaiting_user`), and new ones are refused at their start.
+- **The blocked codes** are a Redis set the consumers and releases keep, read once per step. It's **rebuilt from the database at startup and every `USSD_BLOCKED_RECONCILE_INTERVAL` (2 minutes)**: suspended codes, and released ones for the longest session timeout plus the grace. **Without Redis, running sessions go on** (fail open), logged and counted (`ussd.blocked_set.unavailable`, for the alert); new sessions are still checked against the database at their start.
+- **Attaching an app** (`setUssdCodeApp`): one of the account's, of the code's environment, or none; the schema holds it too (`codes (app_id, tenant_id, environment)` references `apps`).
+
+### Apps and menus (tasks 11.4, 11.5)
+
+- **An app** is attached to one or more of the tenant's codes and has a **mode**:
+  - **`menu`:** the no-code builder's published version;
+  - **`external`:** every step forwarded to the client's URL **in the gateway's own format** and its answer relayed, so v3 clients' apps work unchanged (parity, OQ-59);
+  - **`callback`:** v4's documented developer callback (task 11.5): a form with `sessionId` (v4's session ID), `phoneNumber` (`+` and the digits), `networkCode` (the pack's network, `SAFARICOM`), `serviceCode` (as dialled) and `text` (every input so far, joined by `*`); signed with VASPRO's v1 scheme (`platform/signing`, as webhooks: `Vaspro-Ussd-Timestamp`, `Vaspro-Ussd-Signature: v1=<HMAC-SHA256 of "<ts>.<body>">`) under the app's secret, KMS-sealed at rest.
+  - **External** passes the gateway's request through **unchanged and unsigned** (v3's clients' apps already read it).
+  - **The answer**, either way: a 2xx whose body is `CON <screen>` or `END [<screen>]`, at most 4 KB. Anything else (no answer within its share of the budget, a refused address, a non-2xx, no marker, too long) is the URL failing: the failover, then the default message.
+  
+  Each has a **failover URL** (optional), a **default message** (required) and an **unavailable message** (optional; else the pack's). URLs pass the SSRF guard (`platform/egress`, moved from webhooks in 11.5: https only; no loopback, private, link-local (169.254.169.254 included), CGNAT, unique-local or reserved address, nor one of those IPv4-mapped or behind NAT64's well-known prefix; checked again on the address dialled, after DNS; no proxy, no redirect).
+- **Menu versions** (task 11.4): one `draft` per app is saved and saved again (`PUT .../draft`, the nodes given or a copy of the current version); **publishing** freezes it (insert-only from then: a published version is never changed) and makes it current; **rollback** makes the published version before the current one current again, and again walks further back (none earlier: VAL-4037). **A session runs the version current when it started, to its end** (pinned by ID; published versions are cached in the service, since they never change). A menu app with nothing published is `unavailable`.
+- **The graph** (`menu_versions.nodes`, task 11.4): `{"start": <id>, "nodes": {<id>: <node>}}`, IDs `^[a-z][a-z0-9_]{0,31}$`, at most 200 nodes, read strictly (no unknown field). **Nodes** (OQ-59, task 11.4):
+  - `menu`: `text` and 1 to 9 `options` (`label`, `next`); its screen is the text and the options numbered (`1. Balance`); a choice not offered shows it again.
+  - `input`: a prompt (`text`), `validation` (`type` `text`, `digits` or `number`; `max_len` 1 to 160, `min_len`; an RE2 `pattern` the whole input matches, at most 200 characters; `min`/`max` for a number, int64), an `error` screen shown (staying on the node) when the input fails, and `next`.
+  - `api_call`: `url`, `branches` (1 to 20 keys `^[a-z0-9_]{1,32}$`, each to a node), `on_error` (optional). v4 POSTs JSON, **signed** as callbacks are (v1, the app's secret, `Vaspro-Ussd-*` headers): `session_id`, `phone_number` (E.164), `network`, `service_code`, `started_at`, `sent_at`, `node`, `inputs` (what was entered at each node), `input` (the user's reply to this node's own screen, else null). The answer (2xx, at most 4 KB, strict JSON) is `{"branch": <key>}`, one the node declares, or `{"screen": "...", "end": true|false}`: `false` shows the screen and **keeps the session on the node**, the reply going in the next call's `input`. Anything else (an undeclared branch, no answer within the budget less the margin, a refused address, a non-2xx) is logged and goes to `on_error`, else the default message (`app_failed`). Its screen passes through and is counted if long, as a client URL's is.
+  - `forward`: `url` and an optional `failover_url` (a menu app has neither of its own). From the forward on, each step is **the gateway's own request, unchanged and unsigned, but for `text`**: the forwarded app sees the session as if it started at the forward (`text` empty at its first call, then only the inputs entered since, joined by `*`; the same `sessionId`), since apps shaped like Africa's Talking's navigate by counting `*` levels. Its `CON`/`END` is relayed; the node's failover, then the app's default message, apply as for an external app.
+  - `end`: a last screen, optional.
+  - **`checkout`, `survey_question` and `reward`** (`next`, `config` an object, optional `text`) **are saved but refused at publish** (VAL-4037) until Phases 13, 14 and rewards wire them in.
+- **Save checks** (VAL-4000, each problem naming its node and field): the shape and each kind's fields (a field another kind uses is refused), every reference a node, the start a node, URLs `platform/egress` allows, and **every screen within the pack's length by encoding** (a menu's as rendered, an input's prompt and error, an end's). **Publish checks** those again, and also that **every node is reachable** from the start, no kind isn't available yet (VAL-4037), and **an `api_call`'s branches and `on_error` lead to a `menu`, `input` or `end` node**, so a step makes at most one call within its budget.
+- **Environments** (task 11.4, the isolation contract): **a session calls only URLs of an app of its own environment.** A code pointed at an app of the other environment is `unavailable`, logged at error; every call site (external, callback, api_call, forward) checks the session's environment against its app's before calling. The apps API never calls a URL (it only stores and checks them), so the client URLs' adapter is an event-driven exception in the isolation contract, with its proof (`TestClientURLs_NoClientOperationReachesThem`, `TestClientURLs_EnvironmentScoped`). **Sandbox sessions (11.8's simulator) are rate-limited per tenant** by the pack, so the sandbox can't be used to flood arbitrary URLs; the SSRF guard applies in both environments.
+- **Secrets:** a `menu` app (its api_calls) and a `callback` app have a signing secret (32 random bytes, KMS-sealed, shown once as base64url at creation and at `POST .../secret`, which replaces it at once); an `external` app has none. A repeated Idempotency-Key replays the answer with the secret null.
+- **Screens** fit the pack's length by encoding: `screen_chars` GSM-7 septets (182; an extension character counts two), or `screen_chars_ucs2` UTF-16 units (80) for a screen that isn't GSM-7 (`platform/gsm7`, moved from messaging). The builder refuses a longer screen at save and publish (11.4). **A client's URL's longer screen passes through** (v3's behaviour; the gateway or network truncates) and is counted (`ussd.screens.long`, by encoding).
+
+### Charging (task 11.7, OQ-59; your answers of 15 Dec)
+
+- **Hold at the start:** before the first answer, a ledger token hold on the USSD wallet (`service_wallet`, `ussd`, the pack's currency) for the network's per-session rate (`RateFor`, service `ussd`, the operator), reference `ussd_session:<session>`, **expiring an hour after the start**; an enabled auto-buy rule buys first, inside the hold. The rate and the hold share a deadline (`USSD_HOLD_SHARE`, 1s, less than every network's budget).
+- **No hold, no session:** an empty wallet (or no rate for the network) ends it `no_funds` with the app's unavailable message; the ledger writes `wallet.empty` (at most hourly), which billing emails and webhooks delivers. **The ledger unreachable or past its share** ends it **`charging_failed`** with the unavailable message, and never tells the client their wallet is empty; each is logged `alert=ussd_charging_failed severity=page` and counted (`ussd.charging.failed`). A deferred charge for that case is an open question (OQ-61). A build with no ledger refuses every live session `charging_not_enabled`.
+- **Capture at the end,** however it ends (the operator charges per session), once, before the session is recorded: `CaptureHold` for the rate; a repeat is the ledger's replay. A capture that fails leaves the session indexed and kept (an hour plus the grace), so the sweep retries it. The outcome is in `ussd_session.ended` (`charge`: `captured`, `captured_late`, `uncollected`, `none`) with `tokens_charged`; `daily_sessions.tokens` takes the rate. A capture after the hold expired is the ledger's late capture or uncollected charge (§5). A session that ended before its hold (`unavailable`) holds and charges nothing.
+- **Never negative:** the ledger refuses a hold beyond the wallet's tokens. A negative allowance waits for the post-paid design (OQ-46).
+- **The sandbox** never holds or charges (11.8's simulator starts its sessions); sandbox sessions are capped per tenant per day (the pack).
+- **Low balance:** hourly, each tenant with live sessions in the **7 complete days before today** (the country's zone), or whose last level was above 0, has its USSD wallet's level set once a day (`low_balance_levels`): **N days** (the pack's `low_balance_days`) of that window's average tokens a day, to 6 places, rounded up; 0 when its use has stopped. The ledger keeps the alert and sends `wallet.low_balance` (§5). A client's own level is kept (none can be set yet).
+- **Status:** `GET /v1/ussd/tenants/{t}/status` (`ussd:read`): the USSD wallet's alert, tokens available and level, the 7-day daily average, the days, and whether a USSD auto-buy rule is on, so the setup offers one (set through the ledger's auto-buy rules). The ledger's `listBalances` shows every wallet's alert too, for the dashboard's banner and API clients.
+
+### The handset simulator (task 11.8; your answers of 15 Dec)
+
+- **What it runs:** the same step engine as the gateway, through the apps API (`startUssdSimulation`, `sendUssdSimulationInput`, `cancelUssdSimulation`; session IDs `usim_`), so a menu can be walked with the API alone; the dashboard's handset is a thin client of it. Its gateway (`simulator`) speaks the VASPRO gateway's format, so an app run for real gets exactly what the gateway would send; its sessions are keyed apart in Redis and swept with the rest.
+- **Sandbox sessions, never charged.** A **sandbox app runs for real**, dialled on its sandbox code (the pack's sandbox parent) or opened by its app (then `code` and `code_id` are null in its event). A **live menu app is previewed** (a dashboard user's only; a live external or callback app isn't run): no URL is ever called (`notPreview` guards every call site besides); an `api_call` node shows its branches and then `on_error` (`[preview] calls <url>`, `1. <branch>` …) and the input picks one, followed as the URL's answer would be; a `forward` node ends on `[preview] forwards to <url>`. A checkout, survey question or reward node in a **draft** ends on `[preview] <kind> isn't available yet`, sandbox or live.
+- **A preview leaves no trace:** no `ussd_session.ended`, no daily count, nothing for ClickHouse or webhooks. A sandbox run records its event (`environment: sandbox`, `simulator: true`, `charge: none`) and its sandbox row of `daily_sessions`.
+- **Version:** a menu app's published version (the default) or its current draft, copied into the session at its start; every answer says which (`"draft"` or `"published vN"`).
+- **Callers:** a dashboard user with `ussd:manage`, or a sandbox API client with it (its own environment's apps only: a live app isn't found); a live API client is AUTH-4016. The number is a reserved test number (VAL-4029; `+254700000001` by default); the network one of the country's USSD networks (the first by name by default).
+- **Limits per account** (Redis, failing closed): `sandbox_sessions_per_day` (KE 200, previews included; **LIM-4507**, the day the country's) and `sandbox_steps_per_minute` (KE 60, every start and input; **RATE-4290** with Retry-After). The SSRF guard applies as live.
+- **Isolation:** the simulator is the one client operation that reaches the client URLs' adapter, and only for sandbox sessions; the contract's exception for `clienturl.go` names `TestClientURLs_EnvironmentScoped_Simulator` with its other proofs.
+- **Later (ROADMAP 11.10):** promoting a sandbox app to live.
+
+### The pack's `ussd` block (task 11.0)
+
+```yaml
+ussd:
+  gateways:                          # the adapters this country uses (OQ-60)
+    vaspro:
+      networks:                      # the pack's network: the code the gateway sends (provisional MCC-MNC)
+        SAFARICOM: "63902"
+        AIRTEL_KE: "63903"
+        TELKOM_KE: "63907"
+        EQUITEL: null                # a placeholder, to confirm from the captures; maps nothing
+  screen_chars: 182
+  screen_chars_ucs2: 80              # a screen that isn't GSM-7, in UTF-16 units
+  budget_margin: "500ms"
+  networks:                          # per network: the gateway's wait, the session's life
+    SAFARICOM:  {response_budget: "5s", session_timeout: "180s"}
+    AIRTEL_KE:  {response_budget: "5s", session_timeout: "180s"}
+    TELKOM_KE:  {response_budget: "5s", session_timeout: "180s"}
+  shared_codes:
+    live: []                         # VASPRO's parent codes; empty until confirmed (OD-14); 309 a candidate
+    sandbox: ["999"]                 # the simulator's
+    self_service_open: false         # true once v3's allocations are reserved (11.9)
+    range_size: 10                   # aligned blocks (task 11.6)
+    extensions: {from: 10, to: 999}  # the pool on each parent code
+    cooloff_days: 30                 # a released channel kept for its previous owner
+    sandbox_codes_per_tenant: 5
+  fees:                              # monthly, minor units; null until finance sets them
+    shared_channel_minor: null
+    extension_range_minor: null
+    prices_include_tax: false        # pending finance, with the fees
+  unavailable_message: "This service is not available right now. Please try again later."
+  released_message: "This service is no longer available."   # a released channel dialled during its cool-off
+  low_balance_days: 3
+  sandbox_sessions_per_day: 200     # the simulator's, previews included (task 11.8; LIM-4507)
+  sandbox_steps_per_minute: 60      # the simulator's starts and inputs (RATE-4290)
+```
+
+The per-session price is a `rate_cards` entry per network (`service: ussd`, `operator`, tokens per session). **KE's values are placeholders, pending ops and finance** (budgets, timeouts, the rate, fees, the parent codes).
+
+### Events (task 11.0)
+
+| Event | Client-facing | Data |
+|---|---|---|
+| `ussd_session.ended` | no | the session (hashed number), tenant, code, app, version, network, reason, steps, nodes visited, started and ended times, tokens charged |
+| `ussd_code.status_changed` | yes | the code, kind, tenant, from and to (`active`, `suspended`, `released`), reason |
+| `billable_asset.activated`, `billable_asset.released` | no (billing's) | a channel or range allocated or released; on `USSD_EVENTS`, subjects `ussd.<event>` |
+
+USSD consumes billing's `asset.suspended`/`asset.reactivated` and Applications' `application.status_changed`. Webhooks fans out and sinks `USSD_EVENTS` (`ussd.ussd_code.>`, and the sink `ussd.ussd_session.>` and `ussd.billable_asset.>` too).
+
+### Codes and permissions
+
+- **VAL-4036** (409): the USSD code or channel isn't available (taken, reserved, released, or self-service closed).
+- **VAL-4037** (409): the menu version can't change this way (a published version is read-only; a version using a node that isn't available yet can't be published; rollback needs an earlier published version).
+- **Permissions** (task 11.4, accounts' `20261214090000`): `ussd:read` (every built-in role) and `ussd:manage` (Developer; Admin's `*`); API clients' scopes of the same names. The apps API (`/v1/ussd/tenants/{t}/apps...`) is reached through the gateway with a dashboard session or a client's token, as applications' is; an API client works with its own environment's apps. The gateway's route authenticates the gateway, not a user.
+
+### Tables (task 11.1)
+
+Live sessions aren't here (Redis); session events are in ClickHouse (webhooks' sink of `USSD_EVENTS`). The migration copies this block.
+
+```sql
+CREATE TYPE ussd.code_kind AS ENUM ('ussd_code', 'ussd_shared_channel', 'ussd_extension_range');  -- billing's asset kinds
+CREATE TYPE ussd.code_status AS ENUM ('reserved', 'active', 'suspended', 'released');
+CREATE TYPE ussd.app_mode AS ENUM ('menu', 'external', 'callback');
+
+CREATE TABLE ussd.apps (
+  id                    uuid PRIMARY KEY,
+  tenant_id             uuid NOT NULL,
+  environment           text NOT NULL CHECK (environment IN ('live', 'sandbox')),
+  name                  text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
+  mode                  ussd.app_mode NOT NULL,
+  url                   text CHECK (char_length(url) BETWEEN 1 AND 2048),       -- external, callback: the client's URL
+  failover_url          text CHECK (char_length(failover_url) BETWEEN 1 AND 2048),
+  default_message       text NOT NULL CHECK (char_length(default_message) BETWEEN 1 AND 200),
+  unavailable_message   text CHECK (char_length(unavailable_message) BETWEEN 1 AND 200),
+  signing_secret_sealed bytea,                                                  -- menu (api_calls), callback: the HMAC key, KMS-sealed
+  current_version_id    uuid,                                                   -- menu: the published version sessions start on
+  created_at            timestamptz NOT NULL,
+  updated_at            timestamptz NOT NULL,
+  UNIQUE (id, tenant_id),
+  UNIQUE (id, tenant_id, environment),                                       -- codes name an app of their own environment
+  CHECK ((mode = 'menu') = (url IS NULL)),
+  CHECK (failover_url IS NULL OR url IS NOT NULL),
+  CHECK ((mode = 'external') = (signing_secret_sealed IS NULL)),
+  CHECK (mode = 'menu' OR current_version_id IS NULL)
+);
+
+CREATE TABLE ussd.menu_versions (                                  -- a published version is never changed (a guard)
+  id            uuid PRIMARY KEY,
+  tenant_id     uuid NOT NULL,
+  app_id        uuid NOT NULL,
+  number        int NOT NULL CHECK (number >= 1),
+  status        text NOT NULL CHECK (status IN ('draft', 'published')),
+  nodes         jsonb NOT NULL CHECK (jsonb_typeof(nodes) = 'object'),     -- the node graph; the domain validates it
+  created_at    timestamptz NOT NULL,
+  published_at  timestamptz,
+  UNIQUE (id, tenant_id),
+  UNIQUE (app_id, number),
+  FOREIGN KEY (app_id, tenant_id) REFERENCES ussd.apps (id, tenant_id),
+  CHECK ((status = 'published') = (published_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX menu_versions_one_draft ON ussd.menu_versions (app_id) WHERE status = 'draft';
+ALTER TABLE ussd.apps ADD FOREIGN KEY (current_version_id, tenant_id) REFERENCES ussd.menu_versions (id, tenant_id);
+
+CREATE TABLE ussd.codes (
+  id              uuid PRIMARY KEY,
+  tenant_id       uuid NOT NULL,
+  environment     text NOT NULL CHECK (environment IN ('live', 'sandbox')),
+  kind            ussd.code_kind NOT NULL,
+  status          ussd.code_status NOT NULL,
+  parent          text CHECK (parent ~ '^[0-9]{2,6}$'),                 -- shared: VASPRO's parent code, e.g. 309
+  extension_from  int CHECK (extension_from BETWEEN 1 AND 9999),
+  extension_to    int CHECK (extension_to BETWEEN 1 AND 9999),
+  code            text CHECK (code ~ '^\*[0-9*]{2,30}#$'),             -- dedicated: as dialled, e.g. *483*55#
+  network         text CHECK (network ~ '^[A-Z][A-Z0-9_]{1,31}$'),      -- dedicated: its operator
+  source          text NOT NULL CHECK (source IN ('self_service', 'application_item', 'v3')),
+  source_ref      text CHECK (char_length(source_ref) BETWEEN 1 AND 100),  -- the application item, or v3's code ID
+  app_id          uuid,
+  reason          text CHECK (char_length(reason) <= 500),             -- suspended or released
+  allocated_at    timestamptz NOT NULL,
+  released_at     timestamptz,
+  UNIQUE (id, tenant_id),
+  FOREIGN KEY (app_id, tenant_id, environment) REFERENCES ussd.apps (id, tenant_id, environment),  -- task 11.6: never another environment's app
+  CHECK ((kind = 'ussd_code') = (code IS NOT NULL)),
+  CHECK ((kind = 'ussd_code') = (network IS NOT NULL)),
+  CHECK ((kind = 'ussd_code') = (parent IS NULL)),
+  CHECK ((parent IS NULL) = (extension_from IS NULL) AND (parent IS NULL) = (extension_to IS NULL)),
+  CHECK (kind <> 'ussd_shared_channel' OR extension_to = extension_from),
+  CHECK (kind <> 'ussd_extension_range' OR extension_to > extension_from),
+  CHECK ((status = 'released') = (released_at IS NOT NULL)),
+  CHECK (source <> 'application_item' OR kind = 'ussd_code'),
+  CHECK (source <> 'self_service' OR kind <> 'ussd_code'),
+  CHECK ((source = 'self_service') = (source_ref IS NULL)),
+  -- One live allocation per extension: no two channels or ranges overlap on a parent.
+  EXCLUDE USING gist (environment WITH =, parent WITH =, int4range(extension_from, extension_to, '[]') WITH &&)
+    WHERE (status <> 'released' AND parent IS NOT NULL)
+);
+CREATE UNIQUE INDEX codes_one_live_dedicated ON ussd.codes (environment, code, network) WHERE status <> 'released' AND code IS NOT NULL;
+CREATE UNIQUE INDEX codes_source ON ussd.codes (source, source_ref) WHERE source_ref IS NOT NULL;
+
+CREATE TABLE ussd.daily_sessions (                                 -- per tenant, day (the country's zone) and network
+  tenant_id     uuid NOT NULL,
+  environment   text NOT NULL CHECK (environment IN ('live', 'sandbox')),
+  day           date NOT NULL,
+  network       text NOT NULL CHECK (network ~ '^[A-Z][A-Z0-9_]{1,31}$'),
+  sessions      int NOT NULL CHECK (sessions >= 0),
+  tokens        numeric(18,6) NOT NULL CHECK (tokens >= 0),
+  PRIMARY KEY (tenant_id, environment, day, network)
+);
+
+CREATE TABLE ussd.low_balance_levels (                             -- the level set in the ledger, once per tenant per day (task 11.7)
+  tenant_id       uuid NOT NULL,
+  day             date NOT NULL,                                      -- the country's
+  level_tokens    numeric(18,6) NOT NULL CHECK (level_tokens >= 0),   -- 0: no use in the window, no level
+  kept            boolean NOT NULL,                                   -- a client's own level stayed
+  set_at          timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, day)
+);
+```
+
+- **Guards:** a published menu version is never changed (a trigger refuses any update of one); a draft is published by setting its status and time together. An app's current version must be one of its own published versions (a trigger).
+- **Roles:** `ussd_service` (the service's grants: updates by column, no deletes but idempotency keys) and `ussd_system` (NOLOGIN, `WITH INHERIT FALSE`): reads across clients, to find a dialled code's tenant and app at a session's start, list the free channels, and run the sweeps.
+- **RLS:** the tenant policy on every client table, and `ussd_system`'s reads.
+
+### From v3 (task 11.9)
+
+v3's `ussd_codes`: **designed in ADR 0020** (task 11.9, your answers of 15 Dec), built with an export and v3's status values (OQ-62). `migrate-v3 ussd` runs after `applications` (ADR 0019's order), one transaction per client, silent.
+
+| v3 | v4 | Notes |
+|---|---|---|
+| a channel `<parent>*<ext>` on a live parent | `codes` (`ussd_shared_channel`, one wide, `source v3`, `source_ref` v3's ID) | Its extension kept, aligned or not (11.6); one on a parent VASPRO doesn't serve is flagged |
+| a dedicated code | `codes` (`ussd_code`, `source application_item`) | Linked to ADR 0018's imported item, found through Applications' `GetImportedItem(v3_source)`; no active item: flagged |
+| `status` | the code's status | By `v3_ussd_statuses.csv`: `active`, `suspended` (staff's, "suspended in v3"), `reserved` (v3's pending) or `skip`; `released` refused |
+| `callback_url` | an `external` app per client and URL | Its default message `menu_response`; a URL the SSRF guard refuses (http too) flagged |
+| a URL on VASPRO's default menu app (`--default-menu-host`) | a `menu` app, one per code | Version 1 published: one `end` node showing `menu_response` |
+| v3's staff rental debits | `billable_asset.activated` per live channel | v3's fee from `v3_fees.csv` (`ussd_channel` rows), billing from the wave's cut-over; none: flagged; dedicated codes billed by Applications |
+| (none) | the USSD wallet check | The dry run flags a client with no USSD tokens and no USSD auto-buy: live sessions are charged from cut-over (11.7) |
+
+Re-runs find codes by `(source, source_ref)` and apps by `apps.v3_source`; a changed v3 row is flagged, never moved.
+
+### Open points
+
+- The gateway's formats, authentication, timeout and retries (OQ-60).
+- KE's values (budgets, timeouts, the per-session rate, fees, the live parent codes, the range size).
+- **Input placeholders, for Phase 13** (your answer to 11.4's question): `{node_id}` in a screen replaced by that input's value, the screen's length counted with each placeholder at its input's declared `max_len`, so a published screen can never run long. Needed for confirmation screens before the `checkout` node goes live; 11.4's screens are static.
+
+## 15. Next parts and open points
 
 | Part | Services | Why in this order |
 | --- | --- | --- |
 | 2 | Billing and invoicing, Payments | Done: sections 6 and 7 |
-| 3 | Messaging, USSD, Contacts and consent, Applications | The core traffic, including the ClickHouse event tables and the ops-ticket workflow. Contacts done first, for Phase 6: section 10; messaging drafted for Phase 7: section 11; applications' state machine for Phase 10: section 13 |
+| 3 | Messaging, USSD, Contacts and consent, Applications | The core traffic, including the ClickHouse event tables and the ops-ticket workflow. Contacts done first, for Phase 6: section 10; messaging drafted for Phase 7: section 11; applications for Phase 10: section 13; USSD for Phase 11: section 14 |
 | 4 | Verify, Journeys, Surveys and rewards, Webhooks, Monitoring, sales and referrals | Built on top of Parts 1 to 3. Webhooks done first, for Phase 5: section 9 |
 
 **Open points raised by Part 1**

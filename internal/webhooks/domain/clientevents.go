@@ -48,7 +48,10 @@ var ClientEventTypes = []string{
 	"tenant.type_changed",
 	"tokens.purchased",
 	"usage.posted",
+	"ussd_code.status_changed", // task 11.0
 	"wallet.credited",
+	"wallet.empty",       // task 11.7
+	"wallet.low_balance", // task 11.7
 	"webhook_endpoint.disabled",
 }
 

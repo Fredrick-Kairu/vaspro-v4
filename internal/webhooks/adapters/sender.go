@@ -8,16 +8,14 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
-	"syscall"
 	"time"
 
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/clock"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/egress"
 
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/webhooks/domain"
 )
@@ -81,11 +79,9 @@ type Response struct {
 	Duration  time.Duration
 }
 
-var errAddressRefused = errors.New("address not allowed")
-
 // Sender POSTs webhook bodies to clients' endpoints. It never uses a
 // proxy, never follows a redirect, and refuses, at the moment of
-// connecting, any address domain.AddressAllowed rejects: the check runs
+// connecting, any address egress.AddressAllowed rejects: the check runs
 // on the address actually dialled, after DNS, so a name that resolves
 // (or later re-resolves) inward is refused too.
 type Sender struct {
@@ -102,40 +98,11 @@ func NewSender(cfg SenderConfig) *Sender {
 	if cfg.Clock == nil {
 		cfg.Clock = clock.Real{}
 	}
-	dialer := &net.Dialer{Timeout: cfg.Timeout}
-	if !cfg.AllowInsecure {
-		dialer.Control = refusePrivate
-	}
-	transport := &http.Transport{
-		Proxy:                 nil,
-		DialContext:           dialer.DialContext,
-		TLSClientConfig:       &tls.Config{RootCAs: cfg.RootCAs, MinVersion: tls.VersionTLS12},
-		ForceAttemptHTTP2:     true,
-		TLSHandshakeTimeout:   cfg.Timeout,
-		IdleConnTimeout:       90 * time.Second,
-		MaxIdleConnsPerHost:   4,
-		ResponseHeaderTimeout: cfg.Timeout,
-	}
 	return &Sender{
-		client: &http.Client{
-			Transport: transport,
-			Timeout:   cfg.Timeout,
-			CheckRedirect: func(*http.Request, []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		},
+		client:   egress.NewClient(egress.Config{AllowInsecure: cfg.AllowInsecure, Timeout: cfg.Timeout, RootCAs: cfg.RootCAs}),
 		insecure: cfg.AllowInsecure,
 		clk:      cfg.Clock,
 	}
-}
-
-// refusePrivate is the dialer's last check before connecting.
-func refusePrivate(_, address string, _ syscall.RawConn) error {
-	ap, err := netip.ParseAddrPort(address)
-	if err != nil || !domain.AddressAllowed(ap.Addr()) {
-		return fmt.Errorf("%w: %s", errAddressRefused, address)
-	}
-	return nil
 }
 
 // Send POSTs req.Body as JSON with req.Headers. It never returns an
@@ -161,7 +128,7 @@ func (s *Sender) send(ctx context.Context, req Request) Response {
 	httpReq.Header.Set("Content-Type", ContentType)
 	httpReq.Header.Set("User-Agent", UserAgent)
 
-	httpResp, err := s.client.Do(httpReq) //nolint:gosec // G704: the URL is checked above and every dialled address by refusePrivate
+	httpResp, err := s.client.Do(httpReq) //nolint:gosec // G704: the URL is checked above and every dialled address by egress.NewClient
 	if err != nil {
 		return failure(err)
 	}
@@ -201,7 +168,7 @@ func failure(err error) Response {
 		alert        tls.AlertError
 	)
 	switch {
-	case errors.Is(err, errAddressRefused):
+	case errors.Is(err, egress.ErrAddressRefused):
 		return Response{Outcome: OutcomeRefusedURL, Error: inner.Error()}
 	case isTimeout(err):
 		return Response{Outcome: OutcomeTimeout, Error: "no answer in time"}

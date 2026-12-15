@@ -48,3 +48,10 @@ RETURNING *;
 UPDATE accounts.memberships SET status = 'active'
 WHERE tenant_id = $1 AND user_id = $2 AND status = 'invited'
 RETURNING *;
+
+-- name: ListActiveMembersWithRole :many
+-- The account's active members with a role (task 11.7: its Admins, for
+-- billing's wallet alert emails).
+SELECT user_id FROM accounts.memberships
+WHERE tenant_id = $1 AND role_id = $2 AND status = 'active'
+ORDER BY created_at, user_id;

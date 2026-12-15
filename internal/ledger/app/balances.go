@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/ledger/domain"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/ledger/store"
 )
 
@@ -34,13 +35,32 @@ func (s *Service) GetBalances(ctx context.Context, tenant *uuid.UUID) ([]Balance
 		if err != nil {
 			return err
 		}
+		alerts, err := q.ListWalletAlerts(ctx)
+		if err != nil {
+			return err
+		}
+		byAccount := make(map[uuid.UUID]store.LedgerWalletAlert, len(alerts))
+		for _, a := range alerts {
+			byAccount[a.AccountID] = a
+		}
 		for _, r := range rows {
 			remaining, held := toDecimal(r.TokensRemaining), toDecimal(r.HeldTokens)
-			out = append(out, Balance{
+			b := Balance{
 				AccountID: r.ID, Account: keyOf(r.Type, r.ServiceCode, r.Rail, r.Currency), Status: r.Status,
 				BalanceMinor: r.BalanceMinor, HeldMinor: r.HeldMinor, AvailableMinor: r.BalanceMinor - r.HeldMinor,
 				TokensRemaining: remaining, HeldTokens: held, TokensAvailable: remaining.Sub(held),
-			})
+			}
+			if b.Account.Type == domain.ServiceWallet {
+				b.Alert = domain.AlertNone // task 11.7
+				if a, ok := byAccount[r.ID]; ok {
+					b.Alert = domain.AlertState(a.State)
+					if a.LevelTokens.Valid {
+						v := toDecimal(a.LevelTokens)
+						b.LowBalanceLevel = &v
+					}
+				}
+			}
+			out = append(out, b)
 		}
 		return nil
 	})

@@ -314,3 +314,27 @@ func (s *Service) ListAssets(ctx context.Context, user, tenant uuid.UUID) ([]Ass
 	})
 	return out, err
 }
+
+// AssetStanding is whether another service's asset is in the register
+// and how many issued invoices for it still owe (task 11.6): USSD asks
+// before a channel released for non-payment goes back to its owner. An
+// asset not in the account's register is found false.
+func (s *Service) AssetStanding(ctx context.Context, tenant uuid.UUID, sourceType string, sourceID uuid.UUID) (found bool, unpaid int, err error) {
+	err = s.pool.WithTenantTx(ctx, tenant, func(ctx context.Context, tx pgx.Tx) error {
+		q := store.New(tx)
+		a, err := q.GetAssetBySource(ctx, store.GetAssetBySourceParams{SourceType: sourceType, SourceID: sourceID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		n, err := q.AssetUnpaidInvoices(ctx, pgtype.UUID{Bytes: a.ID, Valid: true})
+		found, unpaid = true, int(n)
+		return err
+	})
+	if err != nil {
+		return false, 0, fmt.Errorf("billing: an asset's standing: %w", err)
+	}
+	return found, unpaid, nil
+}

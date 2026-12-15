@@ -36,6 +36,16 @@ func TestSyncRateCards(t *testing.T) {
 	if n != 1 || tokens != "1.000000" || !inclusive {
 		t.Fatalf("KE's SMS card: %d rows, %s tokens, inclusive %v; want one, 1, true (KE's prices include VAT)", n, tokens, inclusive)
 	}
+	// USSD's per-session cards, one per network (task 11.0).
+	var operators string
+	if err := h.super.QueryRow(ctx, `SELECT count(*), string_agg(operator_code, ',' ORDER BY operator_code)
+		FROM rate_cards WHERE country_code = 'KE' AND service_code = 'ussd' AND tenant_id IS NULL
+		  AND tokens_per_event = 1 AND effective_from = '2026-01-01'`).Scan(&n, &operators); err != nil {
+		t.Fatal(err)
+	}
+	if n != 3 || operators != "AIRTEL_KE,SAFARICOM,TELKOM_KE" {
+		t.Fatalf("KE's USSD cards: %d, %s; want one per network", n, operators)
+	}
 
 	withCards := func(cards ...packs.RateCard) *app.Service {
 		ps := testPacks(t)
@@ -60,11 +70,11 @@ func TestSyncRateCards(t *testing.T) {
 		if err := svc.SyncRateCards(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if err := h.super.QueryRow(ctx, `SELECT count(*) FROM rate_cards WHERE tenant_id IS NULL AND country_code = 'KE'`).Scan(&n); err != nil {
+		if err := h.super.QueryRow(ctx, `SELECT count(*) FROM rate_cards WHERE tenant_id IS NULL AND country_code = 'KE' AND service_code = 'sms'`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		if n != 3 {
-			t.Fatalf("%d standard KE cards, want 3", n)
+			t.Fatalf("%d standard KE SMS cards, want 3", n)
 		}
 	})
 }

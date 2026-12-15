@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -278,5 +279,50 @@ func TestListDocuments_OverGRPC(t *testing.T) {
 	empty, err := client.ListDocuments(ctx, &accountsv1.ListDocumentsRequest{TenantId: uuid.NewString(), DocumentIds: []string{cert.String()}})
 	if err != nil || len(empty.GetDocuments()) != 0 {
 		t.Fatalf("an unknown account: %v, %v", empty, err)
+	}
+}
+
+// TestListTenantAdmins_OverGRPC (task 11.7): the account's active Admins
+// only, for billing's wallet alert emails; an unknown account NOT_FOUND.
+func TestListTenantAdmins_OverGRPC(t *testing.T) {
+	client, svc, pool := newClient(t)
+	ctx := context.Background()
+	owner := uuid.New()
+	tenant, err := svc.CreateTenant(ctx, owner, domain.NewTenantInput{DisplayName: "Agency", CountryCode: "KE"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, invited, removed, viewer := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	for _, m := range []struct {
+		user   uuid.UUID
+		role   uuid.UUID
+		status string
+	}{
+		{second, domain.BuiltinAdminRoleID, "active"},
+		{invited, domain.BuiltinAdminRoleID, "invited"},
+		{removed, domain.BuiltinAdminRoleID, "removed"},
+		{viewer, domain.BuiltinViewerRoleID, "active"},
+	} {
+		if _, err := pool.Exec(ctx, `INSERT INTO accounts.memberships (tenant_id, user_id, role_id, status) VALUES ($1, $2, $3, $4)`,
+			tenant.ID, m.user, m.role, m.status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := client.ListTenantAdmins(ctx, &accountsv1.ListTenantAdminsRequest{TenantId: tenant.ID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := got.GetUserIds()
+	slices.Sort(ids)
+	want := []string{owner.String(), second.String()}
+	slices.Sort(want)
+	if !slices.Equal(ids, want) {
+		t.Fatalf("admins %v, want %v", ids, want)
+	}
+	if _, err := client.ListTenantAdmins(ctx, &accountsv1.ListTenantAdminsRequest{TenantId: uuid.NewString()}); status.Code(err) != codes.NotFound {
+		t.Fatalf("an unknown account: %v", err)
+	}
+	if _, err := client.ListTenantAdmins(ctx, &accountsv1.ListTenantAdminsRequest{TenantId: "nope"}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("a malformed ID: %v", err)
 	}
 }

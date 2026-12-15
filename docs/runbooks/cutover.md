@@ -57,12 +57,14 @@ How a client moves from v3 to v4. This is the procedure for ADR 0019's waves (OD
    go run ./tools/migrate-v3 contacts         --clients <ids> --dry-run
    go run ./tools/migrate-v3 billing          --clients <ids> --dry-run
    go run ./tools/migrate-v3 applications     --clients <ids> --cutover <night> --staff <lead's user id> --dry-run
+   go run ./tools/migrate-v3 ussd             --clients <ids> --cutover <night> --staff <lead's user id> --default-menu-host <host> --dry-run
    ```
 
-   `identity-users` exists (1.13). The others are the ADRs' (0009, 0011, 0013, 0017, 0018) and exist once those importers are built (Phase 18's 18.1).
-   *(Phases 11–15: USSD apps, subscriptions, paybills, surveys and chat add their dry runs here.)*
+   `identity-users` exists (1.13). The others are the ADRs' (0009, 0011, 0013, 0017, 0018, 0020) and exist once those importers are built (Phase 18's 18.1).
+   *(Phases 12–15: subscriptions, paybills, surveys and chat add their dry runs here.)*
 5. **Lead:** read the reports.
    - **Go only if every flagged record is resolved or accepted in writing.** That includes an unmapped v3 status (ADR 0018) and a post-paid client (ADR 0017).
+   - **USSD (ADR 0020):** every client the `ussd` dry run flags "fund before cut-over" (no USSD tokens and no USSD auto-buy rule) has bought tokens or set auto-buy, or is moved to a later wave. v4 charges every live session from the first; v3 never did. Every http callback URL it lists has moved to https.
    - A unit with an open flag moves to a later night.
 6. **Finance:** take each unit's expected balances from the ledger dry run, and v3's unpaid invoices from the billing dry run.
 
@@ -103,7 +105,7 @@ Log every step with its time and who did it. **A failed check stops that unit**:
     - the API: the client's base URL, and v3 tokens on the compatibility route *(Phase 18, 18.2)*;
     - the client's callback URLs (DLR, MO, USSD) in v4;
     - **SMS:** v3 stops handing off the client's messages, and v4 hands off to the engine (ADR 0014; confirm with the engine owners that nothing more changes);
-    - USSD and shortcode routing to v4 *(Phase 11)*;
+    - **USSD (ADR 0020):** the VASPRO USSD gateway's owners point each of the unit's codes' callbacks at v4's route (`/v1/ussd/gateway/vaspro`), as the `ussd` report lists them; shortcode routing to v4;
     - C2B confirmation and validation URLs for the client's paybill *(Phase 13)*.
 17. **Engineer:** record `migrated_at` per tenant, for ADR 0006's 90 days *(Phase 18)*.
 18. **Support:** send the client the "you're on v4" message. Billing's "your balance has moved" email goes out by itself after the import (ADR 0017).
@@ -115,7 +117,8 @@ Log every step with its time and who did it. **A failed check stops that unit**:
     - one SMS to the client's test number on each network;
     - a balance read;
     - the invoice list;
-    - its sender IDs and codes present and `active`.
+    - its sender IDs and codes present and `active`;
+    - **USSD:** each imported app walked once in the simulator (a live menu as a preview), then one real dial of one code per network, charged as expected.
 
     A failure rolls the unit back now (below).
 
@@ -138,7 +141,7 @@ Log every step with its time and who did it. **A failed check stops that unit**:
 
 Lead's decision; log why.
 
-1. **Ops:** switch every route in step 16 back to v3.
+1. **Ops:** switch every route in step 16 back to v3, the USSD callbacks included (the gateway's owners point them back).
 2. **Engineer:** freeze the unit's v4 tenants: no sign-in, and API clients revoked. **Nothing is deleted** *(Phase 18: the per-tenant freeze)*.
 3. **Finance:**
    - compute each account's **v4 closing balance**, after anything spent or topped up in the watch;

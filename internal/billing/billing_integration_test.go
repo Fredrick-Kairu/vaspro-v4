@@ -112,7 +112,7 @@ func TestService_RunsAndRelaysTheRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.ke.Billing.ItemCodes = map[string]string{"ussd": "KE2NTX0000001"}
-	cfg := billing.Config{HTTPAddr: freeAddr(t), GRPCAddr: freeAddr(t), PayBaseURL: "https://pay.example.test",
+	cfg := billing.Config{HTTPAddr: freeAddr(t), GRPCAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", DashboardURL: "https://dashboard.example.test",
 		StreamRetry: 200 * time.Millisecond, PostInterval: 100 * time.Millisecond, DunningInterval: 100 * time.Millisecond,
 		ETIMSBaseURL: kra.URL(), ETIMSKMSKey: etimsKey, ETIMSInterval: 100 * time.Millisecond}
 	// Task 9.10b: PDFs by the fake renderer, kept in real object storage.
@@ -430,26 +430,28 @@ func TestService_RefusesBadSettings(t *testing.T) {
 		packs map[string]*packs.Pack
 		want  string
 	}{
-		"a run time of 25:00": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", RunAt: "25:00"},
+		"a run time of 25:00": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", DashboardURL: "https://dashboard.example.test", RunAt: "25:00"},
 			map[string]*packs.Pack{"KE": e.ke}, "BILLING_RUN_AT"},
-		"no packs": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test"}, nil, "no packs"},
+		"no packs": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", DashboardURL: "https://dashboard.example.test"}, nil, "no packs"},
 		"a plain-http pay URL": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "http://pay.example.test"},
 			map[string]*packs.Pack{"KE": e.ke}, "BILLING_PAY_BASE_URL"},
 		"no pay URL": {billing.Config{HTTPAddr: freeAddr(t)}, map[string]*packs.Pack{"KE": e.ke}, "BILLING_PAY_BASE_URL"},
-		"no SMTP for reminders": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test"},
+		"a plain-http dashboard URL": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", DashboardURL: "http://dashboard.example.test"},
+			map[string]*packs.Pack{"KE": e.ke}, "BILLING_DASHBOARD_URL"},
+		"no SMTP for reminders": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", DashboardURL: "https://dashboard.example.test"},
 			map[string]*packs.Pack{"KE": e.ke}, "BILLING_SMTP_ADDR"},
-		"eTIMS with no key": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", SMTPAddr: "127.0.0.1:1",
+		"eTIMS with no key": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", DashboardURL: "https://dashboard.example.test", SMTPAddr: "127.0.0.1:1",
 			EmailFrom: "b@example.test", ETIMSBaseURL: "https://etims.example.test"}, map[string]*packs.Pack{"KE": e.ke}, "BILLING_ETIMS_KMS_KEY"},
-		"eTIMS at a URL that isn't one": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", SMTPAddr: "127.0.0.1:1",
+		"eTIMS at a URL that isn't one": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", DashboardURL: "https://dashboard.example.test", SMTPAddr: "127.0.0.1:1",
 			EmailFrom: "b@example.test", ETIMSBaseURL: "etims.example.test", ETIMSKMSKey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32))},
 			map[string]*packs.Pack{"KE": e.ke}, "BILLING_ETIMS_BASE_URL"},
-		"delivery with no key": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", SMTPAddr: "127.0.0.1:1",
+		"delivery with no key": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", DashboardURL: "https://dashboard.example.test", SMTPAddr: "127.0.0.1:1",
 			EmailFrom: "b@example.test", GotenbergURL: "http://gotenberg.example.test", ObjectStorageEndpoint: "127.0.0.1:1"},
 			map[string]*packs.Pack{"KE": e.ke}, "BILLING_DOCUMENTS_KMS_KEY"},
-		"delivery at a URL that isn't one": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", SMTPAddr: "127.0.0.1:1",
+		"delivery at a URL that isn't one": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", DashboardURL: "https://dashboard.example.test", SMTPAddr: "127.0.0.1:1",
 			EmailFrom: "b@example.test", GotenbergURL: "gotenberg", DocumentsKMSKey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)),
 			ObjectStorageEndpoint: "127.0.0.1:1"}, map[string]*packs.Pack{"KE": e.ke}, "BILLING_GOTENBERG_URL"},
-		"delivery with no storage": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", SMTPAddr: "127.0.0.1:1",
+		"delivery with no storage": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", DashboardURL: "https://dashboard.example.test", SMTPAddr: "127.0.0.1:1",
 			EmailFrom: "b@example.test", GotenbergURL: "http://gotenberg.example.test",
 			DocumentsKMSKey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32))}, map[string]*packs.Pack{"KE": e.ke},
 			"BILLING_OBJECT_STORAGE_ENDPOINT"},

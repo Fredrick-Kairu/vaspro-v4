@@ -167,6 +167,7 @@ services:
       BILLING_IDENTITY_GRPC_ADDR: identity:9090
       BILLING_LEDGER_GRPC_ADDR: ledger:9092
       BILLING_PAY_BASE_URL: https://gateway.localhost
+      BILLING_DASHBOARD_URL: https://portal.localhost # wallet alerts' top-up link (task 11.7)
       BILLING_SMTP_ADDR: mailpit:1025
       BILLING_EMAIL_FROM: billing@staging.example.invalid
       # eTIMS off, as in staging until KRA's sandbox credentials exist.

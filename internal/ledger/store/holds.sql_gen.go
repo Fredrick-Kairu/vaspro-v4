@@ -17,7 +17,7 @@ const createHold = `-- name: CreateHold :one
 INSERT INTO ledger.holds
   (id, tenant_id, account_id, reference_type, reference_id, amount_minor, tokens, status, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, tenant_id, account_id, reference_type, reference_id, amount_minor, tokens, status, created_at, expires_at, settled_at, captured_minor, captured_tokens, captured_events, usage_batch_id
+RETURNING id, tenant_id, account_id, reference_type, reference_id, amount_minor, tokens, status, created_at, expires_at, settled_at, captured_minor, captured_tokens, captured_events, usage_batch_id, captured_late
 `
 
 type CreateHoldParams struct {
@@ -61,12 +61,13 @@ func (q *Queries) CreateHold(ctx context.Context, arg CreateHoldParams) (LedgerH
 		&i.CapturedTokens,
 		&i.CapturedEvents,
 		&i.UsageBatchID,
+		&i.CapturedLate,
 	)
 	return i, err
 }
 
 const getHoldByReference = `-- name: GetHoldByReference :one
-SELECT id, tenant_id, account_id, reference_type, reference_id, amount_minor, tokens, status, created_at, expires_at, settled_at, captured_minor, captured_tokens, captured_events, usage_batch_id FROM ledger.holds WHERE reference_type = $1 AND reference_id = $2
+SELECT id, tenant_id, account_id, reference_type, reference_id, amount_minor, tokens, status, created_at, expires_at, settled_at, captured_minor, captured_tokens, captured_events, usage_batch_id, captured_late FROM ledger.holds WHERE reference_type = $1 AND reference_id = $2
 `
 
 type GetHoldByReferenceParams struct {
@@ -93,6 +94,7 @@ func (q *Queries) GetHoldByReference(ctx context.Context, arg GetHoldByReference
 		&i.CapturedTokens,
 		&i.CapturedEvents,
 		&i.UsageBatchID,
+		&i.CapturedLate,
 	)
 	return i, err
 }
@@ -144,7 +146,7 @@ func (q *Queries) ListExpiredHolds(ctx context.Context, arg ListExpiredHoldsPara
 }
 
 const listHoldsByAccount = `-- name: ListHoldsByAccount :many
-SELECT id, tenant_id, account_id, reference_type, reference_id, amount_minor, tokens, status, created_at, expires_at, settled_at, captured_minor, captured_tokens, captured_events, usage_batch_id FROM ledger.holds WHERE account_id = $1 ORDER BY created_at, id
+SELECT id, tenant_id, account_id, reference_type, reference_id, amount_minor, tokens, status, created_at, expires_at, settled_at, captured_minor, captured_tokens, captured_events, usage_batch_id, captured_late FROM ledger.holds WHERE account_id = $1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListHoldsByAccount(ctx context.Context, accountID uuid.UUID) ([]LedgerHold, error) {
@@ -172,6 +174,7 @@ func (q *Queries) ListHoldsByAccount(ctx context.Context, accountID uuid.UUID) (
 			&i.CapturedTokens,
 			&i.CapturedEvents,
 			&i.UsageBatchID,
+			&i.CapturedLate,
 		); err != nil {
 			return nil, err
 		}
@@ -217,7 +220,7 @@ func (q *Queries) ListSettleableWallets(ctx context.Context) ([]ListSettleableWa
 }
 
 const lockCapturedHolds = `-- name: LockCapturedHolds :many
-SELECT id, tenant_id, account_id, reference_type, reference_id, amount_minor, tokens, status, created_at, expires_at, settled_at, captured_minor, captured_tokens, captured_events, usage_batch_id FROM ledger.holds
+SELECT id, tenant_id, account_id, reference_type, reference_id, amount_minor, tokens, status, created_at, expires_at, settled_at, captured_minor, captured_tokens, captured_events, usage_batch_id, captured_late FROM ledger.holds
 WHERE account_id = $1 AND status = 'captured' AND settled_at IS NULL AND tokens IS NOT NULL
 ORDER BY id
 FOR UPDATE
@@ -250,6 +253,7 @@ func (q *Queries) LockCapturedHolds(ctx context.Context, accountID uuid.UUID) ([
 			&i.CapturedTokens,
 			&i.CapturedEvents,
 			&i.UsageBatchID,
+			&i.CapturedLate,
 		); err != nil {
 			return nil, err
 		}
@@ -261,8 +265,36 @@ func (q *Queries) LockCapturedHolds(ctx context.Context, accountID uuid.UUID) ([
 	return items, nil
 }
 
+const lockHold = `-- name: LockHold :one
+SELECT id, tenant_id, account_id, reference_type, reference_id, amount_minor, tokens, status, created_at, expires_at, settled_at, captured_minor, captured_tokens, captured_events, usage_batch_id, captured_late FROM ledger.holds WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockHold(ctx context.Context, id uuid.UUID) (LedgerHold, error) {
+	row := q.db.QueryRow(ctx, lockHold, id)
+	var i LedgerHold
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.AccountID,
+		&i.ReferenceType,
+		&i.ReferenceID,
+		&i.AmountMinor,
+		&i.Tokens,
+		&i.Status,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.SettledAt,
+		&i.CapturedMinor,
+		&i.CapturedTokens,
+		&i.CapturedEvents,
+		&i.UsageBatchID,
+		&i.CapturedLate,
+	)
+	return i, err
+}
+
 const lockHoldByReference = `-- name: LockHoldByReference :one
-SELECT id, tenant_id, account_id, reference_type, reference_id, amount_minor, tokens, status, created_at, expires_at, settled_at, captured_minor, captured_tokens, captured_events, usage_batch_id FROM ledger.holds WHERE reference_type = $1 AND reference_id = $2 FOR UPDATE
+SELECT id, tenant_id, account_id, reference_type, reference_id, amount_minor, tokens, status, created_at, expires_at, settled_at, captured_minor, captured_tokens, captured_events, usage_batch_id, captured_late FROM ledger.holds WHERE reference_type = $1 AND reference_id = $2 FOR UPDATE
 `
 
 type LockHoldByReferenceParams struct {
@@ -289,8 +321,19 @@ func (q *Queries) LockHoldByReference(ctx context.Context, arg LockHoldByReferen
 		&i.CapturedTokens,
 		&i.CapturedEvents,
 		&i.UsageBatchID,
+		&i.CapturedLate,
 	)
 	return i, err
+}
+
+const markHoldCapturedLate = `-- name: MarkHoldCapturedLate :exec
+UPDATE ledger.holds SET captured_late = true WHERE id = $1
+`
+
+// An expired token hold captured late (task 11.7).
+func (q *Queries) MarkHoldCapturedLate(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markHoldCapturedLate, id)
+	return err
 }
 
 const settleHolds = `-- name: SettleHolds :exec

@@ -883,6 +883,245 @@
           }
         }
       }
+    },
+    "ussd": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gateways",
+        "screen_chars",
+        "screen_chars_ucs2",
+        "budget_margin",
+        "networks",
+        "shared_codes",
+        "fees",
+        "unavailable_message",
+        "released_message",
+        "low_balance_days",
+        "sandbox_sessions_per_day",
+        "sandbox_steps_per_minute"
+      ],
+      "description": "USSD here (task 11.0, OQ-59; data model §14): the gateways v4 takes sessions from, each network's response budget and session timeout, VASPRO's shared parent codes, channel and range fees, and the low-balance warning. Each network needs a rate card for service ussd.",
+      "properties": {
+        "gateways": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "description": "The USSD gateways' adapters (OQ-60): vaspro is the existing VASPRO USSD gateway. Each maps the network codes it sends to the pack's networks.",
+          "properties": {
+            "vaspro": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "networks"
+              ],
+              "properties": {
+                "networks": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "propertyNames": {
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  },
+                  "additionalProperties": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9A-Za-z_-]{1,20}$"
+                      }
+                    ]
+                  },
+                  "description": "The pack's network to the code the gateway sends for it; null is a placeholder until the code is confirmed, and maps nothing."
+                }
+              }
+            }
+          }
+        },
+        "screen_chars": {
+          "type": "integer",
+          "minimum": 120,
+          "maximum": 200,
+          "description": "Characters per screen in GSM-7 septets (an extension character counts two); publishing refuses a longer one."
+        },
+        "screen_chars_ucs2": {
+          "type": "integer",
+          "minimum": 40,
+          "maximum": 100,
+          "description": "A screen's length in UTF-16 units when it isn't GSM-7 (UCS-2); less than screen_chars."
+        },
+        "budget_margin": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(ms|s)$",
+          "description": "Kept back from the response budget for v4's own work; less than every network's budget."
+        },
+        "networks": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^[A-Z][A-Z0-9_]{1,31}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "response_budget",
+              "session_timeout"
+            ],
+            "properties": {
+              "response_budget": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*(ms|s)$",
+                "description": "How long the gateway waits for v4's answer to a step on this network."
+              },
+              "session_timeout": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*(s|m)$",
+                "description": "How long a session lives with no step on this network; the live session's TTL."
+              }
+            }
+          }
+        },
+        "shared_codes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "live",
+            "sandbox",
+            "self_service_open",
+            "range_size",
+            "extensions",
+            "cooloff_days",
+            "sandbox_codes_per_tenant"
+          ],
+          "properties": {
+            "live": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9]{2,6}$"
+              },
+              "description": "VASPRO's live parent codes (OD-14); empty until confirmed."
+            },
+            "sandbox": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9]{2,6}$"
+              },
+              "description": "The simulator's parent codes; never a live one."
+            },
+            "self_service_open": {
+              "type": "boolean",
+              "description": "True once v3's allocations are reserved (11.9); needs a live parent code."
+            },
+            "range_size": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 100,
+              "description": "Consecutive extensions in one extension range, aligned to it (task 11.6)."
+            },
+            "extensions": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "description": "The extensions self-service offers on a parent code (task 11.6); room for one range at least.",
+              "properties": {
+                "from": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9999
+                },
+                "to": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9999
+                }
+              }
+            },
+            "cooloff_days": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 365,
+              "description": "Days a released channel or range is kept from anyone but its previous owner (task 11.6)."
+            },
+            "sandbox_codes_per_tenant": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "An account's sandbox channels and ranges at most (task 11.6)."
+            }
+          }
+        },
+        "fees": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "shared_channel_minor",
+            "extension_range_minor",
+            "prices_include_tax"
+          ],
+          "properties": {
+            "shared_channel_minor": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Monthly, minor units; null until finance sets it, which refuses live allocation."
+            },
+            "extension_range_minor": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Monthly, minor units; null until finance sets it, which refuses live allocation."
+            },
+            "prices_include_tax": {
+              "type": "boolean",
+              "description": "Whether the fees include VAT (task 11.6): billable_asset.activated's prices_include_tax."
+            }
+          }
+        },
+        "unavailable_message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 182,
+          "description": "Shown when a code can't serve a session and its app has no message of its own."
+        },
+        "released_message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 182,
+          "description": "Shown when a released channel or range is dialled during its cool-off (task 11.6)."
+        },
+        "low_balance_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60,
+          "description": "Warn when the USSD wallet covers fewer days than this of the last 7 days' average sessions."
+        },
+        "sandbox_sessions_per_day": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "Sandbox sessions per tenant per day: the simulator's, previews of live menus included (task 11.8)."
+        },
+        "sandbox_steps_per_minute": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "Simulator steps per tenant per minute (task 11.8): each may call a client's URL, so the sandbox can't flood one."
+        }
+      }
     }
   },
   "$defs": {

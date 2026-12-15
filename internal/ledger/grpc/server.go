@@ -156,7 +156,11 @@ func (s *Server) CaptureHold(ctx context.Context, req *ledgerv1.CaptureHoldReque
 	if err != nil {
 		return nil, s.toStatus(err)
 	}
-	return &ledgerv1.CaptureHoldResponse{Hold: holdMessage(res.Hold), Replayed: res.Replayed}, nil
+	out := &ledgerv1.CaptureHoldResponse{Hold: holdMessage(res.Hold), Replayed: res.Replayed, Outcome: res.Outcome}
+	if res.UncollectedChargeID != nil {
+		out.UncollectedChargeId = res.UncollectedChargeID.String()
+	}
+	return out, nil
 }
 
 // ReleaseHold implements ledgerv1.LedgerServiceServer.
@@ -268,10 +272,35 @@ func (s *Server) GetBalances(ctx context.Context, req *ledgerv1.GetBalancesReque
 		}
 		if b.Account.Type == domain.ServiceWallet {
 			ab.TokensRemaining, ab.HeldTokens, ab.TokensAvailable = b.TokensRemaining.String(), b.HeldTokens.String(), b.TokensAvailable.String()
+			ab.Alert = string(b.Alert)
+			if b.LowBalanceLevel != nil {
+				ab.LowBalanceLevel = b.LowBalanceLevel.String()
+			}
 		}
 		out.Accounts = append(out.Accounts, ab)
 	}
 	return out, nil
+}
+
+// SetLowBalanceLevel implements ledgerv1.LedgerServiceServer (task 11.7).
+func (s *Server) SetLowBalanceLevel(ctx context.Context, req *ledgerv1.SetLowBalanceLevelRequest) (*ledgerv1.SetLowBalanceLevelResponse, error) {
+	tenant, err := requiredTenant(req.GetTenantId())
+	if err != nil {
+		return nil, err
+	}
+	level := decimal.Zero
+	if req.GetLevelTokens() != "0" {
+		if level, err = parseTokens("level_tokens", req.GetLevelTokens()); err != nil {
+			return nil, err
+		}
+	}
+	res, err := s.svc.SetLowBalanceLevel(ctx, app.LevelRequest{
+		TenantID: tenant, ServiceCode: req.GetServiceCode(), Currency: req.GetCurrency(), Level: level, SetBy: req.GetSetBy(),
+	})
+	if err != nil {
+		return nil, s.toStatus(err)
+	}
+	return &ledgerv1.SetLowBalanceLevelResponse{LevelTokens: res.Level.String(), SetBy: res.SetBy, Kept: res.Kept, Alert: string(res.Alert)}, nil
 }
 
 // RateFor implements ledgerv1.LedgerServiceServer (task 7.6).

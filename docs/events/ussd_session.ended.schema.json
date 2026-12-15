@@ -1,0 +1,138 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/ussd_session.ended.schema.json",
+  "title": "ussd_session.ended",
+  "x-vaspro-webhook": false,
+  "description": "Published by ussd when a USSD session ends, once, however it ends (task 11.0, data model §14, OQ-59). Internal: ClickHouse keeps it for the analytics (sessions, completion, drop-off per node, timeouts, by network). The number is a keyed hash, never the number. This is the envelope's data field, not the whole envelope (see platform/events.Envelope).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tenant_id",
+    "environment",
+    "session_id",
+    "code",
+    "code_id",
+    "app_id",
+    "version",
+    "network",
+    "msisdn_hash",
+    "reason",
+    "steps",
+    "nodes",
+    "started_at",
+    "ended_at",
+    "tokens_charged",
+    "charge",
+    "simulator"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "live",
+        "sandbox"
+      ]
+    },
+    "session_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "code": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^\\*[0-9*]{2,30}#$",
+      "description": "The code dialled, e.g. *309*12#. Null for a simulator session opened by its app (task 11.8)."
+    },
+    "code_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "app_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "Null when the code had no app (ended unavailable)."
+    },
+    "version": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "The menu version the session ran, for a menu app."
+    },
+    "network": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{1,31}$"
+    },
+    "msisdn_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "reason": {
+      "type": "string",
+      "enum": [
+        "app_end",
+        "user_cancel",
+        "network_end",
+        "timeout",
+        "app_failed",
+        "no_funds",
+        "charging_not_enabled",
+        "charging_failed",
+        "unavailable"
+      ]
+    },
+    "steps": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "description": "The menu's nodes visited, in order (menu apps)."
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "ended_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "tokens_charged": {
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+      "description": "Tokens the session was charged (task 11.7): the network's per-session rate, captured once however it ended; 0 in the sandbox or when none was held. Charged even when the ledger recorded it uncollected (charge)."
+    },
+    "charge": {
+      "type": "string",
+      "enum": [
+        "captured",
+        "captured_late",
+        "uncollected",
+        "none"
+      ],
+      "description": "What became of the session's hold at its end (task 11.7): captured; captured_late (the hold had expired and the wallet still covered it); uncollected (recorded by the ledger for collection or a write-off); none when nothing was held."
+    },
+    "simulator": {
+      "type": "boolean",
+      "description": "A session the handset simulator started (task 11.8): always sandbox, never charged. A preview of a live menu writes no event."
+    }
+  }
+}

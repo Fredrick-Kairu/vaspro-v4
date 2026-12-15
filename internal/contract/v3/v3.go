@@ -205,6 +205,16 @@ func DecodeJSON(b []byte) (any, error) {
 	return v, nil
 }
 
+// LoadText loads a plain-text sample (*.txt other than a request), such
+// as a response body, exactly as written.
+func LoadText(t testing.TB, rel string) []byte {
+	t.Helper()
+	if !strings.HasSuffix(rel, ".txt") || strings.HasSuffix(rel, ".query.txt") || strings.HasSuffix(rel, ".form.txt") {
+		t.Fatalf("contract/v3: LoadText(%s): not a plain .txt sample (requests use LoadRequest)", rel)
+	}
+	return read(t, rel)
+}
+
 // Request is a raw HTTP sample: a GET line (*.query.txt), or a request
 // line, headers and a form body (*.form.txt).
 type Request struct {

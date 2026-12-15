@@ -78,3 +78,25 @@ func (s *Service) DescribeTenant(ctx context.Context, tenantID uuid.UUID) (Tenan
 	}
 	return p, nil
 }
+
+// TenantAdmins answers the user IDs of the account's active Admins with
+// no user (task 11.7, for billing's wallet alert emails). An unknown
+// account is ErrNotFound.
+func (s *Service) TenantAdmins(ctx context.Context, tenantID uuid.UUID) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	err := s.pool.WithTenantTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
+		q := store.New(tx)
+		if _, err := q.GetTenantByID(ctx, tenantID); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		var err error
+		out, err = q.ListActiveMembersWithRole(ctx, store.ListActiveMembersWithRoleParams{TenantID: tenantID, RoleID: domain.BuiltinAdminRoleID})
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("app: listing %s's admins: %w", tenantID, err)
+	}
+	return out, nil
+}

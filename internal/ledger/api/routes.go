@@ -30,6 +30,14 @@ const HeaderUserID = "X-Vaspro-User-Id"
 // before a price is approved or withdrawn.
 const HeaderSessionID = "X-Vaspro-Session-Id"
 
+// The API client the gateway checked, for the operations the spec opens
+// to client tokens (task 11.7): its ID, account and environment.
+const (
+	HeaderClientID    = "X-Vaspro-Client-Id"
+	HeaderTenantID    = "X-Vaspro-Tenant-Id"
+	HeaderEnvironment = "X-Vaspro-Environment"
+)
+
 const idempotencyKeyTTL = 24 * time.Hour
 
 type callerKey struct{}
@@ -48,12 +56,38 @@ func sessionFromContext(ctx context.Context) uuid.UUID {
 	return id
 }
 
-// requireCaller reads the user the gateway forwarded; with none, the
-// request didn't come through the gateway's session check (AUTH-4010).
-// The user also scopes Idempotency-Keys, as in accounts (2.2a): staff
-// act across clients, so there is no one tenant to scope by.
+// apiClient is an API client the gateway forwarded.
+type apiClient struct {
+	id, tenant  uuid.UUID
+	environment string
+}
+
+type clientKey struct{}
+
+// clientFromContext is the forwarded API client, if the caller is one.
+func clientFromContext(ctx context.Context) (apiClient, bool) {
+	c, ok := ctx.Value(clientKey{}).(apiClient)
+	return c, ok
+}
+
+// requireCaller reads the user the gateway forwarded, or the API client
+// it checked (only operations the spec opens to client tokens reach the
+// ledger with one); with neither, the request didn't come through the
+// gateway (AUTH-4010). The user also scopes Idempotency-Keys, as in
+// accounts (2.2a): staff act across clients, so there is no one tenant
+// to scope by.
 func requireCaller(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if client, err := uuid.Parse(r.Header.Get(HeaderClientID)); err == nil && client != uuid.Nil {
+			tenant, err := uuid.Parse(r.Header.Get(HeaderTenantID))
+			if err != nil {
+				problem.Respond(w, r, problem.New(problem.AUTH4010, "the API client's account is missing"))
+				return
+			}
+			ctx := context.WithValue(r.Context(), clientKey{}, apiClient{id: client, tenant: tenant, environment: r.Header.Get(HeaderEnvironment)})
+			next.ServeHTTP(w, r.WithContext(vaslog.WithTenantID(ctx, client.String())))
+			return
+		}
 		userID, err := uuid.Parse(r.Header.Get(HeaderUserID))
 		if err != nil || userID == uuid.Nil {
 			problem.Respond(w, r, problem.New(problem.AUTH4010, "a signed-in session is required"))

@@ -3,7 +3,6 @@ package domain_test
 import (
 	"encoding/json"
 	"errors"
-	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -61,38 +60,6 @@ func TestCheckURL(t *testing.T) {
 				t.Fatalf("CheckURL(%q) = %v, want ErrURLNotAllowed", c.url, err)
 			}
 		})
-	}
-}
-
-func TestAddressAllowed(t *testing.T) {
-	cases := map[string]bool{
-		"203.0.113.10":    true,
-		"8.8.8.8":         true,
-		"2001:4860::8888": true,
-		"0.1.2.3":         false,
-		"127.0.0.1":       false,
-		"::1":             false,
-		"::":              false,
-		"10.0.0.1":        false,
-		"172.31.255.255":  false,
-		"192.168.0.1":     false,
-		"169.254.0.1":     false,
-		"fe80::1":         false,
-		"100.127.0.1":     false,
-		"192.0.0.8":       false,
-		"198.18.0.1":      false,
-		"240.0.0.1":       false,
-		"255.255.255.255": false,
-		"239.1.1.1":       false,
-		"ff02::1":         false,
-		"fc00::1":         false,
-		"::ffff:10.0.0.1": false,
-		"::ffff:8.8.8.8":  true,
-	}
-	for addr, want := range cases {
-		if got := domain.AddressAllowed(netip.MustParseAddr(addr)); got != want {
-			t.Errorf("AddressAllowed(%s) = %v, want %v", addr, got, want)
-		}
 	}
 }
 

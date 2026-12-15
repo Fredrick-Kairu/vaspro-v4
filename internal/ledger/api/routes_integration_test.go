@@ -16,6 +16,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/ledger/api"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/ledger/app"
@@ -211,6 +212,8 @@ func TestStaffOperations_RefuseEveryoneElse(t *testing.T) {
 		"createReversal":   reversal(uuid.New(), uuid.New(), 100),
 		"rejectReversal":   map[string]any{"reason": "no"},
 		"createDevTopUp":   map[string]any{"tenant_id": uuid.NewString(), "currency": "KES", "amount_minor": 100},
+		"requestWriteOff":  map[string]any{"reason": "closed"},
+		"rejectWriteOff":   map[string]any{"reason": "no"},
 	}
 
 	var ops []string
@@ -220,7 +223,7 @@ func TestStaffOperations_RefuseEveryoneElse(t *testing.T) {
 		}
 		for method, op := range item.Operations() {
 			ops = append(ops, op.OperationID)
-			concrete := strings.NewReplacer("{priceId}", uuid.NewString(), "{reversalId}", uuid.NewString()).Replace(path)
+			concrete := strings.NewReplacer("{priceId}", uuid.NewString(), "{reversalId}", uuid.NewString(), "{chargeId}", uuid.NewString()).Replace(path)
 			t.Run(op.OperationID, func(t *testing.T) {
 				status, body := h.do(t, method, concrete, nil, bodies[op.OperationID], "")
 				wantProblem(t, status, body, http.StatusUnauthorized, "AUTH-4010")
@@ -233,8 +236,8 @@ func TestStaffOperations_RefuseEveryoneElse(t *testing.T) {
 		}
 	}
 	sort.Strings(ops)
-	want := []string{"approveReversal", "approveTokenPrice", "createDevTopUp", "createReversal", "createTokenPrice", "getReversal",
-		"listReversals", "listTokenPrices", "rejectReversal", "withdrawTokenPrice"}
+	want := []string{"approveReversal", "approveTokenPrice", "approveWriteOff", "createDevTopUp", "createReversal", "createTokenPrice", "getReversal",
+		"listReversals", "listTokenPrices", "listUncollectedCharges", "rejectReversal", "rejectWriteOff", "requestWriteOff", "withdrawTokenPrice"}
 	if strings.Join(ops, ",") != strings.Join(want, ",") {
 		t.Fatalf("staff operations in the spec %v, cases written for %v: add the new one's case", ops, want)
 	}
@@ -478,4 +481,109 @@ func TestDashboardAPI(t *testing.T) {
 	if status != http.StatusOK || len(prices["prices"].([]any)) != 1 {
 		t.Fatalf("prices: %d %v", status, prices)
 	}
+}
+
+// fundedSMS tops the tenant up and buys tokens SMS units.
+func fundedSMS(t *testing.T, h harness, tenant uuid.UUID, tokens int64) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := h.svc.Post(ctx, app.PostRequest{TenantID: &tenant, IdempotencyKey: uuid.NewString(), Type: domain.TxnTopup, Description: "top-up",
+		Lines: []domain.Line{{Account: domain.AccountKey{Type: domain.ProviderClearing, Rail: "mpesa_ke", Currency: "KES"}, Direction: domain.Debit, AmountMinor: tokens * 80},
+			{Account: domain.AccountKey{Type: domain.MainWallet, Currency: "KES"}, Direction: domain.Credit, AmountMinor: tokens * 80}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.svc.PurchaseTokens(ctx, app.PurchaseRequest{TenantID: tenant, IdempotencyKey: uuid.NewString(), ServiceCode: "sms", Currency: "KES",
+		Tokens: decimal.NewFromInt(tokens)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestUncollectedAPI (task 11.7): finance's queue and the write-off's
+// maker-checker steps over HTTP.
+func TestUncollectedAPI(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	tenant := uuid.New()
+	fundedSMS(t, h, tenant, 2)
+	ref := uuid.New()
+	sms := domain.AccountKey{Type: domain.ServiceWallet, ServiceCode: "sms", Currency: "KES"}
+	if _, err := h.svc.PlaceHold(ctx, app.HoldRequest{TenantID: tenant, Account: sms, ReferenceType: "ussd_session", ReferenceID: ref,
+		Tokens: decimal.NewFromInt(2), ExpiresAt: time.Date(2026, 11, 4, 10, 0, 0, 0, time.UTC)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.svc.ExpireHolds(ctx, time.Date(2026, 11, 4, 11, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.svc.PlaceHold(ctx, app.HoldRequest{TenantID: tenant, Account: sms, ReferenceType: "campaign", ReferenceID: uuid.New(),
+		Tokens: decimal.NewFromInt(2), ExpiresAt: time.Date(2026, 11, 5, 0, 0, 0, 0, time.UTC)}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := h.svc.CaptureHold(ctx, app.CaptureRequest{TenantID: tenant, ReferenceType: "ussd_session", ReferenceID: ref, CapturedTokens: decimal.NewFromInt(2)})
+	if err != nil || res.UncollectedChargeID == nil {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	charge := res.UncollectedChargeID.String()
+
+	maker, checker := h.staffMember(), h.staffMember()
+	status, page := h.do(t, http.MethodGet, "/v1/ledger/staff/uncollected-charges?status=open", &maker, nil, "")
+	charges, _ := page["charges"].([]any)
+	if status != http.StatusOK || len(charges) != 1 || charges[0].(map[string]any)["id"] != charge || charges[0].(map[string]any)["tokens"] != "2" {
+		t.Fatalf("the queue: %d %v", status, page)
+	}
+	base := "/v1/ledger/staff/uncollected-charges/" + charge + "/write-off"
+	status, body := h.do(t, http.MethodPost, base, &maker, map[string]any{"reason": "the account closed"}, "")
+	if status != http.StatusOK || body["status"] != "write_off_requested" {
+		t.Fatalf("request: %d %v", status, body)
+	}
+	status, body = h.do(t, http.MethodPost, base+"/approval", &maker, nil, "")
+	wantProblem(t, status, body, http.StatusForbidden, "VAL-4013")
+	status, body = h.do(t, http.MethodPost, base+"/approval", &checker, nil, "")
+	changes, _ := body["changes"].([]any)
+	if status != http.StatusOK || body["status"] != "written_off" || body["decided_by"] != checker.user.String() || len(changes) != 3 {
+		t.Fatalf("approval: %d %v", status, body)
+	}
+	status, body = h.do(t, http.MethodPost, base+"/rejection", &checker, map[string]any{"reason": "no"}, "")
+	wantProblem(t, status, body, http.StatusConflict, "VAL-4014")
+	status, body = h.do(t, http.MethodPost, "/v1/ledger/staff/uncollected-charges/"+uuid.NewString()+"/write-off", &maker, map[string]any{"reason": "x"}, "")
+	wantProblem(t, status, body, http.StatusNotFound, "VAL-4003")
+}
+
+// TestClientBalances (task 11.7): an API client's token reads its own
+// account's wallets in its environment, each service wallet with its
+// alert; another account is VAL-4003.
+func TestClientBalances(t *testing.T) {
+	h := newHarness(t)
+	tenant := uuid.New()
+	fundedSMS(t, h, tenant, 10)
+	get := func(path string, clientTenant uuid.UUID, env string) (int, map[string]any) {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set(api.HeaderClientID, uuid.NewString())
+		req.Header.Set(api.HeaderTenantID, clientTenant.String())
+		req.Header.Set(api.HeaderEnvironment, env)
+		rec := httptest.NewRecorder()
+		h.router.ServeHTTP(rec, req)
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	path := "/v1/ledger/tenants/" + tenant.String() + "/balances"
+	status, body := get(path, tenant, "live")
+	bals, _ := body["balances"].([]any)
+	if status != http.StatusOK || len(bals) != 2 {
+		t.Fatalf("%d %v", status, body)
+	}
+	for _, b := range bals {
+		b := b.(map[string]any)
+		if b["type"] == "service_wallet" && (b["alert"] != "none" || b["tokens_available"] != "10") {
+			t.Fatalf("the wallet: %v", b)
+		}
+	}
+	status, body = get(path, tenant, "sandbox")
+	if bals, _ := body["balances"].([]any); status != http.StatusOK || len(bals) != 0 {
+		t.Fatalf("a sandbox client sees live wallets: %d %v", status, body)
+	}
+	status, body = get(path, uuid.New(), "live")
+	wantProblem(t, status, body, http.StatusNotFound, "VAL-4003")
+	status, body = get("/v1/ledger/tenants/"+tenant.String()+"/auto-buy-rules", tenant, "live")
+	wantProblem(t, status, body, http.StatusNotFound, "VAL-4003") // the dashboard's alone
 }

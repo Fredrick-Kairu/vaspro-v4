@@ -202,3 +202,89 @@ func TestSourceInvoices_OverGRPC(t *testing.T) {
 		t.Errorf("a partly paid invoice: %v", err)
 	}
 }
+
+// TestAssetStanding_OverGRPC: USSD's question before a channel released
+// for non-payment is reclaimed (task 11.6): whether the asset still owes
+// on an issued invoice; paid or credited, it doesn't; an asset billing
+// never registered isn't found.
+func TestAssetStanding_OverGRPC(t *testing.T) {
+	ctx := context.Background()
+	pg := testkit.StartPostgres(t, testkit.WithMigrations("../../../migrations/billing"))
+	if _, err := pg.Pool.Exec(ctx, `CREATE ROLE billing_app LOGIN PASSWORD 'billing_app'; GRANT billing_service TO billing_app;`); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := vasdb.NewPool(ctx, pg.RoleDSN("billing_app", "billing_app")+"&search_path=billing,public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	svc := app.New(app.Deps{Pool: pool, Clock: clock.NewFake(time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)),
+		Accounts: billingdeps.NewAccounts(), Identity: billingdeps.NewIdentity(), Ledger: billingdeps.NewLedger()})
+
+	tenant, asset, other, source := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	owed, paid, otherAssets := uuid.New(), uuid.New(), uuid.New()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pg.Pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`INSERT INTO billing.billable_assets (id, tenant_id, kind, label, country_code, source_type, source_id, revenue_code,
+	  fee_minor, currency, prices_include_tax, interval, status, billing_starts_on, next_bill_on, released_on)
+	  VALUES ($1, $2, 'ussd_shared_channel', '*309*12#', 'KE', 'ussd_code', $3, 'ussd', 100000, 'KES', false, 'month', 'released',
+	  '2026-11-01', '2026-12-01', '2026-12-05')`, asset, tenant, source)
+	invoice := func(id, item uuid.UUID, n int, status string, paidMinor, creditedMinor int) {
+		exec(`INSERT INTO billing.invoices (id, tenant_id, kind, source_key, country_code, currency, bill_to)
+		  VALUES ($1, $2, 'recurring', $3, 'KE', 'KES', '{"name": "Example Ltd"}')`, id, tenant, "recurring:"+id.String())
+		exec(`INSERT INTO billing.invoice_lines (id, invoice_id, tenant_id, line_no, item_type, item_id, description,
+		  unit_price_minor, net_minor, tax_code, tax_minor, revenue_code)
+		  VALUES (gen_random_uuid(), $1, $2, 1, 'asset', $3, 'USSD channel *309*12#', 100000, 100000, 'VAT', 16000, 'ussd')`, id, tenant, item)
+		exec(`UPDATE billing.invoices SET status = $2, number = $3, issued_at = '2026-12-01T00:00:00Z', etims_status = 'pending',
+		  subtotal_minor = 100000, tax_minor = 16000, total_minor = 116000, paid_minor = $4, credited_minor = $5 WHERE id = $1`,
+			id, status, "VKE-INV-00000"+string(rune('0'+n)), paidMinor, creditedMinor)
+	}
+	invoice(owed, asset, 1, "overdue", 0, 0)
+	invoice(paid, asset, 2, "paid", 116000, 0)
+	invoice(otherAssets, other, 3, "issued", 0, 0)
+
+	lis := bufconn.Listen(1 << 20)
+	srv := gogrpc.NewServer()
+	billinggrpc.Register(srv, svc, slog.Default())
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+	conn, err := gogrpc.NewClient("passthrough:///bufnet",
+		gogrpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }),
+		gogrpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	client := billingv1.NewBillingServiceClient(conn)
+	ask := func(tenant uuid.UUID, sourceType string, source uuid.UUID) (*billingv1.GetAssetStandingResponse, error) {
+		return client.GetAssetStanding(ctx, &billingv1.GetAssetStandingRequest{TenantId: tenant.String(), SourceType: sourceType, SourceId: source.String()})
+	}
+
+	if got, err := ask(tenant, "ussd_code", source); err != nil || !got.GetFound() || got.GetUnpaidInvoices() != 1 {
+		t.Fatalf("one overdue invoice: %v, %v", got, err)
+	}
+	exec(`UPDATE billing.invoices SET credited_minor = 116000 WHERE id = $1`, owed)
+	if got, err := ask(tenant, "ussd_code", source); err != nil || !got.GetFound() || got.GetUnpaidInvoices() != 0 {
+		t.Fatalf("credited in full: %v, %v", got, err)
+	}
+	exec(`UPDATE billing.invoices SET credited_minor = 0, paid_minor = 50000, status = 'partially_paid' WHERE id = $1`, owed)
+	if got, err := ask(tenant, "ussd_code", source); err != nil || got.GetUnpaidInvoices() != 1 {
+		t.Fatalf("partly paid: %v, %v", got, err)
+	}
+	if got, err := ask(tenant, "ussd_code", uuid.New()); err != nil || got.GetFound() {
+		t.Fatalf("an asset never registered: %v, %v", got, err)
+	}
+	if got, err := ask(uuid.New(), "ussd_code", source); err != nil || got.GetFound() {
+		t.Fatalf("another account's asset: %v, %v", got, err)
+	}
+	if _, err := client.GetAssetStanding(ctx, &billingv1.GetAssetStandingRequest{TenantId: "x", SourceType: "ussd_code", SourceId: source.String()}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("a malformed tenant: %v", err)
+	}
+	if _, err := client.GetAssetStanding(ctx, &billingv1.GetAssetStandingRequest{TenantId: tenant.String(), SourceType: "ussd_code", SourceId: "x"}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("a malformed source: %v", err)
+	}
+}

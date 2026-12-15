@@ -29,6 +29,9 @@ const (
 	// data model §13).
 	PermApplicationsRead   = "applications:read"
 	PermApplicationsManage = "applications:manage"
+	// USSD apps and menus (task 11.4, data model §14).
+	PermUSSDRead   = "ussd:read"
+	PermUSSDManage = "ussd:manage"
 )
 
 // Built-in role IDs.
@@ -63,16 +66,18 @@ var catalogue = []string{
 	PermContactsRead, PermContactsManage,
 	PermMessagingRead, PermMessagingSend, PermMessagingManage,
 	PermApplicationsRead, PermApplicationsManage,
+	PermUSSDRead, PermUSSDManage,
 }
 
 // builtinRoles must match what migrations seed (20261030160000,
-// 20261103090000, 20261117100000, 20261124110000, 20261209090000); a store test checks
+// 20261103090000, 20261117100000, 20261124110000, 20261209090000,
+// 20261214090000); a store test checks
 // they do.
 var builtinRoles = []Role{
 	{ID: BuiltinAdminRoleID, Name: "Admin", Permissions: []string{PermAll}},
-	{ID: BuiltinDeveloperRoleID, Name: "Developer", Permissions: []string{PermAccountRead, PermMembersRead, PermCredentialsRead, PermCredentialsManage, PermContactsRead, PermContactsManage, PermMessagingRead, PermMessagingSend, PermMessagingManage, PermApplicationsRead, PermApplicationsManage}},
-	{ID: BuiltinFinanceRoleID, Name: "Finance", Permissions: []string{PermAccountRead, PermMembersRead, PermBillingRead, PermBillingManage, PermContactsRead, PermMessagingRead, PermApplicationsRead}},
-	{ID: BuiltinViewerRoleID, Name: "Viewer", Permissions: []string{PermAccountRead, PermMembersRead, PermCredentialsRead, PermBillingRead, PermContactsRead, PermMessagingRead, PermApplicationsRead}},
+	{ID: BuiltinDeveloperRoleID, Name: "Developer", Permissions: []string{PermAccountRead, PermMembersRead, PermCredentialsRead, PermCredentialsManage, PermContactsRead, PermContactsManage, PermMessagingRead, PermMessagingSend, PermMessagingManage, PermApplicationsRead, PermApplicationsManage, PermUSSDRead, PermUSSDManage}},
+	{ID: BuiltinFinanceRoleID, Name: "Finance", Permissions: []string{PermAccountRead, PermMembersRead, PermBillingRead, PermBillingManage, PermContactsRead, PermMessagingRead, PermApplicationsRead, PermUSSDRead}},
+	{ID: BuiltinViewerRoleID, Name: "Viewer", Permissions: []string{PermAccountRead, PermMembersRead, PermCredentialsRead, PermBillingRead, PermContactsRead, PermMessagingRead, PermApplicationsRead, PermUSSDRead}},
 }
 
 // Catalogue returns every known permission name.

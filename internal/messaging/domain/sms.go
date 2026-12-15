@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/msisdn"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/gsm7"
 )
 
 // Encoding is how a message's text goes to the handset.
@@ -37,14 +38,6 @@ var (
 	ErrSenderNotAllowed = errors.New("sender ID not allowed")
 )
 
-// The GSM 03.38 default alphabet, without the escape, and its extension
-// table, whose characters take two septets (the escape and the
-// character).
-const (
-	gsm7Basic     = "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà"
-	gsm7Extension = "\f^{}\\[~]|€"
-)
-
 // Segments gives the encoding and segment count of a message's text.
 // Concatenated segments carry a 6-byte header, so they hold 153 septets
 // or 67 UTF-16 units; an extended character's two septets, or an emoji's
@@ -56,7 +49,7 @@ func Segments(text string) (Encoding, int, error) {
 	enc := EncodingOf(text)
 	single, multi := 160, 153
 	width := func(r rune) int {
-		if strings.ContainsRune(gsm7Extension, r) {
+		if gsm7.Extended(r) {
 			return 2
 		}
 		return 1
@@ -92,15 +85,13 @@ func Segments(text string) (Encoding, int, error) {
 	return enc, segments, nil
 }
 
-// EncodingOf is GSM-7 if every character is in GSM 03.38's tables, else
-// UCS-2.
+// EncodingOf is GSM-7 if every character is in GSM 03.38's tables
+// (platform/gsm7), else UCS-2.
 func EncodingOf(text string) Encoding {
-	for _, r := range text {
-		if !strings.ContainsRune(gsm7Basic, r) && !strings.ContainsRune(gsm7Extension, r) {
-			return EncodingUCS2
-		}
+	if gsm7.Fits(text) {
+		return EncodingGSM7
 	}
-	return EncodingGSM7
+	return EncodingUCS2
 }
 
 // SegmentsFor is Segments' count for any text, for a message stored

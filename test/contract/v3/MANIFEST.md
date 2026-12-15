@@ -1,6 +1,6 @@
 # Manifest: v3 contract samples
 
-Status values: `derived-from-code` (built by reading the v3 zip), `from-public-docs` (Daraja documentation shape), `MISSING` (needs a capture), `captured (date, who)`.
+Status values: `derived-from-code` (built by reading the v3 zip), `from-public-docs` (Daraja documentation shape), `assumed` (no source to read: a guessed shape, here Africa's Talking's USSD API, which v3's other code already uses), `MISSING` (needs a capture), `captured (date, who)`.
 Code references are in `vaspro-api-v3-2/app/`. See `docs/decisions/OD-10-v3-engine-contract-findings.md` for the details.
 
 | File | Status | Source in v3 | What to check when capturing |
@@ -33,3 +33,10 @@ Code references are in `vaspro-api-v3-2/app/`. See `docs/decisions/OD-10-v3-engi
 | daraja/b2c_result.failed.json | from-public-docs | n/a | Capture from the sandbox; add the queue-timeout body |
 | daraja/v3-forwarded/c2b_forwarded.json | derived-from-code | PaymentsController.php 2827–2870 | Only needed if v4 must accept forwarded C2B during migration |
 | daraja/v3-forwarded/b2c_normalised.json | derived-from-code | BulkPaymentsController.php 26–133 | Same as above |
+| ussd/vaspro_gateway.start.form.txt | assumed | n/a (the VASPRO USSD gateway's code isn't available; OQ-59, OQ-60) | Field names; `networkCode`'s values per network (KE pack `ussd.gateways.vaspro`, EQUITEL's); `phoneNumber` with or without `+`; `serviceCode` with `*` and `#`; `text` empty at the start; how it authenticates (a header, the URL, its IPs) |
+| ussd/vaspro_gateway.input.form.txt | assumed | n/a | Whether `text` is every input so far joined by `*`, or only the latest; a repeated step (the gateway's retry) |
+| ussd/vaspro_gateway.end.success.form.txt | assumed | n/a | Whether the gateway sends an end notice at all, to the same URL; its fields and `status` values |
+| ussd/vaspro_gateway.end.incomplete.form.txt | assumed | n/a | Whether the user's cancel and the timeout are told apart (here both are `Incomplete`) |
+| ussd/vaspro_gateway.end.failed.form.txt | assumed | n/a | The network's drop: its `status` and `errorMessage` |
+| ussd/vaspro_gateway.reply.continue.txt | assumed | n/a | The continue marker (`CON `), the line separator, the characters per screen (the pack's 182), the content type |
+| ussd/vaspro_gateway.reply.end.txt | assumed | n/a | The end marker (`END `); the gateway's timeout and retries |

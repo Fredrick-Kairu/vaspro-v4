@@ -407,6 +407,14 @@ func TestSLA_WarnsAndEscalates(t *testing.T) {
 	if _, err := h.svc.StartSourcing(ctx, st, x.ID, "AIRTEL_KE"); err != nil {
 		t.Fatal(err)
 	}
+	// A USSD code's option is the code as dialled (task 11.6): USSD reads
+	// the chosen one when the code goes live, and refuses what it can't.
+	for _, bad := range []string{"384*77", "*384*77", "Code 384", "*384**77#", "*3#"} {
+		_, err := h.svc.OfferOptions(ctx, st, x.ID, "AIRTEL_KE", []app.OptionInput{{Code: bad, Interval: "month"}})
+		if p := new(problem.Problem); !errors.As(err, &p) || p.Code != problem.VAL4000 || !strings.Contains(p.Detail, "dialled") {
+			t.Errorf("a USSD option %q: %v", bad, err)
+		}
+	}
 	if _, err := h.svc.OfferOptions(ctx, st, x.ID, "AIRTEL_KE", []app.OptionInput{{Code: "*384*77#", Interval: "month"}}); err != nil {
 		t.Fatal(err)
 	}

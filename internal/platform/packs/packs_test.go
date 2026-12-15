@@ -527,7 +527,12 @@ func TestParse_RateCards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := []packs.RateCard{{Service: "sms", TokensPerEvent: "1", EffectiveFrom: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}}
+	jan := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	want := []packs.RateCard{{Service: "sms", TokensPerEvent: "1", EffectiveFrom: jan}}
+	// USSD's per-session rates, one per network (task 11.0).
+	for _, op := range []string{"SAFARICOM", "AIRTEL_KE", "TELKOM_KE"} {
+		want = append(want, packs.RateCard{Service: "ussd", Operator: op, TokensPerEvent: "1", EffectiveFrom: jan})
+	}
 	if !slices.Equal(p.RateCards, want) {
 		t.Fatalf("KE rate cards = %+v, want %+v", p.RateCards, want)
 	}
@@ -539,7 +544,7 @@ func TestParse_RateCards(t *testing.T) {
 	extra := func(c string) string { return strings.Replace(base, card, card+c, 1) }
 	ok := extra("  - service: sms\n    operator: AIRTEL_KE\n    variant: promotional\n    tokens_per_event: \"0.5\"\n    effective_from: \"2026-02-01\"\n")
 	p, err = packs.Parse(schema, []byte(ok))
-	if err != nil || len(p.RateCards) != 2 || p.RateCards[1] != (packs.RateCard{Service: "sms", Operator: "AIRTEL_KE", Variant: "promotional", TokensPerEvent: "0.5", EffectiveFrom: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)}) {
+	if err != nil || len(p.RateCards) != len(want)+1 || p.RateCards[1] != (packs.RateCard{Service: "sms", Operator: "AIRTEL_KE", Variant: "promotional", TokensPerEvent: "0.5", EffectiveFrom: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)}) {
 		t.Fatalf("an operator and variant card: %+v, %v", p.RateCards, err)
 	}
 
@@ -848,4 +853,147 @@ func railOf(p *packs.Pack, code string) (packs.Rail, bool) {
 		}
 	}
 	return packs.Rail{}, false
+}
+
+// TestParse_USSD: USSD here (task 11.0, OQ-59; data model §14): the
+// gateways, each network's response budget and session timeout, VASPRO's
+// shared parent codes (KE's live list empty until confirmed), channel
+// and range fees (null until finance sets them), the low-balance days,
+// and a USSD rate card per network. KE's values are placeholders.
+func TestParse_USSD(t *testing.T) {
+	schema := readFile(t, realSchemaPath)
+	base := string(readFile(t, realKEPackPath))
+	p, err := packs.Parse(schema, []byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := p.USSD
+	if u == nil {
+		t.Fatal("KE has no ussd block")
+	}
+	if len(u.Gateways) != 1 || u.ScreenChars != 182 || u.ScreenCharsUCS2 != 80 || u.BudgetMargin != 500*time.Millisecond {
+		t.Fatalf("KE's gateways, screen and margin: %+v", *u)
+	}
+	// The gateway's network codes (task 11.2, OQ-60): provisional MCC-MNC
+	// codes; EQUITEL's is to confirm from the captures, so it maps nothing.
+	for code, want := range map[string]string{"63902": "SAFARICOM", "63903": "AIRTEL_KE", "63907": "TELKOM_KE"} {
+		if got, ok := u.GatewayNetwork("vaspro", code); !ok || got != want {
+			t.Errorf("vaspro's network %s: %q, %v; want %s", code, got, ok, want)
+		}
+	}
+	for _, code := range []string{"", "63999", "SAFARICOM"} {
+		if got, ok := u.GatewayNetwork("vaspro", code); ok {
+			t.Errorf("vaspro's network %q found as %s", code, got)
+		}
+	}
+	if _, ok := u.GatewayNetwork("other", "63902"); ok {
+		t.Error("a gateway the pack doesn't list found a network")
+	}
+	if g := u.Gateways["vaspro"]; !slices.Equal(g.Unconfirmed, []string{"EQUITEL"}) {
+		t.Errorf("vaspro's unconfirmed networks: %v, want EQUITEL", g.Unconfirmed)
+	}
+	for _, code := range []string{"SAFARICOM", "AIRTEL_KE", "TELKOM_KE"} {
+		n, ok := u.Network(code)
+		if !ok || n.ResponseBudget != 5*time.Second || n.SessionTimeout != 180*time.Second {
+			t.Errorf("KE's %s: %+v, %v", code, n, ok)
+		}
+	}
+	if _, ok := u.Network("EQUITEL"); ok {
+		t.Error("a network the block doesn't list was found")
+	}
+	if len(u.LiveParentCodes) != 0 || !slices.Equal(u.SandboxParentCodes, []string{"999"}) || u.SelfServiceOpen || u.RangeSize != 10 {
+		t.Fatalf("KE's parent codes: %+v", *u)
+	}
+	if u.FeesIncludeTax {
+		t.Fatal("KE's USSD fees include tax before finance has said so")
+	}
+	if u.SharedChannelFeeMinor != nil || u.ExtensionRangeFeeMinor != nil {
+		t.Fatal("KE's fees are set before finance has given them")
+	}
+	if u.UnavailableMessage == "" || u.LowBalanceDays != 3 || u.SandboxSessionsPerDay != 200 || u.SandboxStepsPerMinute != 60 {
+		t.Fatalf("KE's messages and limits: %+v", *u)
+	}
+	// The pool, the cool-off and the sandbox's cap (task 11.6). A pool of
+	// exactly one aligned range is enough.
+	if one, err := packs.Parse(schema, []byte(strings.Replace(base, "extensions: {from: 10, to: 999}", "extensions: {from: 20, to: 29}", 1))); err != nil || one.USSD.ExtensionsTo != 29 {
+		t.Fatalf("a pool of one range: %v", err)
+	}
+	if u.ExtensionsFrom != 10 || u.ExtensionsTo != 999 || u.CooloffDays != 30 || u.SandboxCodesPerTenant != 5 ||
+		u.ReleasedMessage != "This service is no longer available." {
+		t.Fatalf("KE's pool, cool-off and released message: %+v", *u)
+	}
+
+	start := strings.Index(base, "\nussd:\n")
+	if start < 0 {
+		t.Fatal("KE pack has no top-level ussd block; update this test")
+	}
+	start++
+	end := strings.Index(base[start:], "\n\n")
+	if end < 0 {
+		t.Fatal("KE pack's ussd block isn't followed by a blank line; update this test")
+	}
+	without, err := packs.Parse(schema, []byte(base[:start]+base[start+end+2:]))
+	if err != nil || without.USSD != nil {
+		t.Fatalf("a pack without the block: %+v, %v", without, err)
+	}
+	priced, err := packs.Parse(schema, []byte(strings.Replace(strings.Replace(base,
+		"shared_channel_minor: null", "shared_channel_minor: 150000", 1),
+		"live: []", `live: ["309"]`, 1)))
+	if err != nil {
+		t.Fatalf("a fee and a live parent code: %v", err)
+	}
+	if f := priced.USSD.SharedChannelFeeMinor; f == nil || *f != 150000 || !slices.Equal(priced.USSD.LiveParentCodes, []string{"309"}) {
+		t.Fatalf("the fee and code: %+v", *priced.USSD)
+	}
+
+	safaricomRate := "  - service: ussd\n    operator: SAFARICOM\n    tokens_per_event: \"1\"\n    effective_from: \"2026-01-01\"\n"
+	for name, bad := range map[string]string{
+		"a budget at the timeout":                 strings.Replace(base, `SAFARICOM: {response_budget: "5s", session_timeout: "180s"}`, `SAFARICOM: {response_budget: "180s", session_timeout: "180s"}`, 1),
+		"a margin at the budget":                  strings.Replace(base, `budget_margin: "500ms"`, `budget_margin: "5s"`, 1),
+		"no margin":                               strings.Replace(base, `budget_margin: "500ms"`, `budget_margin: "0ms"`, 1),
+		"a budget in minutes":                     strings.Replace(base, `SAFARICOM: {response_budget: "5s"`, `SAFARICOM: {response_budget: "1m"`, 1),
+		"no networks":                             base[:strings.Index(base, "  networks:\n    SAFARICOM")] + "  networks: {}\n" + base[strings.Index(base, "  shared_codes:"):],
+		"a lower-case network":                    strings.Replace(base, `    SAFARICOM: {response_budget`, `    safaricom: {response_budget`, 1),
+		"a network with no rate":                  strings.Replace(base, safaricomRate, "", 1),
+		"only an SMS rate there":                  strings.Replace(base, safaricomRate, strings.Replace(safaricomRate, "service: ussd", "service: sms", 1), 1),
+		"an unknown gateway":                      strings.Replace(base, "  gateways:\n    vaspro:", "  gateways:\n    africastalking:", 1),
+		"no gateway":                              base[:strings.Index(base, "  gateways:\n    vaspro:")] + "  gateways: {}\n" + base[strings.Index(base, "  screen_chars:"):],
+		"a gateway with no networks":              base[:strings.Index(base, "      networks:\n        SAFARICOM")] + "      networks: {}\n" + base[strings.Index(base, "  screen_chars:"):],
+		"one code for two networks":               strings.Replace(base, `AIRTEL_KE: "63903"`, `AIRTEL_KE: "63902"`, 1),
+		"a code for a network USSD doesn't serve": strings.Replace(base, `EQUITEL: null`, `EQUITEL: "63905"`, 1),
+		"a code with a space":                     strings.Replace(base, `SAFARICOM: "63902"`, `SAFARICOM: "639 02"`, 1),
+		"a lower-case gateway network":            strings.Replace(base, `SAFARICOM: "63902"`, `safaricom: "63902"`, 1),
+		"a short screen":                          strings.Replace(base, "screen_chars: 182", "screen_chars: 20", 1),
+		"a UCS-2 screen as long as GSM-7's":       strings.Replace(base, "screen_chars_ucs2: 80", "screen_chars_ucs2: 182", 1),
+		"a short UCS-2 screen":                    strings.Replace(base, "screen_chars_ucs2: 80", "screen_chars_ucs2: 9", 1),
+		"a parent code with a star":               strings.Replace(base, `sandbox: ["999"]`, `sandbox: ["*999#"]`, 1),
+		"a code both live and test":               strings.Replace(base, "live: []", `live: ["999"]`, 1),
+		"self-service with no codes":              strings.Replace(base, "self_service_open: false", "self_service_open: true", 1),
+		"no range size":                           strings.Replace(base, "range_size: 10", "range_size: 1", 1),
+		"a negative fee":                          strings.Replace(base, "shared_channel_minor: null", "shared_channel_minor: -1", 1),
+		"no unavailable message":                  strings.Replace(base, `unavailable_message: "This service is not available right now. Please try again later."`, `unavailable_message: ""`, 1),
+		"no low-balance days":                     strings.Replace(base, "low_balance_days: 3", "low_balance_days: 0", 1),
+		"no sandbox sessions":                     strings.Replace(base, "sandbox_sessions_per_day: 200", "sandbox_sessions_per_day: 0", 1),
+		"no simulator steps":                      strings.Replace(base, "sandbox_steps_per_minute: 60", "sandbox_steps_per_minute: 0", 1),
+		"simulator steps past 600":                strings.Replace(base, "sandbox_steps_per_minute: 60", "sandbox_steps_per_minute: 601", 1),
+		"simulator steps left out":                strings.Replace(base, "  sandbox_steps_per_minute: 60\n", "", 1),
+		"an unknown field":                        strings.Replace(base, "screen_chars: 182\n", "screen_chars: 182\n  menu_depth: 9\n", 1),
+		"a pool starting at 0":                    strings.Replace(base, "extensions: {from: 10, to: 999}", "extensions: {from: 0, to: 999}", 1),
+		"a pool past 9999":                        strings.Replace(base, "extensions: {from: 10, to: 999}", "extensions: {from: 10, to: 10000}", 1),
+		"a pool backwards":                        strings.Replace(base, "extensions: {from: 10, to: 999}", "extensions: {from: 999, to: 10}", 1),
+		"a pool too small for a range":            strings.Replace(base, "extensions: {from: 10, to: 999}", "extensions: {from: 11, to: 19}", 1),
+		"ten extensions but no aligned range":     strings.Replace(base, "extensions: {from: 10, to: 999}", "extensions: {from: 15, to: 24}", 1),
+		"a negative cool-off":                     strings.Replace(base, "cooloff_days: 30", "cooloff_days: -1", 1),
+		"a cool-off over a year":                  strings.Replace(base, "cooloff_days: 30", "cooloff_days: 366", 1),
+		"no sandbox codes":                        strings.Replace(base, "sandbox_codes_per_tenant: 5", "sandbox_codes_per_tenant: 0", 1),
+		"no released message":                     strings.Replace(base, `released_message: "This service is no longer available."`, `released_message: ""`, 1),
+		"no word on the fees' tax":                strings.Replace(base, "    prices_include_tax: false", "", 1),
+	} {
+		if bad == base {
+			t.Fatalf("%s: the replacement found nothing; update this test", name)
+		}
+		if _, err := packs.Parse(schema, []byte(bad)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
 }

@@ -140,6 +140,7 @@ var sinkStreams = []streamFilter{
 	{"GATEWAY_EVENTS", nil}, // calls to deprecated operations (ADR 0015)
 	{"APPLICATIONS_EVENTS", []string{"applications.application.>", "applications.billable_asset.>"}},
 	{"BILLING_EVENTS", []string{"billing.invoice.>", "billing.credit_note.>", "billing.asset.>", "billing.billing.>", "billing.card_charge.>"}},
+	{"USSD_EVENTS", []string{"ussd.ussd_session.>", "ussd.ussd_code.>", "ussd.billable_asset.>"}}, // task 11.1
 }
 
 // fanoutStreams are the streams carrying events sent to clients: the
@@ -154,6 +155,7 @@ var fanoutStreams = []streamFilter{
 	{"WEBHOOKS_EVENTS", []string{"webhooks.webhook_endpoint.>"}},
 	{"APPLICATIONS_EVENTS", []string{"applications.application.>"}},
 	{"BILLING_EVENTS", []string{"billing.invoice.>", "billing.credit_note.>", "billing.asset.>"}},
+	{"USSD_EVENTS", []string{"ussd.ussd_code.>"}}, // task 11.1
 }
 
 // filterConfig sets cfg's filter: one subject as FilterSubject, as the
