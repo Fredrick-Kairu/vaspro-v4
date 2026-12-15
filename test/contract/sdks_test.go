@@ -85,7 +85,7 @@ func TestSDKs_SmokeAgainstTheSpec(t *testing.T) {
 		code        string // its generated code: copied in as /tmp/<its folder's name>
 		cmd         string
 	}{
-		{"go", "golang:1.26.11-alpine", sdk("go"), "cd /mnt/go && go mod tidy && go run ."},
+		{"go", "golang:1.26.12-alpine", sdk("go"), "cd /mnt/go && go mod tidy && go run ."},
 		{"php", "composer:2.11.1", sdk("php"), "cd /tmp/php && composer install -q --no-interaction && php /mnt/php/smoke.php"},
 		{"node", "node:22.23.5-alpine", sdk("node"), "cd /tmp/node && npm install --silent --no-audit --no-fund && npm run --silent build && node /mnt/node/smoke.mjs"},
 		{"python", "python:3.13.18-alpine", sdk("python"), "pip install -q --root-user-action=ignore /tmp/python && python /mnt/python/smoke.py"},

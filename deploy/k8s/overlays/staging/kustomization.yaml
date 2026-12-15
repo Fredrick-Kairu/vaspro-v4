@@ -33,6 +33,12 @@ images:
   - name: vaspro-messaging
     newName: ghcr.io/fredrick-kairu/vaspro-messaging
     newTag: main
+  - name: vaspro-billing
+    newName: ghcr.io/fredrick-kairu/vaspro-billing
+    newTag: main
+  - name: vaspro-applications
+    newName: ghcr.io/fredrick-kairu/vaspro-applications
+    newTag: main
   - name: vaspro-gateway
     newName: ghcr.io/fredrick-kairu/vaspro-gateway
     newTag: main
@@ -68,6 +74,25 @@ configMapGenerator:
     behavior: merge
     literals:
       - MESSAGING_PUBLIC_BASE_URL=https://api.staging.example.invalid
+  - name: vaspro-billing
+    behavior: merge
+    literals:
+      # Pay now links in invoice emails; dunning and documents to Mailpit.
+      - BILLING_PAY_BASE_URL=https://api.staging.example.invalid
+      # Wallet alerts' top-up link (task 11.7): the dashboard's /billing/top-up.
+      - BILLING_DASHBOARD_URL=https://portal.staging.example.invalid
+      - BILLING_SMTP_ADDR=mailpit:1025
+      - BILLING_EMAIL_FROM=billing@staging.example.invalid
+      - BILLING_SELLER_NAME=VASPRO (staging)
+      # eTIMS stays off until KRA's sandbox credentials exist (the runbook's
+      # "eTIMS" step): Kenyan invoices then wait, pending eTIMS, and are
+      # neither emailed nor fall due. Top-up requests are delivered.
+  - name: vaspro-applications
+    behavior: merge
+    literals:
+      - APPLICATIONS_SMTP_ADDR=mailpit:1025
+      - APPLICATIONS_EMAIL_FROM=applications@staging.example.invalid
+      - APPLICATIONS_DASHBOARD_URL=https://portal.staging.example.invalid
   - name: vaspro-gateway
     behavior: merge
     literals:

@@ -26,6 +26,29 @@ type AccessChecker interface {
 	CheckGoLive(ctx context.Context, tenantID uuid.UUID) (domain.GoLiveChecklist, error)
 	// DocumentsByID answers with no user (task 10.2).
 	DocumentsByID(ctx context.Context, tenantID uuid.UUID, ids []uuid.UUID) ([]app.Document, error)
+	// TenantAdmins answers with no user (task 11.7).
+	TenantAdmins(ctx context.Context, tenantID uuid.UUID) ([]uuid.UUID, error)
+}
+
+// ListTenantAdmins implements accountsv1.AccountsServiceServer (task 11.7).
+func (s *Server) ListTenantAdmins(ctx context.Context, req *accountsv1.ListTenantAdminsRequest) (*accountsv1.ListTenantAdminsResponse, error) {
+	tenantID, err := uuid.Parse(req.GetTenantId())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "tenant_id must be a UUID")
+	}
+	admins, err := s.access.TenantAdmins(ctx, tenantID)
+	switch {
+	case err == nil:
+	case errors.Is(err, app.ErrNotFound):
+		return nil, status.Error(codes.NotFound, "no such account")
+	default:
+		return nil, status.Error(codes.Internal, "listing the account's admins failed")
+	}
+	out := &accountsv1.ListTenantAdminsResponse{UserIds: make([]string, len(admins))}
+	for i, a := range admins {
+		out.UserIds[i] = a.String()
+	}
+	return out, nil
 }
 
 // maxDocumentIDs caps one ListDocuments call.

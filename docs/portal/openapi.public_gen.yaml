@@ -7,6 +7,13 @@ components:
       required: true
       schema:
         type: string
+    AppID:
+      description: The app's uap_ ID.
+      in: path
+      name: appId
+      required: true
+      schema:
+        type: string
     ApplicationID:
       description: The application's app_ ID.
       in: path
@@ -23,6 +30,13 @@ components:
     CampaignID:
       in: path
       name: campaignId
+      required: true
+      schema:
+        type: string
+    CodeID:
+      description: The code's ucd_ ID.
+      in: path
+      name: codeId
       required: true
       schema:
         type: string
@@ -98,9 +112,21 @@ components:
       required: true
       schema:
         type: string
+    SimulationID:
+      in: path
+      name: simulationId
+      required: true
+      schema:
+        type: string
     UploadID:
       in: path
       name: uploadId
+      required: true
+      schema:
+        type: string
+    UssdTenantID:
+      in: path
+      name: tenantId
       required: true
       schema:
         type: string
@@ -153,6 +179,12 @@ components:
           schema:
             $ref: '#/components/schemas/PaymentsProblem'
       description: application/problem+json error.
+    UssdProblem:
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/UssdProblem'
+      description: An application/problem+json error with a VASPRO code.
     WebhooksProblem:
       content:
         application/problem+json:
@@ -334,6 +366,17 @@ components:
           secret:
             $ref: '#/components/schemas/ApiClientSecretResult'
         type: object
+    AppMode:
+      enum:
+      - menu
+      - external
+      - callback
+      type: string
+    AppURL:
+      description: https, a public address, no user name, password or fragment.
+      maxLength: 2048
+      minLength: 1
+      type: string
     Application:
       properties:
         country_code:
@@ -629,6 +672,14 @@ components:
       properties:
         account_id:
           type: string
+        alert:
+          description: |
+            Service wallets only: low_balance once the tokens available fall below the wallet's low-balance level, empty when they reach 0 or a hold was refused for tokens; for the dashboard's banner. wallet.low_balance and wallet.empty go to webhooks at the same moments.
+          enum:
+          - none
+          - low_balance
+          - empty
+          type: string
         available_minor:
           format: int64
           type: integer
@@ -641,6 +692,9 @@ components:
           format: int64
           type: integer
         held_tokens:
+          type: string
+        low_balance_level:
+          description: Service wallets only, a decimal; absent when none is set.
           type: string
         service_code:
           type: string
@@ -900,6 +954,31 @@ components:
       required:
       - option_id
       type: object
+    ClaimUssdCodeRequest:
+      additionalProperties: false
+      properties:
+        environment:
+          $ref: '#/components/schemas/Environment'
+        extension:
+          description: The channel, or a range's first extension (a multiple of the
+            range's size).
+          maximum: 9999
+          minimum: 1
+          type: integer
+        kind:
+          enum:
+          - ussd_shared_channel
+          - ussd_extension_range
+          type: string
+        parent:
+          description: The shared code, e.g. 999.
+          pattern: ^[0-9]{2,6}$
+          type: string
+      required:
+      - kind
+      - parent
+      - extension
+      type: object
     CreateApplicationRequest:
       additionalProperties: false
       properties:
@@ -996,6 +1075,30 @@ components:
       required:
       - file_name
       - content_type
+      type: object
+    CreateUssdAppRequest:
+      additionalProperties: false
+      properties:
+        default_message:
+          $ref: '#/components/schemas/ScreenText'
+        environment:
+          $ref: '#/components/schemas/Environment'
+        failover_url:
+          $ref: '#/components/schemas/AppURL'
+        mode:
+          $ref: '#/components/schemas/AppMode'
+        name:
+          maxLength: 100
+          minLength: 1
+          type: string
+        unavailable_message:
+          $ref: '#/components/schemas/ScreenText'
+        url:
+          $ref: '#/components/schemas/AppURL'
+      required:
+      - name
+      - mode
+      - default_message
       type: object
     DailyActivity:
       properties:
@@ -1362,6 +1465,32 @@ components:
       required:
       - client_id
       type: object
+    FreeUssdCodeList:
+      properties:
+        free:
+          items:
+            properties:
+              code:
+                type: string
+              extension_from:
+                type: integer
+              extension_to:
+                type: integer
+            required:
+            - code
+            - extension_from
+            - extension_to
+            type: object
+          type: array
+        next_after:
+          description: The after of the next page; null on the last.
+          type:
+          - integer
+          - "null"
+      required:
+      - free
+      - next_after
+      type: object
     GatewayProblem:
       properties:
         code:
@@ -1607,6 +1736,157 @@ components:
       required:
       - limits
       - tier_caps
+      type: object
+    Menu:
+      additionalProperties: false
+      description: A menu's nodes by ID (a lower-case letter, then lower-case letters,
+        digits or _; at most 200), and the one it starts at.
+      properties:
+        nodes:
+          additionalProperties:
+            $ref: '#/components/schemas/MenuNode'
+          maxProperties: 200
+          type: object
+        start:
+          type: string
+      required:
+      - start
+      - nodes
+      type: object
+    MenuNode:
+      additionalProperties: false
+      description: '`menu`: text and 1 to 9 options, each to a node; a choice not
+        offered shows the menu again. `input`: a prompt (text), validation, an error
+        screen shown when the input fails it, and the next node. `api_call`: a POST
+        to url, signed as callbacks are, of JSON (session_id, phone_number, network,
+        service_code, started_at, sent_at, node, inputs by node, and input, your reply
+        to its own screen); it answers {"branch": "<key>"} to go to one of its branches,
+        or {"screen": "...", "end": true|false} to show a screen (false keeps the
+        session on the node; the reply comes in the next call''s input). Anything
+        else, or no answer in time, goes to on_error, else the default message. `forward`:
+        from here on, the session''s steps go to url (and failover_url) as an external
+        app''s do, its text starting empty at the forward. `end`: a last screen. `checkout`,
+        `survey_question` and `reward` aren''t available yet.'
+      properties:
+        branches:
+          additionalProperties:
+            type: string
+          maxProperties: 20
+          type: object
+        config:
+          type: object
+        error:
+          maxLength: 1000
+          type: string
+        failover_url:
+          maxLength: 2048
+          type: string
+        kind:
+          enum:
+          - menu
+          - input
+          - api_call
+          - forward
+          - end
+          - checkout
+          - survey_question
+          - reward
+          type: string
+        next:
+          type: string
+        on_error:
+          type: string
+        options:
+          items:
+            additionalProperties: false
+            properties:
+              label:
+                maxLength: 200
+                type: string
+              next:
+                type: string
+            required:
+            - label
+            - next
+            type: object
+          maxItems: 9
+          type: array
+        text:
+          maxLength: 1000
+          type: string
+        url:
+          maxLength: 2048
+          type: string
+        validation:
+          additionalProperties: false
+          properties:
+            max:
+              format: int64
+              type: integer
+            max_len:
+              maximum: 160
+              minimum: 1
+              type: integer
+            min:
+              format: int64
+              type: integer
+            min_len:
+              minimum: 0
+              type: integer
+            pattern:
+              description: An RE2 expression the whole input must match.
+              maxLength: 200
+              type: string
+            type:
+              enum:
+              - text
+              - digits
+              - number
+              type: string
+          required:
+          - type
+          - max_len
+          type: object
+      required:
+      - kind
+      type: object
+    MenuVersion:
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        current:
+          type: boolean
+        menu:
+          $ref: '#/components/schemas/Menu'
+        number:
+          type: integer
+        published_at:
+          format: date-time
+          type:
+          - string
+          - "null"
+        status:
+          enum:
+          - draft
+          - published
+          type: string
+      required:
+      - number
+      - status
+      - current
+      - menu
+      - created_at
+      - published_at
+      type: object
+    MenuVersionList:
+      properties:
+        versions:
+          items:
+            $ref: '#/components/schemas/MenuVersion'
+          type: array
+      required:
+      - versions
       type: object
     Message:
       properties:
@@ -2046,6 +2326,22 @@ components:
       - transactional
       - promotional
       type: string
+    SaveMenuDraftRequest:
+      additionalProperties: false
+      description: The menu, or from_current true to start from a copy of the current
+        version.
+      properties:
+        from_current:
+          type: boolean
+        menu:
+          $ref: '#/components/schemas/Menu'
+      type: object
+    ScreenText:
+      description: One screen at most (182 GSM-7 characters, or 80 with any other
+        character).
+      maxLength: 200
+      minLength: 1
+      type: string
     SecretRotation:
       properties:
         endpoint_id:
@@ -2205,9 +2501,102 @@ components:
       - period
       - value
       type: object
+    SetUssdCodeAppRequest:
+      additionalProperties: false
+      properties:
+        app_id:
+          description: An app's uap_ ID, or null for none.
+          type:
+          - string
+          - "null"
+      required:
+      - app_id
+      type: object
     SignupAccepted:
       properties:
         message:
+          type: string
+      type: object
+    SimulatorChoice:
+      properties:
+        branch:
+          description: The api_call's branch this input takes, or on_error.
+          type: string
+        input:
+          type: string
+      required:
+      - input
+      - branch
+      type: object
+    SimulatorInput:
+      additionalProperties: false
+      properties:
+        text:
+          maxLength: 182
+          type: string
+      required:
+      - text
+      type: object
+    SimulatorScreen:
+      properties:
+        choices:
+          description: At a preview's api_call node, the inputs that pick each branch.
+          items:
+            $ref: '#/components/schemas/SimulatorChoice'
+          type:
+          - array
+          - "null"
+        continue:
+          description: Whether the session waits for input.
+          type: boolean
+        ended_reason:
+          description: Why the session ended (app_end, user_cancel, app_failed, unavailable,
+            timeout ...); null while it runs.
+          type:
+          - string
+          - "null"
+        preview:
+          description: A live menu previewed, calling no URL and leaving no record.
+          type: boolean
+        screen:
+          type: string
+        session_id:
+          type: string
+        version:
+          description: '"draft" or "published vN" for a menu app; null otherwise.'
+          type:
+          - string
+          - "null"
+      required:
+      - session_id
+      - screen
+      - continue
+      - preview
+      type: object
+    SimulatorStart:
+      additionalProperties: false
+      properties:
+        app_id:
+          description: An app to open without a code (uap_...). A live app is a preview
+            (menu apps only).
+          type: string
+        code:
+          description: A sandbox code to dial, e.g. *999*12#. Give this or app_id.
+          type: string
+        network:
+          description: One of the country's USSD networks (KE AIRTEL_KE, SAFARICOM,
+            TELKOM_KE); the first of them in that order if left out.
+          type: string
+        phone_number:
+          default: "+254700000001"
+          description: A reserved test number.
+          type: string
+        version:
+          default: published
+          description: For a menu app, which version runs.
+          enum:
+          - published
+          - draft
           type: string
       type: object
     State:
@@ -2692,6 +3081,28 @@ components:
           minLength: 1
           type: string
       type: object
+    UpdateUssdAppRequest:
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        default_message:
+          $ref: '#/components/schemas/ScreenText'
+        failover_url:
+          description: An empty string removes it.
+          maxLength: 2048
+          type: string
+        name:
+          maxLength: 100
+          minLength: 1
+          type: string
+        unavailable_message:
+          description: An empty string removes it (the platform's message is shown).
+          maxLength: 200
+          type: string
+        url:
+          maxLength: 2048
+          type: string
+      type: object
     Upload:
       properties:
         content_type:
@@ -2764,6 +3175,220 @@ components:
       - fields
       - max_bytes
       type: object
+    UssdApp:
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        current_version:
+          description: The published version new sessions run (a menu app), or none.
+          type:
+          - integer
+          - "null"
+        default_message:
+          type: string
+        environment:
+          $ref: '#/components/schemas/Environment'
+        failover_url:
+          type:
+          - string
+          - "null"
+        id:
+          type: string
+        mode:
+          $ref: '#/components/schemas/AppMode'
+        name:
+          type: string
+        unavailable_message:
+          type:
+          - string
+          - "null"
+        updated_at:
+          format: date-time
+          type: string
+        url:
+          type:
+          - string
+          - "null"
+      required:
+      - id
+      - environment
+      - name
+      - mode
+      - url
+      - failover_url
+      - default_message
+      - unavailable_message
+      - current_version
+      - created_at
+      - updated_at
+      type: object
+    UssdAppCreated:
+      properties:
+        app:
+          $ref: '#/components/schemas/UssdApp'
+        secret:
+          description: The signing secret (base64url), shown once; none for an external
+            app.
+          type:
+          - string
+          - "null"
+      required:
+      - app
+      - secret
+      type: object
+    UssdAppList:
+      properties:
+        apps:
+          items:
+            $ref: '#/components/schemas/UssdApp'
+          type: array
+      required:
+      - apps
+      type: object
+    UssdAppSecret:
+      properties:
+        secret:
+          description: The new signing secret (base64url), shown once.
+          type:
+          - string
+          - "null"
+      required:
+      - secret
+      type: object
+    UssdCode:
+      properties:
+        allocated_at:
+          format: date-time
+          type: string
+        app_id:
+          type:
+          - string
+          - "null"
+        code:
+          description: As dialled, e.g. *999*12#, or a range *999*20#-*999*29#.
+          type: string
+        environment:
+          $ref: '#/components/schemas/Environment'
+        extension_from:
+          type:
+          - integer
+          - "null"
+        extension_to:
+          type:
+          - integer
+          - "null"
+        id:
+          type: string
+        kind:
+          enum:
+          - ussd_code
+          - ussd_shared_channel
+          - ussd_extension_range
+          type: string
+        network:
+          description: A dedicated code's network.
+          type:
+          - string
+          - "null"
+        parent:
+          type:
+          - string
+          - "null"
+        reason:
+          type:
+          - string
+          - "null"
+        released_at:
+          format: date-time
+          type:
+          - string
+          - "null"
+        status:
+          enum:
+          - reserved
+          - active
+          - suspended
+          - released
+          type: string
+      required:
+      - id
+      - environment
+      - kind
+      - status
+      - code
+      - parent
+      - extension_from
+      - extension_to
+      - network
+      - app_id
+      - reason
+      - allocated_at
+      - released_at
+      type: object
+    UssdCodeList:
+      properties:
+        codes:
+          items:
+            $ref: '#/components/schemas/UssdCode'
+          type: array
+      required:
+      - codes
+      type: object
+    UssdProblem:
+      properties:
+        code:
+          type: string
+        detail:
+          type: string
+        instance:
+          type: string
+        request_id:
+          type: string
+        status:
+          type: integer
+        title:
+          type: string
+        type:
+          type: string
+      required:
+      - type
+      - title
+      - status
+      - code
+      type: object
+    UssdStatus:
+      properties:
+        alert:
+          enum:
+          - none
+          - low_balance
+          - empty
+          type: string
+        auto_buy:
+          description: Whether a USSD auto-buy rule is on; the setup offers one when
+            it isn't.
+          type: boolean
+        daily_average_tokens:
+          description: The last 7 complete days' average tokens a day, a decimal.
+          type: string
+        low_balance_days:
+          description: How many days of that average the level is.
+          type: integer
+        low_balance_level:
+          description: The wallet's low-balance level, a decimal; absent when none
+            is set (no use in the last 7 days).
+          type: string
+        tokens_available:
+          description: The USSD wallet's tokens beyond those held, a decimal.
+          type: string
+      required:
+      - alert
+      - tokens_available
+      - daily_average_tokens
+      - low_balance_days
+      - auto_buy
+      type: object
     WebhooksProblem:
       properties:
         code:
@@ -2813,11 +3438,16 @@ components:
           scopes:
             applications:manage: Draft, submit and withdraw applications.
             applications:read: Read the account's applications and the forms.
+            billing:read: Read the account's wallets, their balances and alerts.
             payments:checkout: Create checkout links.
             payments:topup: Top up the account's main wallet by STK push, and read
               those top-ups.
             sms:read: Read the account's messages.
             sms:send: Send SMS.
+            ussd:manage: Create and change USSD apps, edit, publish and roll back
+              their menus, and claim, point and release codes.
+            ussd:read: Read the account's USSD apps, their menus and its codes, and
+              the free channels.
           tokenUrl: /v1/oauth/token
       type: oauth2
     sessionBearer:
@@ -4454,9 +5084,9 @@ paths:
   /v1/ledger/tenants/{tenantId}/balances:
     get:
       description: |-
-        **Auth:** dashboard session only.
+        **Auth:** an API client token with `billing:read`, or a dashboard session.
 
-        Every ledger account of the client: the main wallet, each service wallet with its tokens, bonus and receivable, with balance, held and available amounts. Needs billing:read in the account (AUTH-4024 otherwise); an account the caller isn't a member of is VAL-4003, as if it didn't exist.
+        Every ledger account of the client: the main wallet, each service wallet with its tokens, its alert (none, low_balance or empty) and its low-balance level, bonus and receivable, with balance, held and available amounts. A dashboard session needs billing:read in the account (AUTH-4024 otherwise); an API client's token needs the billing:read scope and sees its own environment's wallets (sandbox: XTS). An account the caller can't see is VAL-4003, as if it didn't exist.
       operationId: listBalances
       parameters:
       - $ref: '#/components/parameters/LedgerTenantID'
@@ -4474,6 +5104,7 @@ paths:
                   status: active
                   type: main_wallet
                 - account_id: 0192c3a1-7f00-7000-8000-000000000102
+                  alert: none
                   available_minor: 80000
                   balance_minor: 80000
                   currency: XTS
@@ -4498,10 +5129,12 @@ paths:
           $ref: '#/components/responses/LedgerProblem'
       security:
       - sessionBearer: []
+      - clientToken:
+        - billing:read
       summary: The account's wallets and balances
       tags:
-      - 'Portal: wallets and tokens'
-      x-vaspro-public: portal
+      - Wallets
+      x-vaspro-public: client
   /v1/ledger/tenants/{tenantId}/token-prices:
     get:
       description: |-
@@ -5983,6 +6616,1115 @@ paths:
       tags:
       - Payments
       x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/apps:
+    get:
+      description: |-
+        **Auth:** an API client token with `ussd:read`, or a dashboard session.
+
+        Oldest first. An API client sees its own environment's; a dashboard user names one. Needs ussd:read.
+      operationId: listUssdApps
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - description: Required for a dashboard user; an API client sees only its own
+          environment's.
+        in: query
+        name: environment
+        required: false
+        schema:
+          $ref: '#/components/schemas/Environment'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                apps:
+                - created_at: "2026-12-14T08:00:00Z"
+                  current_version: 2
+                  default_message: Sorry, please try again later.
+                  environment: sandbox
+                  failover_url: null
+                  id: uap_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                  mode: menu
+                  name: Balance enquiry
+                  unavailable_message: null
+                  updated_at: "2026-12-14T09:00:00Z"
+                  url: null
+              schema:
+                $ref: '#/components/schemas/UssdAppList'
+          description: The apps.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:read
+      summary: The account's USSD apps
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+    post:
+      description: |-
+        **Auth:** an API client token with `ussd:manage`, or a dashboard session.
+
+        An app answers the sessions of the codes it's attached to, in one of three modes. `menu`: a menu you build here, in versions (no URL). `external`: every step is posted to your URL in the USSD gateway's own format, unchanged and unsigned, and your `CON`/`END` answer relayed, so an existing USSD app works as it is. `callback`: every step is posted to your URL as a form (sessionId, phoneNumber, networkCode, serviceCode, text), signed with the app's secret (Vaspro-Ussd-Timestamp and Vaspro-Ussd-Signature: v1=HMAC-SHA256 of "timestamp.body"), and answered `CON <screen>` or `END <screen>`. URLs must be https and public. A URL that doesn't answer within its share of the network's time goes to the failover URL, then to the default message. The default and unavailable messages must fit one screen. A menu or callback app's signing secret (a menu signs its API calls) is in this answer only: keep it. A dashboard user chooses the environment; an API client's is its token's. A repeated Idempotency-Key returns the first answer, without the secret. Needs ussd:manage.
+      operationId: createUssdApp
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              default_message: Sorry, please try again later.
+              mode: menu
+              name: Balance enquiry
+            schema:
+              $ref: '#/components/schemas/CreateUssdAppRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              example:
+                app:
+                  created_at: "2026-12-14T08:00:00Z"
+                  current_version: null
+                  default_message: Sorry, please try again later.
+                  environment: sandbox
+                  failover_url: null
+                  id: uap_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                  mode: menu
+                  name: Balance enquiry
+                  unavailable_message: null
+                  updated_at: "2026-12-14T08:00:00Z"
+                  url: null
+                secret: 3q2-7wAAAAA3q2-7wAAAAA3q2-7wAAAAA3q2-7wAAAA
+              schema:
+                $ref: '#/components/schemas/UssdAppCreated'
+          description: The app, and its signing secret once.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:manage
+      summary: Create a USSD app
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/apps/{appId}:
+    get:
+      description: |-
+        **Auth:** an API client token with `ussd:read`, or a dashboard session.
+
+        Never its secret. Needs ussd:read.
+      operationId: getUssdApp
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/AppID'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                created_at: "2026-12-14T08:00:00Z"
+                current_version: 2
+                default_message: Sorry, please try again later.
+                environment: sandbox
+                failover_url: null
+                id: uap_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                mode: menu
+                name: Balance enquiry
+                unavailable_message: null
+                updated_at: "2026-12-14T09:00:00Z"
+                url: null
+              schema:
+                $ref: '#/components/schemas/UssdApp'
+          description: The app.
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:read
+      summary: A USSD app
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+    patch:
+      description: |-
+        **Auth:** an API client token with `ussd:manage`, or a dashboard session.
+
+        The fields given change; an empty string clears the failover URL or the unavailable message. The mode never changes. The same rules as at creation apply. Sessions already running keep the settings they started with. Needs ussd:manage.
+      operationId: updateUssdApp
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/AppID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              name: Balances and top-ups
+              unavailable_message: Back soon.
+            schema:
+              $ref: '#/components/schemas/UpdateUssdAppRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                created_at: "2026-12-14T08:00:00Z"
+                current_version: 2
+                default_message: Sorry, please try again later.
+                environment: sandbox
+                failover_url: null
+                id: uap_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                mode: menu
+                name: Balances and top-ups
+                unavailable_message: Back soon.
+                updated_at: "2026-12-14T10:00:00Z"
+                url: null
+              schema:
+                $ref: '#/components/schemas/UssdApp'
+          description: The app.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:manage
+      summary: Change a USSD app's settings
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/apps/{appId}/draft:
+    put:
+      description: |-
+        **Auth:** an API client token with `ussd:manage`, or a dashboard session.
+
+        Creates the draft or replaces it: the menu given, or (from_current) a copy of the current version to edit. Saving checks the menu: every node's fields for its kind, every reference a node, URLs https and public, and every screen within one screen's length (182 GSM-7 characters, an extension character such as € counting two; 80 characters for a screen with any other character). A menu node's screen is its text and its options, numbered. A refusal (VAL-4000) names each problem's node. Checkout, survey question and reward nodes can be saved but not yet published. A menu app only (VAL-4037). Needs ussd:manage.
+      operationId: saveUssdMenuDraft
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/AppID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              menu:
+                nodes:
+                  bye:
+                    kind: end
+                    text: Your balance is 20
+                  main:
+                    kind: menu
+                    options:
+                    - label: Balance
+                      next: bye
+                    text: Welcome
+                start: main
+            schema:
+              $ref: '#/components/schemas/SaveMenuDraftRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                created_at: "2026-12-14T08:00:00Z"
+                current: false
+                menu:
+                  nodes:
+                    bye:
+                      kind: end
+                      text: Your balance is 20
+                    main:
+                      kind: menu
+                      options:
+                      - label: Balance
+                        next: bye
+                      text: Welcome
+                  start: main
+                number: 1
+                published_at: null
+                status: draft
+              schema:
+                $ref: '#/components/schemas/MenuVersion'
+          description: The draft.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        "409":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:manage
+      summary: Save a menu app's draft
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/apps/{appId}/draft/publication:
+    post:
+      description: |-
+        **Auth:** an API client token with `ussd:manage`, or a dashboard session.
+
+        The draft becomes a published version, never changed again, and the current one: sessions that start from now run it, and sessions already running keep the version they started on. Publishing checks the menu again, and also that every node can be reached from the start, and that an API call node's branches lead to a menu, input or end node. Checkout, survey question and reward nodes aren't available yet (VAL-4037). With no draft, VAL-4037. Needs ussd:manage.
+      operationId: publishUssdMenuDraft
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/AppID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                created_at: "2026-12-14T08:00:00Z"
+                current: true
+                menu:
+                  nodes:
+                    bye:
+                      kind: end
+                      text: Your balance is 20
+                    main:
+                      kind: menu
+                      options:
+                      - label: Balance
+                        next: bye
+                      text: Welcome
+                  start: main
+                number: 1
+                published_at: "2026-12-14T08:30:00Z"
+                status: published
+              schema:
+                $ref: '#/components/schemas/MenuVersion'
+          description: The published version.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        "409":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:manage
+      summary: Publish a menu app's draft
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/apps/{appId}/rollback:
+    post:
+      description: |-
+        **Auth:** an API client token with `ussd:manage`, or a dashboard session.
+
+        The published version before the current one becomes current; again, the one before that. Sessions that start from now run it; sessions already running keep theirs. With no earlier published version, VAL-4037. Needs ussd:manage.
+      operationId: rollBackUssdMenu
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/AppID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                created_at: "2026-12-14T08:00:00Z"
+                current_version: 1
+                default_message: Sorry, please try again later.
+                environment: sandbox
+                failover_url: null
+                id: uap_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                mode: menu
+                name: Balance enquiry
+                unavailable_message: null
+                updated_at: "2026-12-14T10:00:00Z"
+                url: null
+              schema:
+                $ref: '#/components/schemas/UssdApp'
+          description: The app, its current version the earlier one.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        "409":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:manage
+      summary: Roll a menu app back to its previous version
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/apps/{appId}/secret:
+    post:
+      description: |-
+        **Auth:** an API client token with `ussd:manage`, or a dashboard session.
+
+        A menu or callback app's new signing secret, in this answer only; the old one stops at once. An external app has none (VAL-4000). A repeated Idempotency-Key returns the first answer, without the secret. Needs ussd:manage.
+      operationId: rotateUssdAppSecret
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/AppID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                secret: 3q2-7wAAAAA3q2-7wAAAAA3q2-7wAAAAA3q2-7wAAAA
+              schema:
+                $ref: '#/components/schemas/UssdAppSecret'
+          description: The new secret.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:manage
+      summary: Replace a USSD app's signing secret
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/apps/{appId}/versions:
+    get:
+      description: |-
+        **Auth:** an API client token with `ussd:read`, or a dashboard session.
+
+        Newest first, the draft (if any) included. Needs ussd:read.
+      operationId: listUssdMenuVersions
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/AppID'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                versions:
+                - created_at: "2026-12-14T08:00:00Z"
+                  current: true
+                  menu:
+                    nodes:
+                      bye:
+                        kind: end
+                        text: Your balance is 20
+                      main:
+                        kind: menu
+                        options:
+                        - label: Balance
+                          next: bye
+                        text: Welcome
+                    start: main
+                  number: 1
+                  published_at: "2026-12-14T08:30:00Z"
+                  status: published
+              schema:
+                $ref: '#/components/schemas/MenuVersionList'
+          description: The versions.
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:read
+      summary: A menu app's versions
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/apps/{appId}/versions/{number}:
+    get:
+      description: |-
+        **Auth:** an API client token with `ussd:read`, or a dashboard session.
+
+        Needs ussd:read.
+      operationId: getUssdMenuVersion
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/AppID'
+      - in: path
+        name: number
+        required: true
+        schema:
+          maximum: 1000000
+          minimum: 1
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                created_at: "2026-12-14T08:00:00Z"
+                current: true
+                menu:
+                  nodes:
+                    bye:
+                      kind: end
+                      text: Your balance is 20
+                    main:
+                      kind: menu
+                      options:
+                      - label: Balance
+                        next: bye
+                      text: Welcome
+                  start: main
+                number: 1
+                published_at: "2026-12-14T08:30:00Z"
+                status: published
+              schema:
+                $ref: '#/components/schemas/MenuVersion'
+          description: The version.
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:read
+      summary: One of a menu app's versions
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/codes:
+    get:
+      description: |-
+        **Auth:** an API client token with `ussd:read`, or a dashboard session.
+
+        Channels, ranges and dedicated codes not released, oldest first. A dedicated code appears here once its application goes live on a network. An API client sees its own environment's; a dashboard user names one. Needs ussd:read.
+      operationId: listUssdCodes
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - description: Required for a dashboard user; an API client sees only its own
+          environment's.
+        in: query
+        name: environment
+        required: false
+        schema:
+          $ref: '#/components/schemas/Environment'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                codes:
+                - allocated_at: "2026-12-14T08:00:00Z"
+                  app_id: null
+                  code: '*999*12#'
+                  environment: sandbox
+                  extension_from: 12
+                  extension_to: 12
+                  id: ucd_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a901
+                  kind: ussd_shared_channel
+                  network: null
+                  parent: "999"
+                  reason: null
+                  released_at: null
+                  status: active
+              schema:
+                $ref: '#/components/schemas/UssdCodeList'
+          description: The codes.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        "409":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:read
+      summary: The account's USSD codes
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+    post:
+      description: |-
+        **Auth:** an API client token with `ussd:manage`, or a dashboard session.
+
+        Takes a free channel (one extension on one of VASPRO's shared codes, e.g. *999*12#) or an extension range (a block of consecutive extensions starting on a multiple of its size, e.g. *999*20# to *999*29#); it's yours at once. List what's free with listFreeUssdCodes. A live one is billed monthly from today. VAL-4036 when it's taken, kept for its previous owner, cooling off after a release (only the previous owner may reclaim it then, once nothing is owed on it), when the shared code isn't offered in the environment, when live self-service isn't open or its fee isn't set yet, and when a sandbox account already holds its most. VAL-4000 for a range not starting on a multiple of its size, or an extension outside the range offered. A dashboard user chooses the environment; an API client's is its token's. Needs ussd:manage.
+      operationId: claimUssdCode
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              extension: 12
+              kind: ussd_shared_channel
+              parent: "999"
+            schema:
+              $ref: '#/components/schemas/ClaimUssdCodeRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              example:
+                allocated_at: "2026-12-14T08:00:00Z"
+                app_id: null
+                code: '*999*12#'
+                environment: sandbox
+                extension_from: 12
+                extension_to: 12
+                id: ucd_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a901
+                kind: ussd_shared_channel
+                network: null
+                parent: "999"
+                reason: null
+                released_at: null
+                status: active
+              schema:
+                $ref: '#/components/schemas/UssdCode'
+          description: The code, yours.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        "409":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:manage
+      summary: Claim a channel or an extension range
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/codes/{codeId}:
+    get:
+      description: |-
+        **Auth:** an API client token with `ussd:read`, or a dashboard session.
+
+        Needs ussd:read.
+      operationId: getUssdCode
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/CodeID'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                allocated_at: "2026-12-14T08:00:00Z"
+                app_id: null
+                code: '*999*12#'
+                environment: sandbox
+                extension_from: 12
+                extension_to: 12
+                id: ucd_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a901
+                kind: ussd_shared_channel
+                network: null
+                parent: "999"
+                reason: null
+                released_at: null
+                status: active
+              schema:
+                $ref: '#/components/schemas/UssdCode'
+          description: The code.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        "409":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:read
+      summary: A USSD code
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/codes/{codeId}/app:
+    put:
+      description: |-
+        **Auth:** an API client token with `ussd:manage`, or a dashboard session.
+
+        One of the account's apps of the code's environment, or null for none (its sessions are then told the service isn't available). Sessions already running keep the app they started with. A released code takes no app (VAL-4036). Needs ussd:manage.
+      operationId: setUssdCodeApp
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/CodeID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              app_id: uap_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+            schema:
+              $ref: '#/components/schemas/SetUssdCodeAppRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                allocated_at: "2026-12-14T08:00:00Z"
+                app_id: uap_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801
+                code: '*999*12#'
+                environment: sandbox
+                extension_from: 12
+                extension_to: 12
+                id: ucd_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a901
+                kind: ussd_shared_channel
+                network: null
+                parent: "999"
+                reason: null
+                released_at: null
+                status: active
+              schema:
+                $ref: '#/components/schemas/UssdCode'
+          description: The code.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        "409":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:manage
+      summary: Choose the app a code's sessions reach
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/codes/{codeId}/release:
+    post:
+      description: |-
+        **Auth:** an API client token with `ussd:manage`, or a dashboard session.
+
+        Gives it back: a live one stops being billed; sessions running on it end at their next step; for a while it's kept for you alone, and dialling it tells callers the service is no longer available. Released again, the answer is the same. A dedicated code is released through its application (VAL-4036). Needs ussd:manage.
+      operationId: releaseUssdCode
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/CodeID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                allocated_at: "2026-12-14T08:00:00Z"
+                app_id: null
+                code: '*999*12#'
+                environment: sandbox
+                extension_from: 12
+                extension_to: 12
+                id: ucd_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a901
+                kind: ussd_shared_channel
+                network: null
+                parent: "999"
+                reason: Released by the account
+                released_at: "2026-12-14T10:00:00Z"
+                status: released
+              schema:
+                $ref: '#/components/schemas/UssdCode'
+          description: The code, released.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        "409":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:manage
+      summary: Release a channel or a range
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/shared-codes/{parent}/free:
+    get:
+      description: |-
+        **Auth:** an API client token with `ussd:read`, or a dashboard session.
+
+        In order, after an extension: free channels, or free ranges (a whole block free). Never one kept for its previous owner or another account; one you released lately is offered back to you. A shared code not offered in the environment is VAL-4036. Needs ussd:read.
+      operationId: listFreeUssdCodes
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - description: The shared code, e.g. 999 for the sandbox's.
+        in: path
+        name: parent
+        required: true
+        schema:
+          pattern: ^[0-9]{2,6}$
+          type: string
+      - in: query
+        name: kind
+        required: true
+        schema:
+          enum:
+          - ussd_shared_channel
+          - ussd_extension_range
+          type: string
+      - description: Required for a dashboard user; an API client's is its token's.
+        in: query
+        name: environment
+        required: false
+        schema:
+          $ref: '#/components/schemas/Environment'
+      - description: The last extension of the page before.
+        in: query
+        name: after
+        required: false
+        schema:
+          default: 0
+          maximum: 9999
+          minimum: 0
+          type: integer
+      - in: query
+        name: limit
+        required: false
+        schema:
+          default: 100
+          maximum: 1000
+          minimum: 1
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                free:
+                - code: '*999*13#'
+                  extension_from: 13
+                  extension_to: 13
+                - code: '*999*14#'
+                  extension_from: 14
+                  extension_to: 14
+                next_after: 14
+              schema:
+                $ref: '#/components/schemas/FreeUssdCodeList'
+          description: A page of what's free.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        "409":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:read
+      summary: Free channels or ranges on a shared code
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/simulator/sessions:
+    post:
+      description: |-
+        **Auth:** an API client token with `ussd:manage`, or a dashboard session.
+
+        Dials a sandbox code (code) or opens an app (app_id) as a handset would, and answers its first screen. Every simulator session is a sandbox session and is never charged. A sandbox app runs for real: its URLs are called with exactly what the USSD gateway would send. A live menu app can be previewed (a dashboard user only): no URL is ever called; at an api_call node the screen lists its branches and your input picks one (choices); a forward node, and a checkout, survey or reward node, ends on a placeholder screen; a preview leaves no record. A menu app runs its published version, or its current draft (version draft); every answer says which ran. The number must be one of the country's reserved test numbers (KE +254700000001 to +254700000099; VAL-4029). Limits per account: sessions a day (KE 200, previews included; LIM-4507) and steps a minute (KE 60; RATE-4290 with Retry-After). A live API client is refused (AUTH-4016). Needs ussd:manage.
+      operationId: startUssdSimulation
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              code: '*999*12#'
+              network: SAFARICOM
+              phone_number: "+254700000001"
+            schema:
+              $ref: '#/components/schemas/SimulatorStart'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              example:
+                choices: null
+                continue: true
+                ended_reason: null
+                preview: false
+                screen: |-
+                  Welcome
+                  1. Balance
+                  2. Pay
+                session_id: usim_0193b1d2-4e5f-7a60-8b71-c2d3e4f5ab01
+                version: published v2
+              schema:
+                $ref: '#/components/schemas/SimulatorScreen'
+          description: The session's first screen.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        "422":
+          $ref: '#/components/responses/UssdProblem'
+        "429":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:manage
+      summary: Start a session on the handset simulator
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/simulator/sessions/{simulationId}/cancel:
+    post:
+      description: |-
+        **Auth:** an API client token with `ussd:manage`, or a dashboard session.
+
+        Ends the session as if the user pressed cancel on the handset. Cancelling one that has ended answers it as it ended. Needs ussd:manage.
+      operationId: cancelUssdSimulation
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/SimulationID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                choices: null
+                continue: false
+                ended_reason: user_cancel
+                preview: false
+                screen: ""
+                session_id: usim_0193b1d2-4e5f-7a60-8b71-c2d3e4f5ab01
+                version: published v2
+              schema:
+                $ref: '#/components/schemas/SimulatorScreen'
+          description: The session, ended.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        "422":
+          $ref: '#/components/responses/UssdProblem'
+        "429":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:manage
+      summary: Cancel the simulator's session, as the user would
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/simulator/sessions/{simulationId}/input:
+    post:
+      description: |-
+        **Auth:** an API client token with `ussd:manage`, or a dashboard session.
+
+        What the user types on the handset; the next screen. At a preview's api_call node, one of the choices' inputs. A session that has ended answers its last screen again. Counted against the steps a minute. Needs ussd:manage.
+      operationId: sendUssdSimulationInput
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      - $ref: '#/components/parameters/SimulationID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              text: "1"
+            schema:
+              $ref: '#/components/schemas/SimulatorInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                choices: null
+                continue: false
+                ended_reason: app_end
+                preview: false
+                screen: Your balance is KES 120.00
+                session_id: usim_0193b1d2-4e5f-7a60-8b71-c2d3e4f5ab01
+                version: published v2
+              schema:
+                $ref: '#/components/schemas/SimulatorScreen'
+          description: The next screen.
+        "400":
+          $ref: '#/components/responses/UssdProblem'
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        "422":
+          $ref: '#/components/responses/UssdProblem'
+        "429":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:manage
+      summary: Answer the simulator's screen
+      tags:
+      - USSD apps
+      x-vaspro-public: client
+  /v1/ussd/tenants/{tenantId}/status:
+    get:
+      description: |-
+        **Auth:** an API client token with `ussd:read`, or a dashboard session.
+
+        Each live session is charged the network's per-session rate from the account's USSD token wallet, held when it starts and captured once when it ends; a wallet that can't cover a session ends it at once with the app's unavailable message. This is the wallet's state for the dashboard's banner: its alert (none; low_balance once its tokens fall below its level, N days of the last 7 complete days' average use; empty once a session was refused), its tokens and level, the average, and whether a USSD auto-buy rule is on (set one with the ledger's auto-buy rules). The same alerts go out as wallet.low_balance and wallet.empty. Needs ussd:read.
+      operationId: getUssdStatus
+      parameters:
+      - $ref: '#/components/parameters/UssdTenantID'
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                alert: low_balance
+                auto_buy: false
+                daily_average_tokens: "10"
+                low_balance_days: 3
+                low_balance_level: "30"
+                tokens_available: "12.5"
+              schema:
+                $ref: '#/components/schemas/UssdStatus'
+          description: The status.
+        "401":
+          $ref: '#/components/responses/UssdProblem'
+        "403":
+          $ref: '#/components/responses/UssdProblem'
+        "404":
+          $ref: '#/components/responses/UssdProblem'
+        default:
+          $ref: '#/components/responses/UssdProblem'
+      security:
+      - sessionBearer: []
+      - clientToken:
+        - ussd:read
+      summary: The account's USSD status, for its setup and banner
+      tags:
+      - USSD apps
+      x-vaspro-public: client
   /v1/webhooks/tenants/{tenantId}/deliveries:
     get:
       description: |-
@@ -6649,6 +8391,8 @@ tags:
 - name: Campaigns
 - name: Payments
 - name: Sender IDs and codes
+- name: USSD apps
+- name: Wallets
 - description: 'Dashboard session only: these are what the portal calls for a signed-in
     user. An API client''s token is refused.'
   name: 'Portal: API clients'
@@ -6684,6 +8428,8 @@ x-tagGroups:
   - Campaigns
   - Payments
   - Sender IDs and codes
+  - USSD apps
+  - Wallets
 - name: 'Account and portal: dashboard session only'
   tags:
   - 'Portal: API clients'

@@ -76,6 +76,29 @@ service LedgerService {
   // credited (task 8.5's go-live checklist): from M-Pesa, or out of
   // suspense; a staff dev top-up only where dev top-ups are on.
   rpc HasLiveTopup(HasLiveTopupRequest) returns (HasLiveTopupResponse);
+
+  // SetLowBalanceLevel sets a service wallet's low-balance level (task
+  // 11.7): wallet.low_balance goes out once when its available tokens
+  // fall below it, and again only after they've risen back above it.
+  // level_tokens "0" clears it. A level set_by "system" never replaces
+  // one a client set (kept is true then). A sandbox currency is
+  // INVALID_ARGUMENT VAL-4000: sandbox wallets have no level.
+  rpc SetLowBalanceLevel(SetLowBalanceLevelRequest) returns (SetLowBalanceLevelResponse);
+}
+
+message SetLowBalanceLevelRequest {
+  string tenant_id = 1;
+  string service_code = 2;
+  string currency = 3;
+  string level_tokens = 4;  // decimal, >= 0
+  string set_by = 5;        // system or client
+}
+
+message SetLowBalanceLevelResponse {
+  string level_tokens = 1;  // the level in force
+  string set_by = 2;
+  bool kept = 3;            // a client's level was kept over a system one
+  string alert = 4;         // none, low_balance or empty, after the change
 }
 
 message HasLiveTopupRequest {
@@ -227,6 +250,12 @@ message AutoBuyPurchase {
 message CaptureHoldResponse {
   Hold hold = 1;
   bool replayed = 2;
+  // What became of the capture (task 11.7): captured; captured_late, an
+  // expired token hold captured because the wallet still covered it; or
+  // uncollected, recorded for collection or a write-off
+  // (uncollected_charge_id). A repeat answers the same.
+  string outcome = 3;
+  string uncollected_charge_id = 4;
 }
 
 message ReleaseHoldResponse {
@@ -248,6 +277,10 @@ message AccountBalance {
   string tokens_remaining = 7; // a service wallet's tokens left in its lots
   string held_tokens = 8;
   string tokens_available = 9;
+  // A service wallet's alert (task 11.7): none, low_balance or empty;
+  // and its low-balance level, "" when none is set.
+  string alert = 10;
+  string low_balance_level = 11;
 }
 
 message GetBalancesResponse {

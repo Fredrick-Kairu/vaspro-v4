@@ -468,6 +468,22 @@ codes:
     retryable: false
     billable: false
 
+  - code: VAL-4036
+    status: 409
+    title: USSD code not available
+    cause: The USSD code, shared channel or extension range can't be taken (data model §14). Another account holds it, it's reserved for its owner from v3, it was released, the country's self-service isn't open yet, or its monthly fee isn't set.
+    fix: List the free channels and ranges and pick another, or apply for a dedicated code. A reserved code is kept for the account that had it in v3.
+    retryable: false
+    billable: false
+
+  - code: VAL-4037
+    status: 409
+    title: Menu version can't change this way
+    cause: The menu version can't be edited, published or rolled back now (data model §14). A published version is read-only, a version using a node that isn't available yet (checkout, survey question, reward) can't be published, and a rollback needs an earlier published version.
+    fix: Copy the published version into a new draft to change it; remove the unavailable nodes before publishing; publish a version before rolling back to it.
+    retryable: false
+    billable: false
+
   - code: BAL-4001
     status: 402
     title: Insufficient balance
@@ -665,6 +681,14 @@ codes:
     title: Tier limit reached
     cause: The account has reached VASPRO's cap for its verification tier (for example 500 SMS a day on Starter in Kenya).
     fix: Wait for the period to reset, or complete business verification to move to a higher tier.
+    retryable: false
+    billable: false
+
+  - code: LIM-4507
+    status: 429
+    title: Daily simulator sessions reached
+    cause: The account has started as many USSD simulator sessions today as its country allows (KE 200 a day, previews of live menus included).
+    fix: Wait for the next day in the account's country, or test on a live code.
     retryable: false
     billable: false
 

@@ -23,6 +23,7 @@ type Accounts struct {
 	mu       sync.Mutex
 	members  map[[2]uuid.UUID]member
 	tenants  map[uuid.UUID]adapters.Tenant
+	admins   map[uuid.UUID][]uuid.UUID
 	failWith error
 	Calls    int
 }
@@ -72,6 +73,28 @@ func (a *Accounts) CheckTenantAccess(_ context.Context, user, tenant uuid.UUID, 
 		return adapters.ErrPermissionDenied
 	}
 	return nil
+}
+
+// SetAdmins sets the account's active Admins (task 11.7).
+func (a *Accounts) SetAdmins(tenant uuid.UUID, users ...uuid.UUID) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.admins == nil {
+		a.admins = map[uuid.UUID][]uuid.UUID{}
+	}
+	a.admins[tenant] = users
+}
+
+// TenantAdmins implements adapters.Accounts: an account with none set has
+// none.
+func (a *Accounts) TenantAdmins(_ context.Context, tenant uuid.UUID) ([]uuid.UUID, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.Calls++
+	if a.failWith != nil {
+		return nil, a.failWith
+	}
+	return append([]uuid.UUID(nil), a.admins[tenant]...), nil
 }
 
 func (a *Accounts) DescribeTenant(_ context.Context, tenant uuid.UUID) (adapters.Tenant, error) {
@@ -293,6 +316,7 @@ type Mailer struct {
 	mu         sync.Mutex
 	sent       []adapters.Reminder
 	deliveries []adapters.Delivery
+	alerts     []adapters.WalletAlert
 	failWith   error
 }
 
@@ -336,6 +360,24 @@ func (m *Mailer) Deliveries() []adapters.Delivery {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]adapters.Delivery(nil), m.deliveries...)
+}
+
+// SendWalletAlert implements adapters.Mailer.
+func (m *Mailer) SendWalletAlert(_ context.Context, a adapters.WalletAlert) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.failWith != nil {
+		return m.failWith
+	}
+	m.alerts = append(m.alerts, a)
+	return nil
+}
+
+// WalletAlerts are the wallet alerts emailed, oldest first.
+func (m *Mailer) WalletAlerts() []adapters.WalletAlert {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]adapters.WalletAlert(nil), m.alerts...)
 }
 
 var _ adapters.Mailer = (*Mailer)(nil)

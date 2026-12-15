@@ -76,6 +76,9 @@ type Deps struct {
 	// PayBaseURL is where Pay now links point: the gateway's public URL,
 	// which sends /pay/ to payments' page (task 9.7-2).
 	PayBaseURL string
+	// DashboardURL is the dashboard's, for the top-up link in wallet
+	// alert emails (task 11.7).
+	DashboardURL string
 	// Mailer sends dunning's reminders (task 9.8).
 	Mailer adapters.Mailer
 	// ETIMS is KRA's eTIMS, and KMS seals its devices' keys (task 9.10a).
@@ -112,6 +115,8 @@ type Service struct {
 	logger     *slog.Logger
 	// payBaseURL is Deps.PayBaseURL without a trailing slash.
 	payBaseURL string
+	// dashboardURL is Deps.DashboardURL without a trailing slash.
+	dashboardURL string
 
 	// Test hooks (export_test.go).
 	beforeClient func(ctx context.Context, tenant uuid.UUID) error
@@ -126,7 +131,7 @@ func New(d Deps) *Service {
 	}
 	return &Service{pool: d.Pool, clock: d.Clock, packs: d.Packs, accounts: d.Accounts, identity: d.Identity, ledger: d.Ledger, mailer: d.Mailer, etims: d.ETIMS, kms: d.KMS, logger: logger,
 		pdf: d.PDF, documents: d.Documents, sellerName: d.SellerName,
-		payBaseURL: strings.TrimRight(d.PayBaseURL, "/")}
+		payBaseURL: strings.TrimRight(d.PayBaseURL, "/"), dashboardURL: strings.TrimRight(d.DashboardURL, "/")}
 }
 
 // Document types of the number series (data model §6, OQ-48).

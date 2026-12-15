@@ -172,6 +172,39 @@ func (q *Queries) InviteMembership(ctx context.Context, arg InviteMembershipPara
 	return i, err
 }
 
+const listActiveMembersWithRole = `-- name: ListActiveMembersWithRole :many
+SELECT user_id FROM accounts.memberships
+WHERE tenant_id = $1 AND role_id = $2 AND status = 'active'
+ORDER BY created_at, user_id
+`
+
+type ListActiveMembersWithRoleParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	RoleID   uuid.UUID `json:"role_id"`
+}
+
+// The account's active members with a role (task 11.7: its Admins, for
+// billing's wallet alert emails).
+func (q *Queries) ListActiveMembersWithRole(ctx context.Context, arg ListActiveMembersWithRoleParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listActiveMembersWithRole, arg.TenantID, arg.RoleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMembers = `-- name: ListMembers :many
 SELECT tenant_id, user_id, role_id, status, invited_by, created_at FROM accounts.memberships
 WHERE tenant_id = $1 AND status <> 'removed'

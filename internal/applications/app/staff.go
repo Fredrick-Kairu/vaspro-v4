@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -286,7 +287,7 @@ func (s *Service) OfferOptions(ctx context.Context, st Staff, app uuid.UUID, net
 		if err != nil {
 			return err
 		}
-		if err := checkOptions(opts); err != nil {
+		if err := checkOptions(domain.Kind(m.app.Kind), opts); err != nil {
 			return err
 		}
 		if _, err := m.offer(ctx, i, opts, st.User); err != nil {
@@ -463,8 +464,12 @@ func (m *mover) choose(ctx context.Context, i int, option uuid.UUID) error {
 	return nil
 }
 
-// checkOptions checks a round staff record.
-func checkOptions(opts []OptionInput) error {
+// dialledUSSD is a USSD code as dialled (task 11.6): USSD registers the
+// chosen one when it goes live, and refuses a label it can't read.
+var dialledUSSD = regexp.MustCompile(`^\*[0-9]{2,10}(\*[0-9]{1,10}){0,5}#$`)
+
+// checkOptions checks a round staff record for an application of kind.
+func checkOptions(kind domain.Kind, opts []OptionInput) error {
 	if len(opts) == 0 || len(opts) > maxOptions {
 		return refuse(problem.VAL4000, "a round has 1 to %d options", maxOptions)
 	}
@@ -474,6 +479,8 @@ func checkOptions(opts []OptionInput) error {
 		switch {
 		case code == "" || utf8.RuneCountInString(code) > maxCode:
 			return refuse(problem.VAL4000, "an option's code is 1 to %d characters", maxCode)
+		case kind == domain.KindUSSDCode && !dialledUSSD.MatchString(code):
+			return refuse(problem.VAL4000, "a USSD code's option is the code as dialled, e.g. *384*77#")
 		case seen[code]:
 			return refuse(problem.VAL4000, "%s is offered twice", code)
 		case o.SetupFeeMinor < 0 || o.RecurringFeeMinor < 0:

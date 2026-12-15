@@ -299,13 +299,13 @@ func TestService_DeliversABusEventEndToEnd(t *testing.T) {
 	// Applications' and billing's client events reach the endpoint and
 	// ClickHouse (task 10.6); their dead letters, copies of other
 	// streams' events, reach neither.
-	for _, s := range []struct{ stream, subjects string }{{"APPLICATIONS_EVENTS", "applications.>"}, {"BILLING_EVENTS", "billing.>"}} {
+	for _, s := range []struct{ stream, subjects string }{{"APPLICATIONS_EVENTS", "applications.>"}, {"BILLING_EVENTS", "billing.>"}, {"USSD_EVENTS", "ussd.>"}} {
 		if err := b.EnsureStream(ctx, s.stream, []string{s.subjects}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var deadCopies []uuid.UUID
-	for _, subject := range []string{"billing.dead_letter.usage", "applications.dead_letter.billing"} {
+	for _, subject := range []string{"billing.dead_letter.usage", "applications.dead_letter.billing", "ussd.dead_letter.billing"} {
 		copyOf, _ := events.New(uuid.New(), "invoice.paid", 1, tenant, time.Now().UTC(), "", map[string]any{"tenant_id": tenant, "environment": "live"})
 		rawCopy, _ := json.Marshal(copyOf)
 		if err := b.Publish(ctx, subject, rawCopy); err != nil {
@@ -318,6 +318,7 @@ func TestService_DeliversABusEventEndToEnd(t *testing.T) {
 		{"billing.invoice.paid", "invoice.paid", "billing"},
 		{"billing.credit_note.issued", "credit_note.issued", "billing"},
 		{"billing.asset.suspended", "asset.suspended", "billing"},
+		{"ussd.ussd_code.status_changed", "ussd_code.status_changed", "ussd"}, // task 11.1
 	} {
 		ev, err := events.New(uuid.New(), e.eventType, 1, tenant, time.Now().UTC(), "", map[string]any{"tenant_id": tenant, "environment": "live"})
 		if err != nil {
@@ -360,6 +361,36 @@ func TestService_DeliversABusEventEndToEnd(t *testing.T) {
 			t.Errorf("a dead letter (%s) reached ClickHouse", id)
 		}
 	}
+
+	// USSD's session events reach ClickHouse for the analytics, never an
+	// endpoint: they're internal (task 11.1).
+	ended, err := events.New(uuid.New(), "ussd_session.ended", 1, tenant, time.Now().UTC(), "", map[string]any{"tenant_id": tenant, "environment": "live"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawEnded, _ := json.Marshal(ended)
+	if err := b.Publish(ctx, "ussd.ussd_session.ended", rawEnded); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(20 * time.Second)
+	for {
+		var n int64
+		_ = raw2.QueryRowContext(ctx, "SELECT count() FROM events FINAL WHERE id = ? AND source = 'ussd'", ended.ID).Scan(&n)
+		if n == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("ussd_session.ended didn't reach ClickHouse")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	mu.Lock()
+	for _, r := range received {
+		if r.Header.Get(domain.HeaderID) == ended.ID.String() {
+			t.Error("ussd_session.ended, an internal event, reached the endpoint")
+		}
+	}
+	mu.Unlock()
 
 	// The gateway's calls to deprecated operations reach ClickHouse too
 	// (ADR 0015, task 8.1), never an endpoint.

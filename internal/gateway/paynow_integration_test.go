@@ -59,7 +59,7 @@ func TestGateway_PayNow_EndToEnd(t *testing.T) {
 	startService(t, "billing", billingHTTP,
 		"BILLING_DATABASE_URL="+billingDSN, "BILLING_NATS_URL="+natsURL, "BILLING_HTTP_ADDR="+billingHTTP, "BILLING_GRPC_ADDR="+billingGRPC,
 		"BILLING_ACCOUNTS_GRPC_ADDR="+accountsGRPC, "BILLING_IDENTITY_GRPC_ADDR="+identityGRPC, "BILLING_LEDGER_GRPC_ADDR="+ledgerGRPC,
-		"BILLING_PACKS_DIR="+packsDir, "BILLING_PAY_BASE_URL=https://pay.example.test", "BILLING_POST_INTERVAL=200ms",
+		"BILLING_PACKS_DIR="+packsDir, "BILLING_PAY_BASE_URL=https://pay.example.test", "BILLING_DASHBOARD_URL=https://dashboard.example.test", "BILLING_POST_INTERVAL=200ms",
 		"BILLING_SMTP_ADDR=127.0.0.1:1", "BILLING_EMAIL_FROM=billing@vaspro.example.test",
 		"BILLING_STREAM_RETRY=200ms")
 	paymentsDSN, paymentsKMS := dsn("payments"), randomBase64Key(t)

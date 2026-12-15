@@ -1,6 +1,6 @@
 # Phase 10: build history
 
-Moved word for word from docs/STATUS.md on 2026-12-09 (the restructure). Section headings are as they were there. Phase 10 is the current phase: this file grows with each task.
+Moved word for word from docs/STATUS.md on 2026-12-09 (the restructure). Section headings are as they were there. Phase 10 finished on 10 Dec 2026 (PR #13, merge `f2db654`).
 
 <!-- STATUS.md header, handoff, Phase 10 plan and progress, as of 9 Dec 2026 -->
 

@@ -40,6 +40,63 @@ type Delivery struct {
 type Mailer interface {
 	SendReminder(ctx context.Context, r Reminder) error
 	SendDocument(ctx context.Context, d Delivery) error
+	// SendWalletAlert sends one wallet alert to all its recipients (task
+	// 11.7).
+	SendWalletAlert(ctx context.Context, a WalletAlert) error
+}
+
+// WalletAlert is a service wallet's low-balance or empty email (task
+// 11.7): to the billing address and the account's admins.
+type WalletAlert struct {
+	To              []string
+	BillingName     string
+	Kind            string // low_balance or empty
+	ServiceCode     string
+	Currency        string
+	TokensAvailable string
+	Level           string // low_balance only
+	TopUpURL        string
+}
+
+// WalletAlertMessage is the alert's email as sent: headers, then plain
+// text. No header value carries a line break.
+func WalletAlertMessage(from string, a WalletAlert) (string, error) {
+	var subject, first string
+	switch a.Kind {
+	case "low_balance":
+		subject = fmt.Sprintf("Your VASPRO %s tokens are running low", a.ServiceCode)
+		first = fmt.Sprintf("Your %s wallet has %s tokens left, below its level of %s: at your recent use that's only a few days' worth.", a.ServiceCode, a.TokensAvailable, a.Level)
+	case "empty":
+		subject = fmt.Sprintf("Your VASPRO %s tokens have run out", a.ServiceCode)
+		first = fmt.Sprintf("Your %s wallet has %s tokens left, too few for what it was asked to do: requests that need tokens are being refused.", a.ServiceCode, a.TokensAvailable)
+	default:
+		return "", fmt.Errorf("adapters: no wallet alert %q", a.Kind)
+	}
+	if len(a.To) == 0 {
+		return "", fmt.Errorf("adapters: a wallet alert with no recipient")
+	}
+	for _, v := range append([]string{from, a.ServiceCode, a.TopUpURL}, a.To...) {
+		if strings.ContainsAny(v, "\r\n") || v == "" {
+			return "", fmt.Errorf("adapters: a wallet alert's header value is empty or has a line break")
+		}
+	}
+	name := strings.NewReplacer("\r", " ", "\n", " ").Replace(a.BillingName)
+	var b strings.Builder
+	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n", from, strings.Join(a.To, ", "), subject)
+	fmt.Fprintf(&b, "Hello %s,\r\n\r\n%s\r\n\r\nTop up and buy tokens: %s\r\n\r\nAn auto-buy rule tops the wallet up from your main wallet when it runs low; you can set one on the same page.\r\n", name, first, a.TopUpURL)
+	return b.String(), nil
+}
+
+// SendWalletAlert sends one wallet alert.
+func (m *SMTPMailer) SendWalletAlert(_ context.Context, a WalletAlert) error {
+	msg, err := WalletAlertMessage(m.from, a)
+	if err != nil {
+		return err
+	}
+	if err := smtp.SendMail(m.addr, nil, m.from, a.To, []byte(msg)); err != nil {
+		return fmt.Errorf("adapters: sending a wallet alert: %w", err)
+	}
+	return nil
 }
 
 // SMTPMailer sends over plain SMTP, as identity's sender does: Mailpit

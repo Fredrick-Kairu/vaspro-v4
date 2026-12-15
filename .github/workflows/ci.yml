@@ -139,7 +139,7 @@ jobs:
       - name: trivy image
         run: |
           make images IMAGE_TAG=scan
-          for n in identity accounts ledger payments webhooks contacts messaging gateway migrate cli; do
+          for n in identity accounts ledger payments webhooks contacts messaging billing applications gateway migrate cli; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "aquasec/trivy:${TRIVY_VERSION}" \
               image --quiet --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "vaspro-${n}:scan"
           done
@@ -184,7 +184,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           owner="${GITHUB_REPOSITORY_OWNER,,}"
-          for n in identity accounts ledger payments webhooks contacts messaging gateway migrate cli; do
+          for n in identity accounts ledger payments webhooks contacts messaging billing applications gateway migrate cli; do
             for tag in "${GITHUB_SHA}" main; do
               docker tag "vaspro-${n}:${GITHUB_SHA}" "ghcr.io/${owner}/vaspro-${n}:${tag}"
               docker push "ghcr.io/${owner}/vaspro-${n}:${tag}"

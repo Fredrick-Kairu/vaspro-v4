@@ -49,6 +49,8 @@ var services = []service{
 	{schema: "webhooks", grant: "webhooks_service"},
 	{schema: "contacts", grant: "contacts_service"},
 	{schema: "messaging", grant: "messaging_service"},
+	{schema: "billing", grant: "billing_service"},
+	{schema: "applications", grant: "applications_service"},
 }
 
 // Config is what Run needs.

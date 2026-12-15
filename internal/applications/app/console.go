@@ -103,7 +103,7 @@ func (m *mover) startApplying(ctx context.Context, i int, st Staff, opt OptionIn
 	if err := m.decide(i, domain.EventStartApplying, domain.ActorStaff); err != nil {
 		return err
 	}
-	if err := checkOptions([]OptionInput{opt}); err != nil {
+	if err := checkOptions(domain.Kind(m.app.Kind), []OptionInput{opt}); err != nil {
 		return err
 	}
 	ids, err := m.offer(ctx, i, []OptionInput{opt}, st.User)

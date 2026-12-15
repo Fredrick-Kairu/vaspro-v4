@@ -82,6 +82,18 @@ type Config struct {
 	ApplicationsBaseURL     string `env:"GATEWAY_APPLICATIONS_BASE_URL"`
 	ApplicationsOpenAPIPath string `env:"GATEWAY_APPLICATIONS_OPENAPI_PATH" envDefault:"docs/api/applications.yaml"`
 
+	// USSDBaseURL receives ussd's apps API under /v1/ussd/tenants/ (task
+	// 11.4), as applications' is, and the USSD gateways' steps under
+	// /v1/ussd/gateway/ (task 11.5): no session and no Idempotency-Key
+	// (ussd authenticates the gateway), validated against ussd's spec and
+	// limited per address by USSDRateLimit a minute, not the clients'
+	// limit, since one gateway address carries every session. Optional
+	// until ussd is deployed everywhere: without it, /v1/ussd isn't
+	// routed.
+	USSDBaseURL     string `env:"GATEWAY_USSD_BASE_URL"`
+	USSDOpenAPIPath string `env:"GATEWAY_USSD_OPENAPI_PATH" envDefault:"docs/api/ussd.yaml"`
+	USSDRateLimit   int    `env:"GATEWAY_USSD_RATE_LIMIT" envDefault:"60000"`
+
 	// PaymentsBaseURL receives everything under /v1/payments/ (top-ups,
 	// task 4.3), after the gateway has checked the session.
 	PaymentsBaseURL     string `env:"GATEWAY_PAYMENTS_BASE_URL,required"`
@@ -257,6 +269,16 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 		}
 		allRoutes, specs = append(allRoutes, applications.routes), append(specs, applications.spec)
 	}
+	var ussd *backend
+	if cfg.USSDBaseURL != "" {
+		if cfg.USSDRateLimit <= 0 {
+			return nil, fmt.Errorf("gateway: GATEWAY_USSD_RATE_LIMIT must be more than 0, not %d", cfg.USSDRateLimit)
+		}
+		if ussd, err = loadBackend(cfg.USSDBaseURL, cfg.USSDOpenAPIPath, "GATEWAY_USSD_BASE_URL"); err != nil {
+			return nil, err
+		}
+		allRoutes, specs = append(allRoutes, ussd.routes), append(specs, ussd.spec)
+	}
 	notices, err := noticesFrom(specs...)
 	if err != nil {
 		return nil, err
@@ -304,7 +326,8 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 
 	// ledger: the same, against the ledger's spec (task 3.4b).
 	proxied.Route("/v1/ledger", func(r chi.Router) {
-		r.Use(requireSessionUnlessPublic(sessions, ledgerRoutes))
+		// The balances also take an API client's token (task 11.7).
+		r.Use(requireSessionOrClient(sessions, ledgerRoutes, jwks, clk, oauthIssuer, oauthAudience, limiter))
 		r.Use(requireValidRequestShape(ledgerSpec))
 		r.Handle("/*", ledgerProxy)
 	})
@@ -329,6 +352,18 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 			r.Use(requireSessionOrClient(sessions, applications.routes, jwks, clk, oauthIssuer, oauthAudience, limiter))
 			r.Use(requireValidRequestShape(applications.spec))
 			r.Handle("/*", applicationsProxy)
+		})
+	}
+
+	// ussd's apps API (task 11.4): a dashboard session or, where the spec
+	// allows, an API client's token, then ussd's spec, when it's
+	// configured. The USSD gateways' route has its own chain, below.
+	if ussd != nil {
+		ussdAppsProxy := dep(newReverseProxy(ussd.target))
+		proxied.Route("/v1/ussd/tenants", func(r chi.Router) {
+			r.Use(requireSessionOrClient(sessions, ussd.routes, jwks, clk, oauthIssuer, oauthAudience, limiter))
+			r.Use(requireValidRequestShape(ussd.spec))
+			r.Handle("/*", ussdAppsProxy)
 		})
 	}
 
@@ -384,6 +419,20 @@ func New(cfg Config, c *cache.Cache, clk clock.Clock, logger *slog.Logger, prote
 	mountProtectedRoutes(proxied, protected, jwks, clk, oauthIssuer, oauthAudience, limiter, identityProxy)
 	proxied.NotFound(identityProxy.ServeHTTP)
 	proxied.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) { identityProxy.ServeHTTP(w, r) })
+
+	// The USSD gateways' route (task 11.5), beside the clients' chain:
+	// ussd authenticates the gateway, and its traffic has its own limit
+	// per address.
+	if ussd != nil {
+		ussdProxy := dep(newReverseProxy(ussd.target))
+		r.Route("/v1/ussd/gateway", func(r chi.Router) {
+			r.Use(stripForwardedIdentity)
+			r.Use(audit(logger, allRoutes))
+			r.Use(rateLimit(limiter, rateLimitUSSDByIP, cfg.USSDRateLimit, time.Minute))
+			r.Use(requireValidRequestShape(ussd.spec))
+			r.Handle("/*", ussdProxy)
+		})
+	}
 
 	r.Mount("/", proxied)
 

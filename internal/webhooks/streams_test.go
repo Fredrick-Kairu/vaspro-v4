@@ -44,8 +44,8 @@ func streamFilters(list []streamFilter, stream string) ([]string, bool) {
 }
 
 // TestStreams_CoverEveryEventButDeadLetters: the fan-out reads every
-// client event billing and applications publish, the sink every event
-// they publish, and neither their dead letters (task 10.6, OQ-55). An
+// client event billing, applications and ussd publish, the sink every
+// event they publish, and neither their dead letters (task 10.6, OQ-55). An
 // event type added to either service needs its family here.
 func TestStreams_CoverEveryEventButDeadLetters(t *testing.T) {
 	published := map[string][]string{ // stream → the event types its service publishes
@@ -53,11 +53,14 @@ func TestStreams_CoverEveryEventButDeadLetters(t *testing.T) {
 			"credit_note.issued", "asset.billing_started", "asset.released", "asset.suspended", "asset.reactivated",
 			"asset.due_for_suspension", "billing.run_completed", "card_charge.requested"},
 		"APPLICATIONS_EVENTS": {"application.status_changed", "application.sla_crossed", "application.renewal_due", "billable_asset.activated", "billable_asset.released"},
+		// USSD (task 11.1): session events reach ClickHouse through the sink.
+		"USSD_EVENTS": {"ussd_session.ended", "ussd_code.status_changed", "billable_asset.activated", "billable_asset.released"},
 	}
-	prefix := map[string]string{"BILLING_EVENTS": "billing.", "APPLICATIONS_EVENTS": "applications."}
+	prefix := map[string]string{"BILLING_EVENTS": "billing.", "APPLICATIONS_EVENTS": "applications.", "USSD_EVENTS": "ussd."}
 	deadLetters := map[string][]string{
-		"BILLING_EVENTS":      {"billing.dead_letter.tenants", "billing.dead_letter.assets", "billing.dead_letter.usage", "billing.dead_letter.payments"},
+		"BILLING_EVENTS":      {"billing.dead_letter.tenants", "billing.dead_letter.assets", "billing.dead_letter.usage", "billing.dead_letter.payments", "billing.dead_letter.wallet_alerts"},
 		"APPLICATIONS_EVENTS": {"applications.dead_letter.billing"},
+		"USSD_EVENTS":         {"ussd.dead_letter.billing", "ussd.dead_letter.applications"},
 	}
 	client := map[string]bool{}
 	for _, c := range domain.ClientEventTypes {

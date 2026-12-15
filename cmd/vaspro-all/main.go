@@ -23,6 +23,7 @@ import (
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/ledger"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/messaging"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/payments"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/ussd"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/webhooks"
 	// vaspro-all:imports-end
 )
@@ -60,6 +61,12 @@ func main() {
 	}
 	if svc, err := applications.Bootstrap(ctx); err != nil {
 		logger.Error("vaspro-all: applications: bootstrap", "error", err)
+		os.Exit(1)
+	} else {
+		services = append(services, svc)
+	}
+	if svc, err := ussd.Bootstrap(ctx); err != nil {
+		logger.Error("vaspro-all: ussd: bootstrap", "error", err)
 		os.Exit(1)
 	} else {
 		services = append(services, svc)

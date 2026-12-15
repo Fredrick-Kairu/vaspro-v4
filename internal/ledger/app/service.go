@@ -58,6 +58,10 @@ var (
 	// ErrFinanceLeadRequired: a reversal at or above the pack's threshold
 	// approved by staff who aren't a finance lead (AUTH-4026).
 	ErrFinanceLeadRequired = errors.New("app: a finance lead must approve this reversal")
+	// ErrChargeDecided: an uncollected charge isn't in a state that
+	// allows this (collected, written off, or no write-off awaiting a
+	// decision; VAL-4014).
+	ErrChargeDecided = errors.New("app: the uncollected charge can't change this way")
 )
 
 // domain.ErrHoldState (BAL-4003) and domain.ErrAllocationFinal
@@ -229,7 +233,19 @@ type HoldResult struct {
 	// AutoBuy is the purchase the hold's auto-buy rule made first, if it
 	// made one (shown on the message, task 8.2b, OQ-36).
 	AutoBuy *AutoBuyPurchase
+	// Outcome is a capture's (task 11.7): OutcomeCaptured, or for an
+	// expired token hold OutcomeCapturedLate or OutcomeUncollected, with
+	// UncollectedChargeID.
+	Outcome             string
+	UncollectedChargeID *uuid.UUID
 }
+
+// A capture's outcomes (task 11.7).
+const (
+	OutcomeCaptured     = "captured"
+	OutcomeCapturedLate = "captured_late"
+	OutcomeUncollected  = "uncollected"
+)
 
 // AutoBuyPurchase is what an auto-buy bought.
 type AutoBuyPurchase struct {
@@ -260,6 +276,10 @@ type Balance struct {
 	TokensRemaining decimal.Decimal
 	HeldTokens      decimal.Decimal
 	TokensAvailable decimal.Decimal
+	// Alert and LowBalanceLevel are a service wallet's (task 11.7); the
+	// level is nil when none is set.
+	Alert           domain.AlertState
+	LowBalanceLevel *decimal.Decimal
 }
 
 // PurchaseRequest buys Tokens for a service from the tenant's main

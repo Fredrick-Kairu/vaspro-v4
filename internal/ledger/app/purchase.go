@@ -42,7 +42,11 @@ func (s *Service) PurchaseTokens(ctx context.Context, req PurchaseRequest) (Purc
 		return s.pool.WithTenantTx(ctx, req.TenantID, func(ctx context.Context, tx pgx.Tx) error {
 			r, err := s.purchaseInTx(ctx, tx, req)
 			res = r
-			return err
+			if err != nil {
+				return err
+			}
+			return s.collectAfterPurchase(ctx, tx, req.TenantID, serviceWallet(req)) // task 11.7
+
 		})
 	}
 	err := run()
@@ -149,6 +153,13 @@ func (s *Service) purchaseInTx(ctx context.Context, tx pgx.Tx, req PurchaseReque
 		return PurchaseResult{}, fmt.Errorf("app: building tokens.purchased: %w", err)
 	}
 	if err := outbox.Write(ctx, tx, "lot", lotID, env); err != nil {
+		return PurchaseResult{}, err
+	}
+	walletAcct, err := q.GetAccount(ctx, walletID)
+	if err != nil {
+		return PurchaseResult{}, err
+	}
+	if err := s.reviewAlert(ctx, tx, walletAcct, domain.AlertRaised); err != nil {
 		return PurchaseResult{}, err
 	}
 	return PurchaseResult{

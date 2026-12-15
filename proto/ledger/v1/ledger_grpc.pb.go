@@ -31,6 +31,7 @@ const (
 	LedgerService_ListClearingEntries_FullMethodName = "/ledger.v1.LedgerService/ListClearingEntries"
 	LedgerService_RateFor_FullMethodName             = "/ledger.v1.LedgerService/RateFor"
 	LedgerService_HasLiveTopup_FullMethodName        = "/ledger.v1.LedgerService/HasLiveTopup"
+	LedgerService_SetLowBalanceLevel_FullMethodName  = "/ledger.v1.LedgerService/SetLowBalanceLevel"
 )
 
 // LedgerServiceClient is the client API for LedgerService service.
@@ -108,6 +109,13 @@ type LedgerServiceClient interface {
 	// credited (task 8.5's go-live checklist): from M-Pesa, or out of
 	// suspense; a staff dev top-up only where dev top-ups are on.
 	HasLiveTopup(ctx context.Context, in *HasLiveTopupRequest, opts ...grpc.CallOption) (*HasLiveTopupResponse, error)
+	// SetLowBalanceLevel sets a service wallet's low-balance level (task
+	// 11.7): wallet.low_balance goes out once when its available tokens
+	// fall below it, and again only after they've risen back above it.
+	// level_tokens "0" clears it. A level set_by "system" never replaces
+	// one a client set (kept is true then). A sandbox currency is
+	// INVALID_ARGUMENT VAL-4000: sandbox wallets have no level.
+	SetLowBalanceLevel(ctx context.Context, in *SetLowBalanceLevelRequest, opts ...grpc.CallOption) (*SetLowBalanceLevelResponse, error)
 }
 
 type ledgerServiceClient struct {
@@ -238,6 +246,16 @@ func (c *ledgerServiceClient) HasLiveTopup(ctx context.Context, in *HasLiveTopup
 	return out, nil
 }
 
+func (c *ledgerServiceClient) SetLowBalanceLevel(ctx context.Context, in *SetLowBalanceLevelRequest, opts ...grpc.CallOption) (*SetLowBalanceLevelResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetLowBalanceLevelResponse)
+	err := c.cc.Invoke(ctx, LedgerService_SetLowBalanceLevel_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // LedgerServiceServer is the server API for LedgerService service.
 // All implementations must embed UnimplementedLedgerServiceServer
 // for forward compatibility.
@@ -313,6 +331,13 @@ type LedgerServiceServer interface {
 	// credited (task 8.5's go-live checklist): from M-Pesa, or out of
 	// suspense; a staff dev top-up only where dev top-ups are on.
 	HasLiveTopup(context.Context, *HasLiveTopupRequest) (*HasLiveTopupResponse, error)
+	// SetLowBalanceLevel sets a service wallet's low-balance level (task
+	// 11.7): wallet.low_balance goes out once when its available tokens
+	// fall below it, and again only after they've risen back above it.
+	// level_tokens "0" clears it. A level set_by "system" never replaces
+	// one a client set (kept is true then). A sandbox currency is
+	// INVALID_ARGUMENT VAL-4000: sandbox wallets have no level.
+	SetLowBalanceLevel(context.Context, *SetLowBalanceLevelRequest) (*SetLowBalanceLevelResponse, error)
 	mustEmbedUnimplementedLedgerServiceServer()
 }
 
@@ -358,6 +383,9 @@ func (UnimplementedLedgerServiceServer) RateFor(context.Context, *RateForRequest
 }
 func (UnimplementedLedgerServiceServer) HasLiveTopup(context.Context, *HasLiveTopupRequest) (*HasLiveTopupResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method HasLiveTopup not implemented")
+}
+func (UnimplementedLedgerServiceServer) SetLowBalanceLevel(context.Context, *SetLowBalanceLevelRequest) (*SetLowBalanceLevelResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetLowBalanceLevel not implemented")
 }
 func (UnimplementedLedgerServiceServer) mustEmbedUnimplementedLedgerServiceServer() {}
 func (UnimplementedLedgerServiceServer) testEmbeddedByValue()                       {}
@@ -596,6 +624,24 @@ func _LedgerService_HasLiveTopup_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _LedgerService_SetLowBalanceLevel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetLowBalanceLevelRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).SetLowBalanceLevel(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_SetLowBalanceLevel_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).SetLowBalanceLevel(ctx, req.(*SetLowBalanceLevelRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // LedgerService_ServiceDesc is the grpc.ServiceDesc for LedgerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -650,6 +696,10 @@ var LedgerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "HasLiveTopup",
 			Handler:    _LedgerService_HasLiveTopup_Handler,
+		},
+		{
+			MethodName: "SetLowBalanceLevel",
+			Handler:    _LedgerService_SetLowBalanceLevel_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

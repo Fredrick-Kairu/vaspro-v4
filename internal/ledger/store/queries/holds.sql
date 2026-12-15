@@ -43,3 +43,10 @@ SELECT id, tenant_id, reference_type, reference_id FROM ledger.holds
 WHERE status = 'active' AND expires_at < @cutoff
 ORDER BY expires_at, id
 LIMIT @max_rows;
+
+-- name: MarkHoldCapturedLate :exec
+-- An expired token hold captured late (task 11.7).
+UPDATE ledger.holds SET captured_late = true WHERE id = $1;
+
+-- name: LockHold :one
+SELECT * FROM ledger.holds WHERE id = $1 FOR UPDATE;

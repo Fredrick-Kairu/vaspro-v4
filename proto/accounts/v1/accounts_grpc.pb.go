@@ -23,6 +23,7 @@ const (
 	AccountsService_DescribeTenant_FullMethodName    = "/accounts.v1.AccountsService/DescribeTenant"
 	AccountsService_CheckGoLive_FullMethodName       = "/accounts.v1.AccountsService/CheckGoLive"
 	AccountsService_ListDocuments_FullMethodName     = "/accounts.v1.AccountsService/ListDocuments"
+	AccountsService_ListTenantAdmins_FullMethodName  = "/accounts.v1.AccountsService/ListTenantAdmins"
 )
 
 // AccountsServiceClient is the client API for AccountsService service.
@@ -59,6 +60,11 @@ type AccountsServiceClient interface {
 	// not the account's, or unknown, is left out. At most 50 IDs; a
 	// malformed ID is INVALID_ARGUMENT.
 	ListDocuments(ctx context.Context, in *ListDocumentsRequest, opts ...grpc.CallOption) (*ListDocumentsResponse, error)
+	// ListTenantAdmins answers the user IDs of the account's active members
+	// with the built-in Admin role (task 11.7, for billing's wallet alert
+	// emails), with no user. An unknown account is NOT_FOUND; a malformed
+	// ID INVALID_ARGUMENT.
+	ListTenantAdmins(ctx context.Context, in *ListTenantAdminsRequest, opts ...grpc.CallOption) (*ListTenantAdminsResponse, error)
 }
 
 type accountsServiceClient struct {
@@ -109,6 +115,16 @@ func (c *accountsServiceClient) ListDocuments(ctx context.Context, in *ListDocum
 	return out, nil
 }
 
+func (c *accountsServiceClient) ListTenantAdmins(ctx context.Context, in *ListTenantAdminsRequest, opts ...grpc.CallOption) (*ListTenantAdminsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTenantAdminsResponse)
+	err := c.cc.Invoke(ctx, AccountsService_ListTenantAdmins_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AccountsServiceServer is the server API for AccountsService service.
 // All implementations must embed UnimplementedAccountsServiceServer
 // for forward compatibility.
@@ -143,6 +159,11 @@ type AccountsServiceServer interface {
 	// not the account's, or unknown, is left out. At most 50 IDs; a
 	// malformed ID is INVALID_ARGUMENT.
 	ListDocuments(context.Context, *ListDocumentsRequest) (*ListDocumentsResponse, error)
+	// ListTenantAdmins answers the user IDs of the account's active members
+	// with the built-in Admin role (task 11.7, for billing's wallet alert
+	// emails), with no user. An unknown account is NOT_FOUND; a malformed
+	// ID INVALID_ARGUMENT.
+	ListTenantAdmins(context.Context, *ListTenantAdminsRequest) (*ListTenantAdminsResponse, error)
 	mustEmbedUnimplementedAccountsServiceServer()
 }
 
@@ -164,6 +185,9 @@ func (UnimplementedAccountsServiceServer) CheckGoLive(context.Context, *CheckGoL
 }
 func (UnimplementedAccountsServiceServer) ListDocuments(context.Context, *ListDocumentsRequest) (*ListDocumentsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListDocuments not implemented")
+}
+func (UnimplementedAccountsServiceServer) ListTenantAdmins(context.Context, *ListTenantAdminsRequest) (*ListTenantAdminsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListTenantAdmins not implemented")
 }
 func (UnimplementedAccountsServiceServer) mustEmbedUnimplementedAccountsServiceServer() {}
 func (UnimplementedAccountsServiceServer) testEmbeddedByValue()                         {}
@@ -258,6 +282,24 @@ func _AccountsService_ListDocuments_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccountsService_ListTenantAdmins_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTenantAdminsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountsServiceServer).ListTenantAdmins(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountsService_ListTenantAdmins_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountsServiceServer).ListTenantAdmins(ctx, req.(*ListTenantAdminsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AccountsService_ServiceDesc is the grpc.ServiceDesc for AccountsService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -280,6 +322,10 @@ var AccountsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListDocuments",
 			Handler:    _AccountsService_ListDocuments_Handler,
+		},
+		{
+			MethodName: "ListTenantAdmins",
+			Handler:    _AccountsService_ListTenantAdmins_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

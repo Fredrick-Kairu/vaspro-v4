@@ -30,6 +30,8 @@ services:
       MIGRATE_WEBHOOKS_PASSWORD: ${MIGRATE_WEBHOOKS_PASSWORD:?run make staging-env}
       MIGRATE_CONTACTS_PASSWORD: ${MIGRATE_CONTACTS_PASSWORD:?run make staging-env}
       MIGRATE_MESSAGING_PASSWORD: ${MIGRATE_MESSAGING_PASSWORD:?run make staging-env}
+      MIGRATE_BILLING_PASSWORD: ${MIGRATE_BILLING_PASSWORD:?run make staging-env}
+      MIGRATE_APPLICATIONS_PASSWORD: ${MIGRATE_APPLICATIONS_PASSWORD:?run make staging-env}
     depends_on:
       postgres: {condition: service_healthy}
       clickhouse: {condition: service_healthy}
@@ -87,6 +89,7 @@ services:
       PAYMENTS_ACCOUNTS_GRPC_ADDR: accounts:9091
       PAYMENTS_IDENTITY_GRPC_ADDR: identity:9090
       PAYMENTS_LEDGER_GRPC_ADDR: ledger:9092
+      PAYMENTS_BILLING_GRPC_ADDR: billing:9095
       # Nothing here reaches Daraja: an unroutable stand-in, and callbacks
       # only from the documentation range.
       DARAJA_BASE_URL: https://daraja.invalid
@@ -153,6 +156,50 @@ services:
       <<: *migrated
       rabbitmq: {condition: service_healthy}
 
+  billing:
+    profiles: [staging]
+    image: vaspro-billing:${IMAGE_TAG:-local}
+    ports: ["127.0.0.1:${BILLING_HTTP_PORT:-18088}:8088"]
+    environment:
+      BILLING_DATABASE_URL: postgres://vaspro_billing:${MIGRATE_BILLING_PASSWORD}@postgres:5432/${POSTGRES_DB:-vaspro}?sslmode=disable&search_path=billing,public
+      BILLING_NATS_URL: nats://nats:4222
+      BILLING_ACCOUNTS_GRPC_ADDR: accounts:9091
+      BILLING_IDENTITY_GRPC_ADDR: identity:9090
+      BILLING_LEDGER_GRPC_ADDR: ledger:9092
+      BILLING_PAY_BASE_URL: https://gateway.localhost
+      BILLING_DASHBOARD_URL: https://portal.localhost # wallet alerts' top-up link (task 11.7)
+      BILLING_SMTP_ADDR: mailpit:1025
+      BILLING_EMAIL_FROM: billing@staging.example.invalid
+      # eTIMS off, as in staging until KRA's sandbox credentials exist.
+      BILLING_GOTENBERG_URL: http://gotenberg:3000
+      BILLING_OBJECT_STORAGE_ENDPOINT: object-storage:8333
+      BILLING_OBJECT_STORAGE_ACCESS_KEY: vaspro-local
+      BILLING_OBJECT_STORAGE_SECRET_KEY: vaspro-local-secret # seaweedfs-s3.json's local-only identity
+      BILLING_DOCUMENTS_KMS_KEY: ${BILLING_DOCUMENTS_KMS_KEY:?run make staging-env}
+      BILLING_ETIMS_KMS_KEY: ${BILLING_ETIMS_KMS_KEY:?run make staging-env}
+    depends_on:
+      <<: *migrated
+      object-storage: {condition: service_healthy}
+      gotenberg: {condition: service_healthy}
+      mailpit: {condition: service_started}
+
+  applications:
+    profiles: [staging]
+    image: vaspro-applications:${IMAGE_TAG:-local}
+    ports: ["127.0.0.1:${APPLICATIONS_HTTP_PORT:-18089}:8089"]
+    environment:
+      APPLICATIONS_DATABASE_URL: postgres://vaspro_applications:${MIGRATE_APPLICATIONS_PASSWORD}@postgres:5432/${POSTGRES_DB:-vaspro}?sslmode=disable&search_path=applications,public
+      APPLICATIONS_NATS_URL: nats://nats:4222
+      APPLICATIONS_ACCOUNTS_GRPC_ADDR: accounts:9091
+      APPLICATIONS_IDENTITY_GRPC_ADDR: identity:9090
+      APPLICATIONS_BILLING_GRPC_ADDR: billing:9095
+      APPLICATIONS_SMTP_ADDR: mailpit:1025
+      APPLICATIONS_EMAIL_FROM: applications@staging.example.invalid
+      APPLICATIONS_DASHBOARD_URL: https://portal.localhost
+    depends_on:
+      <<: *migrated
+      mailpit: {condition: service_started}
+
   gateway:
     profiles: [staging]
     image: vaspro-gateway:${IMAGE_TAG:-local}
@@ -166,6 +213,8 @@ services:
       GATEWAY_WEBHOOKS_BASE_URL: http://webhooks:8085
       GATEWAY_CONTACTS_BASE_URL: http://contacts:8086
       GATEWAY_MESSAGING_BASE_URL: http://messaging:8087
+      GATEWAY_BILLING_BASE_URL: http://billing:8088
+      GATEWAY_APPLICATIONS_BASE_URL: http://applications:8089
       GATEWAY_REDIS_URL: redis://redis:6379/3
       GATEWAY_NATS_URL: nats://nats:4222
     depends_on:

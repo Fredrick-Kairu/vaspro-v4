@@ -56,6 +56,7 @@ type gateBackends struct {
 	identity, accounts, ledger, payments, webhooks string
 	contacts, messaging                            string // unreachable when empty
 	applications                                   string // not routed when empty (task 10.2)
+	ussd                                           string // not routed when empty (task 11.4)
 }
 
 // newGateGateway is the gateway in front of every real backend.
@@ -86,6 +87,7 @@ func newGateGateway(t *testing.T, b gateBackends, logger *slog.Logger) http.Hand
 		ContactsBaseURL: orNone(b.contacts), ContactsOpenAPIPath: filepath.Join(root, "docs/api/contacts.yaml"),
 		MessagingBaseURL: orNone(b.messaging), MessagingOpenAPIPath: filepath.Join(root, "docs/api/messaging.yaml"),
 		ApplicationsBaseURL: b.applications, ApplicationsOpenAPIPath: filepath.Join(root, "docs/api/applications.yaml"),
+		USSDBaseURL: b.ussd, USSDOpenAPIPath: filepath.Join(root, "docs/api/ussd.yaml"), USSDRateLimit: 60000,
 	}, testkit.StartRedis(t), clock.Real{}, logger, nil, sessions)
 	if err != nil {
 		t.Fatalf("gateway.New: %v", err)

@@ -5,15 +5,13 @@ package domain
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
-	"strconv"
 	"strings"
 	"time"
 
-	vascrypto "github.com/Fredrick-Kairu/vaspro-v4/internal/platform/crypto"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/signing"
 )
 
 // The headers every webhook request carries (data model §8).
@@ -33,8 +31,7 @@ const SignatureTolerance = 5 * time.Minute
 const (
 	secretBytes   = 32
 	secretLength  = len(SecretPrefix) + 43 // base64url of 32 bytes, unpadded
-	schemeV1      = "v1="
-	maxSecretsPer = 2 // the current one, and the previous during its overlap
+	maxSecretsPer = 2                      // the current one, and the previous during its overlap
 )
 
 var (
@@ -87,15 +84,15 @@ func Sign(secrets []string, at time.Time, body []byte) (Signature, error) {
 	if len(secrets) == 2 && secrets[0] == secrets[1] {
 		return Signature{}, fmt.Errorf("%w: the same secret twice", ErrInvalidSecret)
 	}
-	ts := strconv.FormatInt(at.Unix(), 10)
-	values := make([]string, 0, len(secrets))
+	keys := make([][]byte, 0, len(secrets))
 	for _, s := range secrets {
 		if !ValidSecret(s) {
 			return Signature{}, ErrInvalidSecret
 		}
-		values = append(values, schemeV1+hex.EncodeToString(vascrypto.HMACSign([]byte(s), signedPayload(ts, body))))
+		keys = append(keys, []byte(s))
 	}
-	return Signature{Timestamp: ts, Value: strings.Join(values, " ")}, nil
+	ts, value := signing.SignV1(keys, at, body)
+	return Signature{Timestamp: ts, Value: value}, nil
 }
 
 // Verify is the receiver's check, which the 5.7 snippets mirror: the
@@ -106,36 +103,11 @@ func Verify(secret, timestamp, signature string, body []byte, now time.Time) err
 	if !ValidSecret(secret) {
 		return ErrInvalidSecret
 	}
-	if timestamp == "" || strings.Trim(timestamp, "0123456789") != "" {
+	switch err := signing.VerifyV1([]byte(secret), timestamp, signature, body, now, SignatureTolerance); {
+	case errors.Is(err, signing.ErrBadTimestamp):
 		return ErrBadTimestamp
+	case err != nil:
+		return ErrBadSignature
 	}
-	unix, err := strconv.ParseInt(timestamp, 10, 64)
-	if err != nil {
-		return ErrBadTimestamp
-	}
-	if d := now.Sub(time.Unix(unix, 0)); d > SignatureTolerance || d < -SignatureTolerance {
-		return ErrBadTimestamp
-	}
-	payload := signedPayload(timestamp, body)
-	for v := range strings.SplitSeq(signature, " ") {
-		h, ok := strings.CutPrefix(v, schemeV1)
-		if !ok {
-			continue
-		}
-		mac, err := hex.DecodeString(h)
-		if err != nil {
-			continue
-		}
-		if vascrypto.HMACVerify([]byte(secret), payload, mac) {
-			return nil
-		}
-	}
-	return ErrBadSignature
-}
-
-func signedPayload(timestamp string, body []byte) []byte {
-	p := make([]byte, 0, len(timestamp)+1+len(body))
-	p = append(p, timestamp...)
-	p = append(p, '.')
-	return append(p, body...)
+	return nil
 }

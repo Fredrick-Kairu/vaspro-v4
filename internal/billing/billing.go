@@ -65,6 +65,9 @@ type Config struct {
 	// PayBaseURL is where Pay now links point: the gateway's public https
 	// URL, which sends /pay/ to payments.
 	PayBaseURL string `env:"BILLING_PAY_BASE_URL,required"`
+	// DashboardURL is the dashboard's public https URL, for the top-up
+	// link in wallet alert emails (task 11.7).
+	DashboardURL string `env:"BILLING_DASHBOARD_URL,required"`
 	// SMTPAddr (host:port) and EmailFrom send billing's emails: dunning's
 	// reminders (task 9.8), invoices from 9.10. Plain SMTP, as identity's.
 	SMTPAddr  string `env:"BILLING_SMTP_ADDR,required"`
@@ -122,6 +125,8 @@ const (
 	assetsDeadLetter   = "billing.dead_letter.assets"
 	usageDeadLetter    = "billing.dead_letter.usage"
 	paymentsDeadLetter = "billing.dead_letter.payments"
+	// A wallet alert that couldn't be emailed (task 11.7).
+	walletAlertsDeadLetter = "billing.dead_letter.wallet_alerts"
 )
 
 // Service wires billing's dependencies together and runs them.
@@ -167,7 +172,7 @@ func New(cfg Config, pool *db.Pool, b *bus.Bus, c Clients, loaded map[string]*pa
 	}
 	svc := &Service{cfg: cfg, pool: pool, bus: b, packs: loaded, mailer: mailer, etims: etims, etimsErr: etimsErr}
 	deps := app.Deps{Pool: pool, Clock: clock.Real{}, Packs: loaded, Accounts: c.Accounts, Identity: c.Identity, Ledger: c.Ledger,
-		PayBaseURL: cfg.PayBaseURL, Mailer: mailer, ETIMS: etims, KMS: kms, SellerName: cfg.SellerName, Logger: slog.Default()}
+		PayBaseURL: cfg.PayBaseURL, DashboardURL: cfg.DashboardURL, Mailer: mailer, ETIMS: etims, KMS: kms, SellerName: cfg.SellerName, Logger: slog.Default()}
 	if cfg.GotenbergURL != "" || c.PDF != nil {
 		svc.deliveryOn = true
 		deps.PDF, deps.Documents, svc.docs, svc.deliveryErr = documents(cfg, c.PDF)
@@ -301,6 +306,9 @@ func (s *Service) Run(ctx context.Context) error {
 	if u, err := url.Parse(s.cfg.PayBaseURL); err != nil || u.Scheme != "https" || u.Host == "" {
 		return errors.New("billing: BILLING_PAY_BASE_URL must be the gateway's public https URL")
 	}
+	if u, err := url.Parse(s.cfg.DashboardURL); err != nil || u.Scheme != "https" || u.Host == "" {
+		return errors.New("billing: BILLING_DASHBOARD_URL must be the dashboard's public https URL")
+	}
 	if len(s.packs) == 0 {
 		return errors.New("billing: no packs loaded; BILLING_PACKS_DIR must hold packs/<cc>/pack.yaml")
 	}
@@ -344,6 +352,8 @@ func (s *Service) Run(ctx context.Context) error {
 		{"USSD_EVENTS", "billing-assets", "ussd.billable_asset.>", assetsDeadLetter, s.app.HandleAssetEvent},
 		{"LEDGER_EVENTS", "billing-usage", "ledger.usage.posted", usageDeadLetter, s.app.HandleUsagePosted},
 		{"PAYMENTS_EVENTS", "billing-payments", "payments.invoice_payment.posted", paymentsDeadLetter, s.app.HandleInvoicePaymentPosted},
+		{"LEDGER_EVENTS", "billing-wallet-low", "ledger.wallet.low_balance", walletAlertsDeadLetter, s.app.HandleWalletAlert},
+		{"LEDGER_EVENTS", "billing-wallet-empty", "ledger.wallet.empty", walletAlertsDeadLetter, s.app.HandleWalletAlert},
 	}
 	var consuming sync.WaitGroup
 	for _, c := range consumers {

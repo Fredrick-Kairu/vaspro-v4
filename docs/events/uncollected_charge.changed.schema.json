@@ -1,0 +1,89 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docs.vaspro.io/events/uncollected_charge.changed.schema.json",
+  "title": "uncollected_charge.changed",
+  "x-vaspro-webhook": false,
+  "description": "Published by the ledger (internal) on every change to an uncollected charge (data model §5, task 11.7): recorded when an expired token hold's capture can't be covered; collected when the wallet next covers it (oldest first); a write-off requested, written off or rejected by staff, maker and checker apart. Its audit trail is ledger.uncollected_charge_changes. This is the envelope's data field.",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "environment",
+    "charge_id",
+    "account_id",
+    "hold_id",
+    "service_code",
+    "currency",
+    "tokens",
+    "change",
+    "status"
+  ],
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "live",
+        "sandbox"
+      ],
+      "description": "sandbox for a sandbox wallet (XTS), live otherwise: webhooks sends it only to endpoints of this environment."
+    },
+    "charge_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "account_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The service wallet."
+    },
+    "hold_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The expired token hold the charge is for."
+    },
+    "service_code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "tokens": {
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]{1,6})?$"
+    },
+    "change": {
+      "type": "string",
+      "enum": [
+        "recorded",
+        "collected",
+        "write_off_requested",
+        "written_off",
+        "write_off_rejected"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "open",
+        "collected",
+        "write_off_requested",
+        "written_off"
+      ],
+      "description": "The charge's status after the change."
+    },
+    "actor": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The staff member, for a write-off's steps."
+    },
+    "reason": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}

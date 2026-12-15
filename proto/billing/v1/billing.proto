@@ -27,6 +27,25 @@ service BillingService {
   // second call answers it). No invoice for the source is NOT_FOUND;
   // anything paid on it FAILED_PRECONDITION.
   rpc CreditSourceInvoice(CreditSourceInvoiceRequest) returns (CreditSourceInvoiceResponse);
+
+  // GetAssetStanding answers whether another service's asset still owes
+  // billing (task 11.6): USSD asks before its previous owner reclaims a
+  // channel released for non-payment. unpaid_invoices counts the issued
+  // invoices with a line for the asset that still owe something (total
+  // less paid less credited). An asset billing never registered answers
+  // found false. A malformed request is INVALID_ARGUMENT.
+  rpc GetAssetStanding(GetAssetStandingRequest) returns (GetAssetStandingResponse);
+}
+
+message GetAssetStandingRequest {
+  string tenant_id = 1;
+  string source_type = 2;   // the producer's record type, e.g. ussd_code
+  string source_id = 3;
+}
+
+message GetAssetStandingResponse {
+  bool found = 1;
+  int32 unpaid_invoices = 2;
 }
 
 message IssueSourceInvoiceRequest {

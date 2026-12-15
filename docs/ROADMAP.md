@@ -347,7 +347,7 @@ If a decision isn't made by its **needed by** phase, the build uses the default 
 | OD-12 | Confirm payouts leave from the client's own shortcode; who sends v3 payouts today                                                                                                                       | Phase 13                                 | Client's own shortcode (as modelled)                                                                                                                                                    |
 | OD-13 | Bank payouts: which banks' APIs, or an aggregator account in the client's name                                                                                                                          | Phase 13                                 | Defer bank payouts to after parity                                                                                                                                                      |
 | OD-14 | Shared USSD parent codes per network                                                                                                                                                                    | Phase 11                                 | Configurable; sandbox code only                                                                                                                                                         |
-| OD-15 | v3 migration approach                                                                                                                                                                                   | Plan by Phase 10; execute in Phase 18    | Client waves with dual running (section 13). **Decided 2026-12-10: ADR 0019** (OQ-58; `docs/runbooks/cutover.md` v1)                                                                                                                                             |
+| OD-15 | v3 migration approach                                                                                                                                                                                   | Plan by Phase 10; execute in Phase 18    | Client waves with dual running (section 13). **Decided 2026-12-10: ADR 0019** (OQ-58; `docs/runbooks/cutover.md` v1)                                                                    |
 | OD-16 | Accept old v3 API tokens through a compatibility route, and for how long                                                                                                                                | Phase 1 (design); Phase 18 (enable)      | Yes, for 90 days after a client's migration                                                                                                                                             |
 | OD-17 | On-call tool and independent paging provider                                                                                                                                                            | Phase 16                                 | Any provider outside VASPRO's SMS routes                                                                                                                                                |
 | OD-18 | Holds in PostgreSQL or Redis at peak                                                                                                                                                                    | After the Phase 7 load test              | PostgreSQL                                                                                                                                                                              |
@@ -1138,15 +1138,16 @@ Each phase lists its goal, what to read first, the tasks, the tests specific to 
 
 **Tasks**
 
-- [ ] 11.1 `ussd` migrations: codes, apps, menu versions. Live sessions in Redis; session events in ClickHouse.
-- [ ] 11.2 Operator USSD gateway adapters (Safaricom, Airtel, Telkom) as defined in the KE pack.
-- [ ] 11.3 Session engine: state, timeouts per network, response budget, failover URL, default message.
-- [ ] 11.4 No-code menu builder: menus, inputs, validation, M-Pesa checkout, survey questions, airtime reward; versions with publish and rollback.
-- [ ] 11.5 Developer callback mode (CON/END).
-- [ ] 11.6 Shared channels and extension ranges (OD-14); dedicated codes through Applications.
-- [ ] 11.7 Per-session billing from the USSD token wallet; behaviour when the wallet is empty.
-- [ ] 11.8 Handset simulator for the dashboard and sandbox.
-- [ ] 11.9 v3 importer: USSD apps and codes.
+- [x] 11.1 `ussd` migrations: codes, apps, menu versions. Live sessions in Redis; session events in ClickHouse. _Done 2026-12-12 (OQ-59): migration, RLS, roles; live sessions in Redis, `ussd_session.ended` to ClickHouse._
+- [x] 11.2 Operator USSD gateway adapters (Safaricom, Airtel, Telkom) as defined in the KE pack. _Done 2026-12-14, changed by OQ-59: one adapter for the VASPRO USSD gateway (provisional on fixtures until OQ-60's captures), its authentication, the networks from the pack; per-operator adapters only if v4 replaces the gateway._
+- [x] 11.3 Session engine: state, timeouts per network, response budget, failover URL, default message. _Done 2026-12-12: `ussd/domain`, every state × event._
+- [x] 11.4 No-code menu builder: menus, inputs, validation, M-Pesa checkout, survey questions, airtime reward; versions with publish and rollback. _Done 2026-12-14: menu, input, api_call, forward, end; checkout, survey and reward saved but refused at publish until their services exist; the apps API._
+- [x] 11.5 Developer callback mode (CON/END). _Done 2026-12-14: external (v3's format) and callback (CON/END, signed) modes, failover, default message, the gateway's route._
+- [x] 11.6 Shared channels and extension ranges (OD-14); dedicated codes through Applications. _Done 2026-12-14: aligned ranges, self-service, a 30-day cool-off, billing's suspensions end sessions, the codes API._
+- [x] 11.7 Per-session billing from the USSD token wallet; behaviour when the wallet is empty. _Done 2026-12-15: a hold per session captured once; the ledger's wallet alerts, late captures and uncollected charges for every token wallet; the ledger down fails closed (OQ-61)._
+- [x] 11.8 Handset simulator for the dashboard and sandbox. _Done 2026-12-15: sandbox sessions through the API, live menus previewed with no URL called, per-account limits._
+- [>] 11.9 v3 importer: USSD apps and codes. **Designed, not built** (2026-12-15): ADR 0020 is the design (channels kept one wide for their v3 owners and billed at v3's fee from cut-over; dedicated codes linked to ADR 0018's imported items through Applications; callback URLs as external apps, VASPRO's default menu as one-screen menu apps; a USSD wallet check before cut-over; silent); built when v3's export and status values exist (OQ-02, OQ-62), with 10.8's.
+- [ ] 11.10 Backlog, after Phase 11's gate (your answer to 11.8): promote a sandbox app to live: copy a tested sandbox menu app and its published version to a live app in one step; the client attaches live codes themselves.
 
 **Tests specific to this phase**
 
@@ -1224,6 +1225,7 @@ Each phase lists its goal, what to read first, the tasks, the tests specific to 
 - [ ] 13.8 Airtime, data and bills through VASPRO's providers, drawing on the airtime wallet; provider float monitoring.
 - [ ] 13.9 Reconciliation per client rail account.
 - [ ] 13.10 v3 importers: client paybills and settings (without credentials), collection history (OD-22), payout batches and transactions, B2B transfers, utilities.
+- [ ] 13.11 USSD screens' input placeholders before the `checkout` node goes live (your answer to 11.4): `{node_id}` in a screen replaced by that input's value, the screen's length counted with each placeholder at its input's declared `max_len`, so a published screen can never run long (data model §14's open points).
 
 **Tests specific to this phase**
 

@@ -4,7 +4,7 @@
 # tools/vaspro ...). The packs, the API specs (the gateway validates
 # against them) and the migrations go in every image, under /app, the
 # working directory the services' defaults are relative to.
-ARG GO_IMAGE=golang:1.26.11-alpine
+ARG GO_IMAGE=golang:1.26.12-alpine
 
 FROM ${GO_IMAGE} AS build
 WORKDIR /src
