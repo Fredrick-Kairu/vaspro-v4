@@ -353,6 +353,10 @@ The data is test data and may be reset at any time.
 - [`GET /v1/ledger/staff/reversals/{reversalId}`](#op-getreversal) One reversal, with a live preview while it's requested (staff only)
 - [`POST /v1/ledger/staff/reversals/{reversalId}/approval`](#op-approvereversal) Approve and post a requested reversal (staff only, step-up)
 - [`POST /v1/ledger/staff/reversals/{reversalId}/rejection`](#op-rejectreversal) Reject a requested reversal (staff only, step-up)
+- [`GET /v1/ledger/staff/uncollected-charges`](#op-listuncollectedcharges) Uncollected charges across clients (staff only)
+- [`POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off`](#op-requestwriteoff) Ask to write off an open uncollected charge (staff only, step-up)
+- [`POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off/approval`](#op-approvewriteoff) Write off an uncollected charge (staff only, step-up)
+- [`POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off/rejection`](#op-rejectwriteoff) Refuse a requested write-off (staff only, step-up)
 - [`POST /v1/ledger/staff/dev-top-ups`](#op-createdevtopup) Credit a main wallet from the sandbox rail (staff only, dev environments only)
 
 *Other*
@@ -531,6 +535,75 @@ The data is test data and may be reset at any time.
 - [`POST /v1/billing/staff/plans/{planId}/approval`](#op-approveplan) Approve a plan version (staff only)
 - [`POST /v1/billing/staff/plans/{planId}/rejection`](#op-rejectplan) Reject a plan version (staff only)
 - [`POST /v1/billing/staff/plans/{planId}/end`](#op-endplan) End an active plan version (staff only)
+
+**Applications API**
+
+
+*Other*
+
+- [`GET /v1/applications/tenants/{tenantId}/forms/{kind}`](#op-getapplicationform) What an application of a kind needs
+- [`GET /v1/applications/tenants/{tenantId}/applications`](#op-listapplications) The account's applications
+- [`POST /v1/applications/tenants/{tenantId}/applications`](#op-createapplication) Draft an application
+- [`GET /v1/applications/tenants/{tenantId}/applications/{applicationId}`](#op-getapplication) One application
+- [`PATCH /v1/applications/tenants/{tenantId}/applications/{applicationId}`](#op-updateapplication) Change a draft
+- [`POST /v1/applications/tenants/{tenantId}/applications/{applicationId}/submission`](#op-submitapplication) Submit a draft
+- [`POST /v1/applications/tenants/{tenantId}/applications/{applicationId}/withdrawal`](#op-withdrawapplication) Withdraw an application
+- [`POST /v1/applications/tenants/{tenantId}/applications/{applicationId}/networks/{network}/choice`](#op-chooseapplicationoption) Choose one of a network's options
+- [`POST /v1/applications/tenants/{tenantId}/applications/{applicationId}/networks/{network}/more-options`](#op-requestmoreapplicationoptions) Ask for other options
+- [`GET /v1/applications/tenants/{tenantId}/notifications`](#op-listapplicationnotifications) The account's application notifications
+- [`POST /v1/applications/tenants/{tenantId}/notifications/{notificationId}/read`](#op-markapplicationnotificationread) Mark a notification read
+
+*Staff tools*
+
+- [`GET /v1/applications/staff/queue`](#op-listapplicationqueue) Staff's queue of open tickets
+- [`GET /v1/applications/staff/applications/{applicationId}`](#op-getapplicationticket) One application's ticket
+- [`PUT /v1/applications/staff/applications/{applicationId}/assignee`](#op-assignapplicationticket) Assign the ticket
+- [`POST /v1/applications/staff/applications/{applicationId}/notes`](#op-addapplicationticketnote) Write a note
+- [`POST /v1/applications/staff/applications/{applicationId}/networks/{network}/sourcing`](#op-startapplicationsourcing) Start sourcing a network's options
+- [`POST /v1/applications/staff/applications/{applicationId}/networks/{network}/options`](#op-offerapplicationoptions) Offer the operator's options
+- [`POST /v1/applications/staff/applications/{applicationId}/networks/{network}/applying`](#op-startapplicationapplying) Apply for a sender ID
+- [`PUT /v1/applications/staff/applications/{applicationId}/networks/{network}/mno-reference`](#op-setapplicationmnoreference) Record the operator's reference
+- [`POST /v1/applications/staff/applications/{applicationId}/networks/{network}/approval`](#op-approveapplicationnetwork) Record the operator's approval
+- [`POST /v1/applications/staff/applications/{applicationId}/networks/{network}/rejection`](#op-rejectapplicationnetwork) Reject a network
+- [`POST /v1/applications/staff/applications/{applicationId}/networks/{network}/suspension`](#op-suspendapplicationnetwork) Suspend a network
+- [`POST /v1/applications/staff/applications/{applicationId}/networks/{network}/reactivation`](#op-reactivateapplicationnetwork) Reactivate a network
+- [`POST /v1/applications/staff/applications/{applicationId}/networks/{network}/expiration`](#op-expireapplicationnetwork) Expire a network
+- [`PUT /v1/applications/staff/applications/{applicationId}/networks/{network}/operator-expiry`](#op-setapplicationoperatorexpiry) Record the operator's expiry date
+- [`GET /v1/applications/staff/renewals`](#op-listapplicationrenewals) Networks due for renewal
+- [`POST /v1/applications/staff/bulk-updates`](#op-bulkupdateapplicationnetworks) One step on many networks
+- [`PUT /v1/applications/staff/applications/{applicationId}/checklist/{documentType}`](#op-setapplicationchecklistline) Check one of the documents
+- [`GET /v1/applications/staff/batches`](#op-listoperatorbatches) Staff's batches
+- [`POST /v1/applications/staff/batches`](#op-createoperatorbatch) Batch networks to file with an operator
+- [`GET /v1/applications/staff/batches/{batchId}/filing`](#op-getoperatorbatchfiling) A batch as a CSV for the operator
+- [`POST /v1/applications/staff/batches/{batchId}/results`](#op-applyoperatorbatchresults) Apply the operator's results
+
+**USSD API**
+
+
+*Other*
+
+- [`GET /v1/ussd/tenants/{tenantId}/codes`](#op-listussdcodes) The account's USSD codes
+- [`POST /v1/ussd/tenants/{tenantId}/codes`](#op-claimussdcode) Claim a channel or an extension range
+- [`GET /v1/ussd/tenants/{tenantId}/codes/{codeId}`](#op-getussdcode) A USSD code
+- [`PUT /v1/ussd/tenants/{tenantId}/codes/{codeId}/app`](#op-setussdcodeapp) Choose the app a code's sessions reach
+- [`POST /v1/ussd/tenants/{tenantId}/codes/{codeId}/release`](#op-releaseussdcode) Release a channel or a range
+- [`GET /v1/ussd/tenants/{tenantId}/shared-codes/{parent}/free`](#op-listfreeussdcodes) Free channels or ranges on a shared code
+- [`GET /v1/ussd/tenants/{tenantId}/apps`](#op-listussdapps) The account's USSD apps
+- [`POST /v1/ussd/tenants/{tenantId}/apps`](#op-createussdapp) Create a USSD app
+- [`GET /v1/ussd/tenants/{tenantId}/apps/{appId}`](#op-getussdapp) A USSD app
+- [`PATCH /v1/ussd/tenants/{tenantId}/apps/{appId}`](#op-updateussdapp) Change a USSD app's settings
+- [`POST /v1/ussd/tenants/{tenantId}/apps/{appId}/secret`](#op-rotateussdappsecret) Replace a USSD app's signing secret
+- [`GET /v1/ussd/tenants/{tenantId}/apps/{appId}/versions`](#op-listussdmenuversions) A menu app's versions
+- [`GET /v1/ussd/tenants/{tenantId}/apps/{appId}/versions/{number}`](#op-getussdmenuversion) One of a menu app's versions
+- [`PUT /v1/ussd/tenants/{tenantId}/apps/{appId}/draft`](#op-saveussdmenudraft) Save a menu app's draft
+- [`POST /v1/ussd/tenants/{tenantId}/apps/{appId}/draft/publication`](#op-publishussdmenudraft) Publish a menu app's draft
+- [`POST /v1/ussd/tenants/{tenantId}/apps/{appId}/rollback`](#op-rollbackussdmenu) Roll a menu app back to its previous version
+- [`GET /v1/ussd/tenants/{tenantId}/status`](#op-getussdstatus) The account's USSD status, for its setup and banner
+- [`POST /v1/ussd/tenants/{tenantId}/simulator/sessions`](#op-startussdsimulation) Start a session on the handset simulator
+- [`POST /v1/ussd/tenants/{tenantId}/simulator/sessions/{simulationId}/input`](#op-sendussdsimulationinput) Answer the simulator's screen
+- [`POST /v1/ussd/tenants/{tenantId}/simulator/sessions/{simulationId}/cancel`](#op-cancelussdsimulation) Cancel the simulator's session, as the user would
+- [`POST /v1/ussd/gateway/{gateway}`](#op-receivegatewaystep) Receive a USSD gateway's step (gateways only)
+- [`POST /v1/ussd/gateway/{gateway}/{token}`](#op-receivegatewaystepwithtoken) Receive a USSD gateway's step, its secret in the path (gateways only)
 
 **Gateway API**
 
@@ -6069,6 +6142,378 @@ Example:
 | `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
 
 
+<a id="op-listuncollectedcharges"></a>
+#### Uncollected charges across clients (staff only)
+
+```
+GET /v1/ledger/staff/uncollected-charges
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `listUncollectedCharges`
+
+Charges for expired token holds the wallet couldn't cover when they were captured: oldest first, filtered by client and status (open is finance's queue), paged with next_cursor. Open charges are collected automatically, oldest first, when the wallet next covers them; otherwise staff write them off, maker and checker apart.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenant_id` | query | no | string |  |
+| `status` | query | no | string: `open`, `collected`, `write_off_requested`, `written_off` |  |
+| `cursor` | query | no | string |  |
+| `limit` | query | no | integer |  |
+
+**Response `200`**: A page of charges.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `charges` | array of object | yes |  |
+| `charges[].id` | string | yes |  |
+| `charges[].tenant_id` | string | yes |  |
+| `charges[].account_id` | string | yes | The service wallet. |
+| `charges[].hold_id` | string | yes | The expired token hold the charge is for. |
+| `charges[].tokens` | string | yes |  |
+| `charges[].events` | integer (int64) | yes |  |
+| `charges[].status` | string: `open`, `collected`, `write_off_requested`, `written_off` | yes |  |
+| `charges[].created_at` | string (date-time) | yes |  |
+| `charges[].collected_at` | string (date-time) | no |  |
+| `charges[].requested_by` | string | no |  |
+| `charges[].request_reason` | string | no |  |
+| `charges[].decided_by` | string | no |  |
+| `charges[].decided_at` | string (date-time) | no |  |
+| `charges[].changes` | array of object | no | Its audit trail, oldest first, when read after a decision. |
+| `charges[].changes[].change` | string: `recorded`, `collected`, `write_off_requested`, `written_off`, `write_off_rejected`, `write_off_voided` | yes |  |
+| `charges[].changes[].from` | string | no |  |
+| `charges[].changes[].to` | string | yes |  |
+| `charges[].changes[].actor` | string | no | The staff member; absent for the ledger's own changes. |
+| `charges[].changes[].reason` | string | no |  |
+| `charges[].changes[].at` | string (date-time) | yes |  |
+| `next_cursor` | string | no |  |
+
+```json
+{
+  "charges": [
+    {
+      "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "account_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "hold_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+      "tokens": "opaque-token",
+      "events": 1,
+      "status": "open",
+      "created_at": "2026-11-05T09:30:00Z",
+      "collected_at": "2026-11-05T09:30:00Z",
+      "requested_by": "string",
+      "request_reason": "Documents checked against the registry",
+      "decided_by": "string",
+      "decided_at": "2026-11-05T09:30:00Z",
+      "changes": [
+        {
+          "change": "recorded",
+          "from": "string",
+          "to": "string",
+          "actor": "string",
+          "reason": "Documents checked against the registry",
+          "at": "2026-11-05T09:30:00Z"
+        }
+      ]
+    }
+  ],
+  "next_cursor": "string"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-requestwriteoff"></a>
+#### Ask to write off an open uncollected charge (staff only, step-up)
+
+```
+POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up + VASPRO staff only  
+**Operation ID:** `requestWriteOff`
+
+The maker of maker-checker: a staff member with a fresh step-up (AUTH-4012) and a reason. Only an open charge (VAL-4014). If the wallet covers it before a decision, it's collected and the request is void.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `chargeId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reason` | string | yes |  |
+
+Example:
+
+```json
+{
+  "reason": "The account closed before the session's charge could be collected"
+}
+```
+
+**Response `200`**: The charge, its write-off requested, with its changes.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `tenant_id` | string | yes |  |
+| `account_id` | string | yes | The service wallet. |
+| `hold_id` | string | yes | The expired token hold the charge is for. |
+| `tokens` | string | yes |  |
+| `events` | integer (int64) | yes |  |
+| `status` | string: `open`, `collected`, `write_off_requested`, `written_off` | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `collected_at` | string (date-time) | no |  |
+| `requested_by` | string | no |  |
+| `request_reason` | string | no |  |
+| `decided_by` | string | no |  |
+| `decided_at` | string (date-time) | no |  |
+| `changes` | array of object | no | Its audit trail, oldest first, when read after a decision. |
+| `changes[].change` | string: `recorded`, `collected`, `write_off_requested`, `written_off`, `write_off_rejected`, `write_off_voided` | yes |  |
+| `changes[].from` | string | no |  |
+| `changes[].to` | string | yes |  |
+| `changes[].actor` | string | no | The staff member; absent for the ledger's own changes. |
+| `changes[].reason` | string | no |  |
+| `changes[].at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "account_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "hold_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "tokens": "opaque-token",
+  "events": 1,
+  "status": "open",
+  "created_at": "2026-11-05T09:30:00Z",
+  "collected_at": "2026-11-05T09:30:00Z",
+  "requested_by": "string",
+  "request_reason": "Documents checked against the registry",
+  "decided_by": "string",
+  "decided_at": "2026-11-05T09:30:00Z",
+  "changes": [
+    {
+      "change": "recorded",
+      "from": "string",
+      "to": "string",
+      "actor": "string",
+      "reason": "Documents checked against the registry",
+      "at": "2026-11-05T09:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `VAL-4014` | 409 | Price already decided | The token price was already approved or withdrawn, so it can't be approved again. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-approvewriteoff"></a>
+#### Write off an uncollected charge (staff only, step-up)
+
+```
+POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off/approval
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `approveWriteOff`
+
+The checker: a staff member other than the maker (VAL-4013), with a fresh step-up. Only a charge whose write-off is requested (VAL-4014).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `chargeId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The written-off charge, with its changes.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `tenant_id` | string | yes |  |
+| `account_id` | string | yes | The service wallet. |
+| `hold_id` | string | yes | The expired token hold the charge is for. |
+| `tokens` | string | yes |  |
+| `events` | integer (int64) | yes |  |
+| `status` | string: `open`, `collected`, `write_off_requested`, `written_off` | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `collected_at` | string (date-time) | no |  |
+| `requested_by` | string | no |  |
+| `request_reason` | string | no |  |
+| `decided_by` | string | no |  |
+| `decided_at` | string (date-time) | no |  |
+| `changes` | array of object | no | Its audit trail, oldest first, when read after a decision. |
+| `changes[].change` | string: `recorded`, `collected`, `write_off_requested`, `written_off`, `write_off_rejected`, `write_off_voided` | yes |  |
+| `changes[].from` | string | no |  |
+| `changes[].to` | string | yes |  |
+| `changes[].actor` | string | no | The staff member; absent for the ledger's own changes. |
+| `changes[].reason` | string | no |  |
+| `changes[].at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "account_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "hold_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "tokens": "opaque-token",
+  "events": 1,
+  "status": "open",
+  "created_at": "2026-11-05T09:30:00Z",
+  "collected_at": "2026-11-05T09:30:00Z",
+  "requested_by": "string",
+  "request_reason": "Documents checked against the registry",
+  "decided_by": "string",
+  "decided_at": "2026-11-05T09:30:00Z",
+  "changes": [
+    {
+      "change": "recorded",
+      "from": "string",
+      "to": "string",
+      "actor": "string",
+      "reason": "Documents checked against the registry",
+      "at": "2026-11-05T09:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4013` | 403 | A price's maker can't approve it | Every token price needs a second staff member to approve it (maker-checker), and the approver entered this price. |
+| `VAL-4014` | 409 | Price already decided | The token price was already approved or withdrawn, so it can't be approved again. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-rejectwriteoff"></a>
+#### Refuse a requested write-off (staff only, step-up)
+
+```
+POST /v1/ledger/staff/uncollected-charges/{chargeId}/write-off/rejection
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `rejectWriteOff`
+
+A staff member other than the maker (VAL-4013), with a fresh step-up and a reason: the charge is open again, to be collected.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `chargeId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reason` | string | yes |  |
+
+Example:
+
+```json
+{
+  "reason": "The client is active; it will be collected at their next purchase"
+}
+```
+
+**Response `200`**: The charge, open again, with its changes.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `tenant_id` | string | yes |  |
+| `account_id` | string | yes | The service wallet. |
+| `hold_id` | string | yes | The expired token hold the charge is for. |
+| `tokens` | string | yes |  |
+| `events` | integer (int64) | yes |  |
+| `status` | string: `open`, `collected`, `write_off_requested`, `written_off` | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `collected_at` | string (date-time) | no |  |
+| `requested_by` | string | no |  |
+| `request_reason` | string | no |  |
+| `decided_by` | string | no |  |
+| `decided_at` | string (date-time) | no |  |
+| `changes` | array of object | no | Its audit trail, oldest first, when read after a decision. |
+| `changes[].change` | string: `recorded`, `collected`, `write_off_requested`, `written_off`, `write_off_rejected`, `write_off_voided` | yes |  |
+| `changes[].from` | string | no |  |
+| `changes[].to` | string | yes |  |
+| `changes[].actor` | string | no | The staff member; absent for the ledger's own changes. |
+| `changes[].reason` | string | no |  |
+| `changes[].at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "tenant_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "account_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "hold_id": "0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f",
+  "tokens": "opaque-token",
+  "events": 1,
+  "status": "open",
+  "created_at": "2026-11-05T09:30:00Z",
+  "collected_at": "2026-11-05T09:30:00Z",
+  "requested_by": "string",
+  "request_reason": "Documents checked against the registry",
+  "decided_by": "string",
+  "decided_at": "2026-11-05T09:30:00Z",
+  "changes": [
+    {
+      "change": "recorded",
+      "from": "string",
+      "to": "string",
+      "actor": "string",
+      "reason": "Documents checked against the registry",
+      "at": "2026-11-05T09:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4013` | 403 | A price's maker can't approve it | Every token price needs a second staff member to approve it (maker-checker), and the approver entered this price. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
 <a id="op-createdevtopup"></a>
 #### Credit a main wallet from the sandbox rail (staff only, dev environments only)
 
@@ -6140,7 +6585,7 @@ GET /v1/ledger/tenants/{tenantId}/balances
 **Auth:** session token (`Authorization: Bearer <session_token>`)  
 **Operation ID:** `listBalances`
 
-Every ledger account of the client: the main wallet, each service wallet with its tokens, bonus and receivable, with balance, held and available amounts. Needs billing:read in the account (AUTH-4024 otherwise); an account the caller isn't a member of is VAL-4003, as if it didn't exist.
+Every ledger account of the client: the main wallet, each service wallet with its tokens, its alert (none, low_balance or empty) and its low-balance level, bonus and receivable, with balance, held and available amounts. A dashboard session needs billing:read in the account (AUTH-4024 otherwise); an API client's token needs the billing:read scope and sees its own environment's wallets (sandbox: XTS). An account the caller can't see is VAL-4003, as if it didn't exist.
 
 **Parameters**
 
@@ -6164,6 +6609,8 @@ Every ledger account of the client: the main wallet, each service wallet with it
 | `balances[].tokens_remaining` | string | no | Service wallets only, a decimal. |
 | `balances[].held_tokens` | string | no |  |
 | `balances[].tokens_available` | string | no |  |
+| `balances[].alert` | string: `none`, `low_balance`, `empty` | no | Service wallets only: low_balance once the tokens available fall below the wallet's low-balance level, empty when they reach 0 or a hold was refused for tokens; for the dashboard's banner. wallet.low_balance and wallet.empty go to webhooks at the same moments. |
+| `balances[].low_balance_level` | string | no | Service wallets only, a decimal; absent when none is set. |
 | `sandbox_credit_resets_at` | string (date-time) | no | When the account's sandbox credit next resets: the start of next month in the account's time zone. Present once the account has sandbox money (currency XTS, shown as "KES (test)"). The month's credit tops the sandbox main wallet up to the country's level on its first sandbox hold, purchase or balance read. |
 
 ```json
@@ -6189,7 +6636,8 @@ Every ledger account of the client: the main wallet, each service wallet with it
       "available_minor": 80000,
       "tokens_remaining": "1000",
       "held_tokens": "1",
-      "tokens_available": "999"
+      "tokens_available": "999",
+      "alert": "none"
     }
   ],
   "sandbox_credit_resets_at": "2026-12-31T21:00:00Z"
@@ -15654,6 +16102,6284 @@ Example:
 
 ---
 
+## Applications API
+
+### Other
+
+<a id="op-getapplicationform"></a>
+#### What an application of a kind needs
+
+```
+GET /v1/applications/tenants/{tenantId}/forms/{kind}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getApplicationForm`
+
+The account's country's rules for one kind: the networks you may apply on and the documents an application must reference before it's submitted, and how long you'll have to pay once it's approved. A kind the country doesn't offer is VAL-4003. Needs applications:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `kind` | path | yes | string: `sender_id`, `shortcode`, `ussd_code` |  |
+
+**Response `200`**: The form.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `country_code` | string | yes |  |
+| `networks` | array of string | yes |  |
+| `required_documents` | array of string | yes | Your account's document types an application must reference before it's submitted. |
+| `payment_window_days` | integer | yes | Days to pay once an operator approves, from the invoice's delivery. |
+
+```json
+{
+  "kind": "sender_id",
+  "country_code": "KE",
+  "networks": [
+    "SAFARICOM",
+    "AIRTEL_KE",
+    "TELKOM_KE",
+    "EQUITEL"
+  ],
+  "required_documents": [
+    "incorporation_cert",
+    "authorisation_letter"
+  ],
+  "payment_window_days": 7
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-listapplications"></a>
+#### The account's applications
+
+```
+GET /v1/applications/tenants/{tenantId}/applications
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listApplications`
+
+Newest first, cursor-paged, filtered by kind. An API client sees only its own environment's; a dashboard user both, or one by asking. Needs applications:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `kind` | query | no | string: `sender_id`, `shortcode`, `ussd_code` |  |
+| `environment` | query | no | string: `live`, `sandbox` | A dashboard user's filter; an API client sees only its own environment's. |
+| `cursor` | query | no | string | The next_cursor of the page before. |
+| `limit` | query | no | integer |  |
+
+**Response `200`**: A page of applications.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `applications` | array of object | yes |  |
+| `applications[].id` | string | yes | The application's app_ ID. |
+| `applications[].kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `applications[].environment` | string: `live`, `sandbox` | yes |  |
+| `applications[].country_code` | string | yes |  |
+| `applications[].currency` | string | yes |  |
+| `applications[].name` | string \| null | yes |  |
+| `applications[].preference` | string \| null | yes |  |
+| `applications[].purpose` | string | yes |  |
+| `applications[].document_ids` | array of string (uuid) | yes |  |
+| `applications[].reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `applications[].status` | object | yes |  |
+| `applications[].status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `applications[].status.partly` | boolean | yes | Some networks are in another state. |
+| `applications[].items` | array of object | yes | One per network, by network. |
+| `applications[].items[].id` | string | yes | The network item's apn_ ID. |
+| `applications[].items[].network` | string | yes |  |
+| `applications[].items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `applications[].items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `applications[].items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `applications[].items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `applications[].items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `applications[].items[].options[].id` | string (uuid) | yes |  |
+| `applications[].items[].options[].round` | integer | yes |  |
+| `applications[].items[].options[].code` | string | yes |  |
+| `applications[].items[].options[].currency` | string | yes |  |
+| `applications[].items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `applications[].items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `applications[].items[].options[].interval` | string: `month`, `year` | yes |  |
+| `applications[].items[].options[].prices_include_tax` | boolean | yes |  |
+| `applications[].items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `applications[].items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `applications[].items[].state_changed_at` | string (date-time) | yes |  |
+| `applications[].created_at` | string (date-time) | yes |  |
+| `applications[].submitted_at` | string \| null (date-time) | yes |  |
+| `next_cursor` | string \| null | yes |  |
+
+```json
+{
+  "applications": [
+    {
+      "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+      "kind": "shortcode",
+      "environment": "live",
+      "country_code": "KE",
+      "currency": "KES",
+      "name": null,
+      "preference": "Something short and easy to remember",
+      "purpose": "Customers text us their meter numbers.",
+      "document_ids": [
+        "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+      ],
+      "reference": "APP-000042",
+      "status": {
+        "state": "client_choosing",
+        "partly": true
+      },
+      "items": [
+        {
+          "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a702",
+          "network": "AIRTEL_KE",
+          "state": "sourcing_options",
+          "label": null,
+          "reason": null,
+          "mno_reference": null,
+          "state_changed_at": "2026-12-09T08:05:00Z",
+          "options": []
+        },
+        {
+          "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+          "network": "SAFARICOM",
+          "state": "client_choosing",
+          "label": null,
+          "reason": null,
+          "mno_reference": null,
+          "state_changed_at": "2026-12-10T11:30:00Z",
+          "options": []
+        }
+      ],
+      "created_at": "2026-12-09T08:00:00Z",
+      "submitted_at": "2026-12-09T08:05:00Z"
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-createapplication"></a>
+#### Draft an application
+
+```
+POST /v1/applications/tenants/{tenantId}/applications
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `createApplication`
+
+A draft, with one network item per network named (each one the form offers). A sender ID names its proposed name (1 to 11 letters, digits and spaces, at least one letter); a shortcode or USSD code may give a preference instead. Documents are your account's, by ID; they're checked when you submit. A dashboard user chooses the environment (live unless sandbox is asked for); an API client's is its token's. Nothing is sent to VASPRO's team until you submit. A repeated Idempotency-Key returns the first answer. Needs applications:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `networks` | array of string | yes |  |
+| `name` | string | no | A sender ID's proposed name; only for a sender ID. |
+| `preference` | string | no | What you'd like for a shortcode or USSD code; never for a sender ID. |
+| `purpose` | string | yes |  |
+| `document_ids` | array of string (uuid) | no |  |
+| `environment` | string: `live`, `sandbox` | no |  |
+
+Example:
+
+```json
+{
+  "kind": "sender_id",
+  "networks": [
+    "SAFARICOM",
+    "AIRTEL_KE"
+  ],
+  "name": "ACME",
+  "purpose": "Order and delivery alerts to our customers.",
+  "document_ids": [
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611",
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612"
+  ]
+}
+```
+
+**Response `201`**: The draft.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | The application's app_ ID. |
+| `kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `environment` | string: `live`, `sandbox` | yes |  |
+| `country_code` | string | yes |  |
+| `currency` | string | yes |  |
+| `name` | string \| null | yes |  |
+| `preference` | string \| null | yes |  |
+| `purpose` | string | yes |  |
+| `document_ids` | array of string (uuid) | yes |  |
+| `reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `status` | object | yes |  |
+| `status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `status.partly` | boolean | yes | Some networks are in another state. |
+| `items` | array of object | yes | One per network, by network. |
+| `items[].id` | string | yes | The network item's apn_ ID. |
+| `items[].network` | string | yes |  |
+| `items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `items[].options[].id` | string (uuid) | yes |  |
+| `items[].options[].round` | integer | yes |  |
+| `items[].options[].code` | string | yes |  |
+| `items[].options[].currency` | string | yes |  |
+| `items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `items[].options[].interval` | string: `month`, `year` | yes |  |
+| `items[].options[].prices_include_tax` | boolean | yes |  |
+| `items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `items[].state_changed_at` | string (date-time) | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `submitted_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+  "kind": "sender_id",
+  "environment": "live",
+  "country_code": "KE",
+  "currency": "KES",
+  "name": "ACME",
+  "preference": null,
+  "purpose": "Order and delivery alerts to our customers.",
+  "document_ids": [
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611",
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612"
+  ],
+  "reference": null,
+  "status": {
+    "state": "draft",
+    "partly": false
+  },
+  "items": [
+    {
+      "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a702",
+      "network": "AIRTEL_KE",
+      "state": "draft",
+      "label": null,
+      "reason": null,
+      "mno_reference": null,
+      "state_changed_at": "2026-12-09T08:00:00Z",
+      "options": []
+    },
+    {
+      "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+      "network": "SAFARICOM",
+      "state": "draft",
+      "label": null,
+      "reason": null,
+      "mno_reference": null,
+      "state_changed_at": "2026-12-09T08:00:00Z",
+      "options": []
+    }
+  ],
+  "created_at": "2026-12-09T08:00:00Z",
+  "submitted_at": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-getapplication"></a>
+#### One application
+
+```
+GET /v1/applications/tenants/{tenantId}/applications/{applicationId}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getApplication`
+
+The application, its status across its networks (the state it waits on, and whether some networks are elsewhere), and each network's state. Another account's, or one another environment's API client made, is VAL-4003. Needs applications:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `applicationId` | path | yes | string | The application's app_ ID. |
+
+**Response `200`**: The application.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | The application's app_ ID. |
+| `kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `environment` | string: `live`, `sandbox` | yes |  |
+| `country_code` | string | yes |  |
+| `currency` | string | yes |  |
+| `name` | string \| null | yes |  |
+| `preference` | string \| null | yes |  |
+| `purpose` | string | yes |  |
+| `document_ids` | array of string (uuid) | yes |  |
+| `reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `status` | object | yes |  |
+| `status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `status.partly` | boolean | yes | Some networks are in another state. |
+| `items` | array of object | yes | One per network, by network. |
+| `items[].id` | string | yes | The network item's apn_ ID. |
+| `items[].network` | string | yes |  |
+| `items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `items[].options[].id` | string (uuid) | yes |  |
+| `items[].options[].round` | integer | yes |  |
+| `items[].options[].code` | string | yes |  |
+| `items[].options[].currency` | string | yes |  |
+| `items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `items[].options[].interval` | string: `month`, `year` | yes |  |
+| `items[].options[].prices_include_tax` | boolean | yes |  |
+| `items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `items[].state_changed_at` | string (date-time) | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `submitted_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+  "kind": "sender_id",
+  "environment": "live",
+  "country_code": "KE",
+  "currency": "KES",
+  "name": "ACME",
+  "preference": null,
+  "purpose": "Order and delivery alerts to our customers.",
+  "document_ids": [
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611",
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612"
+  ],
+  "reference": "APP-000041",
+  "status": {
+    "state": "submitted",
+    "partly": false
+  },
+  "items": [
+    {
+      "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a702",
+      "network": "AIRTEL_KE",
+      "state": "submitted",
+      "label": null,
+      "reason": null,
+      "mno_reference": null,
+      "state_changed_at": "2026-12-09T08:05:00Z",
+      "options": []
+    },
+    {
+      "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+      "network": "SAFARICOM",
+      "state": "submitted",
+      "label": null,
+      "reason": null,
+      "mno_reference": null,
+      "state_changed_at": "2026-12-09T08:05:00Z",
+      "options": []
+    }
+  ],
+  "created_at": "2026-12-09T08:00:00Z",
+  "submitted_at": "2026-12-09T08:05:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-updateapplication"></a>
+#### Change a draft
+
+```
+PATCH /v1/applications/tenants/{tenantId}/applications/{applicationId}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `updateApplication`
+
+Changes a draft's name (a sender ID's), preference (a code's), purpose or documents; a field left out is left as it is. Its kind and networks don't change: withdraw it and draft another. Once submitted, it's VAL-4035. Needs applications:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | no |  |
+| `preference` | string | no |  |
+| `purpose` | string | no |  |
+| `document_ids` | array of string (uuid) | no |  |
+
+Example:
+
+```json
+{
+  "purpose": "Order, delivery and payment alerts to our customers.",
+  "document_ids": [
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611",
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a613"
+  ]
+}
+```
+
+**Response `200`**: The draft as it now is.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | The application's app_ ID. |
+| `kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `environment` | string: `live`, `sandbox` | yes |  |
+| `country_code` | string | yes |  |
+| `currency` | string | yes |  |
+| `name` | string \| null | yes |  |
+| `preference` | string \| null | yes |  |
+| `purpose` | string | yes |  |
+| `document_ids` | array of string (uuid) | yes |  |
+| `reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `status` | object | yes |  |
+| `status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `status.partly` | boolean | yes | Some networks are in another state. |
+| `items` | array of object | yes | One per network, by network. |
+| `items[].id` | string | yes | The network item's apn_ ID. |
+| `items[].network` | string | yes |  |
+| `items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `items[].options[].id` | string (uuid) | yes |  |
+| `items[].options[].round` | integer | yes |  |
+| `items[].options[].code` | string | yes |  |
+| `items[].options[].currency` | string | yes |  |
+| `items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `items[].options[].interval` | string: `month`, `year` | yes |  |
+| `items[].options[].prices_include_tax` | boolean | yes |  |
+| `items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `items[].state_changed_at` | string (date-time) | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `submitted_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+  "kind": "sender_id",
+  "environment": "live",
+  "country_code": "KE",
+  "currency": "KES",
+  "name": "ACME",
+  "preference": null,
+  "purpose": "Order, delivery and payment alerts to our customers.",
+  "document_ids": [
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611",
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a613"
+  ],
+  "reference": null,
+  "status": {
+    "state": "draft",
+    "partly": false
+  },
+  "items": [
+    {
+      "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+      "network": "SAFARICOM",
+      "state": "draft",
+      "label": null,
+      "reason": null,
+      "mno_reference": null,
+      "state_changed_at": "2026-12-09T08:00:00Z",
+      "options": []
+    }
+  ],
+  "created_at": "2026-12-09T08:00:00Z",
+  "submitted_at": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-submitapplication"></a>
+#### Submit a draft
+
+```
+POST /v1/applications/tenants/{tenantId}/applications/{applicationId}/submission
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `submitApplication`
+
+Sends the application to VASPRO's operations team: every network moves to submitted, and it gets its reference (APP- and six digits). A live application needs the account on the Business tier or above (KYC-4020) and every document the form names among its documents, neither rejected nor expired (VAL-4000, naming what's missing). A sandbox application needs neither. Submitted already is VAL-4035. Needs applications:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: Submitted.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | The application's app_ ID. |
+| `kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `environment` | string: `live`, `sandbox` | yes |  |
+| `country_code` | string | yes |  |
+| `currency` | string | yes |  |
+| `name` | string \| null | yes |  |
+| `preference` | string \| null | yes |  |
+| `purpose` | string | yes |  |
+| `document_ids` | array of string (uuid) | yes |  |
+| `reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `status` | object | yes |  |
+| `status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `status.partly` | boolean | yes | Some networks are in another state. |
+| `items` | array of object | yes | One per network, by network. |
+| `items[].id` | string | yes | The network item's apn_ ID. |
+| `items[].network` | string | yes |  |
+| `items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `items[].options[].id` | string (uuid) | yes |  |
+| `items[].options[].round` | integer | yes |  |
+| `items[].options[].code` | string | yes |  |
+| `items[].options[].currency` | string | yes |  |
+| `items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `items[].options[].interval` | string: `month`, `year` | yes |  |
+| `items[].options[].prices_include_tax` | boolean | yes |  |
+| `items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `items[].state_changed_at` | string (date-time) | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `submitted_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+  "kind": "sender_id",
+  "environment": "live",
+  "country_code": "KE",
+  "currency": "KES",
+  "name": "ACME",
+  "preference": null,
+  "purpose": "Order and delivery alerts to our customers.",
+  "document_ids": [
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611",
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612"
+  ],
+  "reference": "APP-000041",
+  "status": {
+    "state": "submitted",
+    "partly": false
+  },
+  "items": [
+    {
+      "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+      "network": "SAFARICOM",
+      "state": "submitted",
+      "label": null,
+      "reason": null,
+      "mno_reference": null,
+      "state_changed_at": "2026-12-09T08:05:00Z",
+      "options": []
+    }
+  ],
+  "created_at": "2026-12-09T08:00:00Z",
+  "submitted_at": "2026-12-09T08:05:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `KYC-4020` | 403 | Account tier too low for this service | The tenant hasn't completed the KYC tier this service requires in this country. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-withdrawapplication"></a>
+#### Withdraw an application
+
+```
+POST /v1/applications/tenants/{tenantId}/applications/{applicationId}/withdrawal
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `withdrawApplication`
+
+Withdraws the networks named, or every network still before payment: a draft, submitted, or anywhere before the code is paid for. Withdrawn is final; apply again to start over. A network already live or ended, or none left to withdraw, is VAL-4035. Needs applications:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `networks` | array of string | no | The networks to withdraw; every one still before payment when left out. |
+| `reason` | string | no |  |
+
+Example:
+
+```json
+{
+  "networks": [
+    "AIRTEL_KE"
+  ],
+  "reason": "We only need it on Safaricom for now."
+}
+```
+
+**Response `200`**: Withdrawn.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | The application's app_ ID. |
+| `kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `environment` | string: `live`, `sandbox` | yes |  |
+| `country_code` | string | yes |  |
+| `currency` | string | yes |  |
+| `name` | string \| null | yes |  |
+| `preference` | string \| null | yes |  |
+| `purpose` | string | yes |  |
+| `document_ids` | array of string (uuid) | yes |  |
+| `reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `status` | object | yes |  |
+| `status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `status.partly` | boolean | yes | Some networks are in another state. |
+| `items` | array of object | yes | One per network, by network. |
+| `items[].id` | string | yes | The network item's apn_ ID. |
+| `items[].network` | string | yes |  |
+| `items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `items[].options[].id` | string (uuid) | yes |  |
+| `items[].options[].round` | integer | yes |  |
+| `items[].options[].code` | string | yes |  |
+| `items[].options[].currency` | string | yes |  |
+| `items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `items[].options[].interval` | string: `month`, `year` | yes |  |
+| `items[].options[].prices_include_tax` | boolean | yes |  |
+| `items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `items[].state_changed_at` | string (date-time) | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `submitted_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+  "kind": "sender_id",
+  "environment": "live",
+  "country_code": "KE",
+  "currency": "KES",
+  "name": "ACME",
+  "preference": null,
+  "purpose": "Order and delivery alerts to our customers.",
+  "document_ids": [
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611",
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a612"
+  ],
+  "reference": "APP-000041",
+  "status": {
+    "state": "submitted",
+    "partly": true
+  },
+  "items": [
+    {
+      "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a702",
+      "network": "AIRTEL_KE",
+      "state": "withdrawn",
+      "label": null,
+      "reason": "We only need it on Safaricom for now.",
+      "mno_reference": null,
+      "state_changed_at": "2026-12-09T09:00:00Z",
+      "options": []
+    },
+    {
+      "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+      "network": "SAFARICOM",
+      "state": "submitted",
+      "label": null,
+      "reason": null,
+      "mno_reference": null,
+      "state_changed_at": "2026-12-09T08:05:00Z",
+      "options": []
+    }
+  ],
+  "created_at": "2026-12-09T08:00:00Z",
+  "submitted_at": "2026-12-09T08:05:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-chooseapplicationoption"></a>
+#### Choose one of a network's options
+
+```
+POST /v1/applications/tenants/{tenantId}/applications/{applicationId}/networks/{network}/choice
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `chooseApplicationOption`
+
+Picks one of the options VASPRO offered for a network (a shortcode's or USSD code's; a sender ID has none): VASPRO then applies to the operator for it, and its price is what you'll pay once approved. Only while the network is waiting on your choice (VAL-4035 otherwise, or for an option no longer offered); an option of another network is VAL-4000. Needs applications:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `network` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `option_id` | string (uuid) | yes |  |
+
+Example:
+
+```json
+{
+  "option_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801"
+}
+```
+
+**Response `200`**: Chosen; VASPRO applies for it.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | The application's app_ ID. |
+| `kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `environment` | string: `live`, `sandbox` | yes |  |
+| `country_code` | string | yes |  |
+| `currency` | string | yes |  |
+| `name` | string \| null | yes |  |
+| `preference` | string \| null | yes |  |
+| `purpose` | string | yes |  |
+| `document_ids` | array of string (uuid) | yes |  |
+| `reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `status` | object | yes |  |
+| `status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `status.partly` | boolean | yes | Some networks are in another state. |
+| `items` | array of object | yes | One per network, by network. |
+| `items[].id` | string | yes | The network item's apn_ ID. |
+| `items[].network` | string | yes |  |
+| `items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `items[].options[].id` | string (uuid) | yes |  |
+| `items[].options[].round` | integer | yes |  |
+| `items[].options[].code` | string | yes |  |
+| `items[].options[].currency` | string | yes |  |
+| `items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `items[].options[].interval` | string: `month`, `year` | yes |  |
+| `items[].options[].prices_include_tax` | boolean | yes |  |
+| `items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `items[].state_changed_at` | string (date-time) | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `submitted_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+  "kind": "shortcode",
+  "environment": "live",
+  "country_code": "KE",
+  "currency": "KES",
+  "name": null,
+  "preference": "Something short and easy to remember",
+  "purpose": "Customers text us their meter numbers.",
+  "document_ids": [
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+  ],
+  "reference": "APP-000042",
+  "status": {
+    "state": "applying",
+    "partly": false
+  },
+  "items": [
+    {
+      "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+      "network": "SAFARICOM",
+      "state": "applying",
+      "label": "29001",
+      "reason": null,
+      "mno_reference": null,
+      "state_changed_at": "2026-12-10T11:30:00Z",
+      "options": [
+        {
+          "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+          "round": 1,
+          "code": "29001",
+          "currency": "KES",
+          "setup_fee_minor": 500000,
+          "recurring_fee_minor": 100000,
+          "interval": "month",
+          "prices_include_tax": true,
+          "held_until": null,
+          "status": "chosen"
+        }
+      ]
+    }
+  ],
+  "created_at": "2026-12-09T08:00:00Z",
+  "submitted_at": "2026-12-09T08:05:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-requestmoreapplicationoptions"></a>
+#### Ask for other options
+
+```
+POST /v1/applications/tenants/{tenantId}/applications/{applicationId}/networks/{network}/more-options
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `requestMoreApplicationOptions`
+
+None of a network's options suit: they're set aside and VASPRO asks the operator for more. Only while the network is waiting on your choice (VAL-4035 otherwise). Needs applications:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `network` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: VASPRO is finding more options.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | The application's app_ ID. |
+| `kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `environment` | string: `live`, `sandbox` | yes |  |
+| `country_code` | string | yes |  |
+| `currency` | string | yes |  |
+| `name` | string \| null | yes |  |
+| `preference` | string \| null | yes |  |
+| `purpose` | string | yes |  |
+| `document_ids` | array of string (uuid) | yes |  |
+| `reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `status` | object | yes |  |
+| `status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `status.partly` | boolean | yes | Some networks are in another state. |
+| `items` | array of object | yes | One per network, by network. |
+| `items[].id` | string | yes | The network item's apn_ ID. |
+| `items[].network` | string | yes |  |
+| `items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `items[].options[].id` | string (uuid) | yes |  |
+| `items[].options[].round` | integer | yes |  |
+| `items[].options[].code` | string | yes |  |
+| `items[].options[].currency` | string | yes |  |
+| `items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `items[].options[].interval` | string: `month`, `year` | yes |  |
+| `items[].options[].prices_include_tax` | boolean | yes |  |
+| `items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `items[].state_changed_at` | string (date-time) | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `submitted_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+  "kind": "shortcode",
+  "environment": "live",
+  "country_code": "KE",
+  "currency": "KES",
+  "name": null,
+  "preference": "Something short and easy to remember",
+  "purpose": "Customers text us their meter numbers.",
+  "document_ids": [
+    "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+  ],
+  "reference": "APP-000042",
+  "status": {
+    "state": "sourcing_options",
+    "partly": false
+  },
+  "items": [
+    {
+      "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+      "network": "SAFARICOM",
+      "state": "sourcing_options",
+      "label": null,
+      "reason": null,
+      "mno_reference": null,
+      "state_changed_at": "2026-12-10T11:30:00Z",
+      "options": []
+    }
+  ],
+  "created_at": "2026-12-09T08:00:00Z",
+  "submitted_at": "2026-12-09T08:05:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-listapplicationnotifications"></a>
+#### The account's application notifications
+
+```
+GET /v1/applications/tenants/{tenantId}/notifications
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listApplicationNotifications`
+
+One notification for every change of a network's state, newest first, cursor-paged, for the dashboard's list; unread=true leaves out those already read. Read is per account, not per member: once anyone marks one read, it's read for everyone in the account. The same changes go to webhook endpoints as application.status_changed, and the ones that need the client's action, on live applications, by email too. Needs applications:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `unread` | query | no | boolean |  |
+| `environment` | query | no | string: `live`, `sandbox` |  |
+| `cursor` | query | no | string | The next_cursor of the page before. |
+| `limit` | query | no | integer |  |
+
+**Response `200`**: A page of notifications.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `notifications` | array of object | yes |  |
+| `notifications[].id` | string (uuid) | yes |  |
+| `notifications[].application_id` | string | yes | The application's app_ ID. |
+| `notifications[].item_id` | string | yes | The network item's apn_ ID. |
+| `notifications[].reference` | string \| null | yes | The application's APP- reference; null for a draft withdrawn before submission. |
+| `notifications[].kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `notifications[].environment` | string: `live`, `sandbox` | yes |  |
+| `notifications[].network` | string | yes |  |
+| `notifications[].label` | string \| null | yes | The sender ID or the chosen code, once known. |
+| `notifications[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `notifications[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `notifications[].event` | string | yes |  |
+| `notifications[].reason` | string \| null | yes |  |
+| `notifications[].changed_at` | string (date-time) | yes |  |
+| `notifications[].read_at` | string \| null (date-time) | yes |  |
+| `next_cursor` | string \| null | yes |  |
+
+```json
+{
+  "notifications": [
+    {
+      "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5ab01",
+      "application_id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+      "item_id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+      "reference": "APP-000042",
+      "kind": "shortcode",
+      "environment": "live",
+      "network": "SAFARICOM",
+      "label": null,
+      "from_state": "sourcing_options",
+      "to_state": "client_choosing",
+      "event": "offer_options",
+      "reason": null,
+      "changed_at": "2026-12-10T11:30:00Z",
+      "read_at": null
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-markapplicationnotificationread"></a>
+#### Mark a notification read
+
+```
+POST /v1/applications/tenants/{tenantId}/notifications/{notificationId}/read
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `markApplicationNotificationRead`
+
+Marks one notification read for the whole account; one already read stays as it was. Needs applications:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `notificationId` | path | yes | string (uuid) |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `204`**: Read.
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+### Staff tools
+
+<a id="op-listapplicationqueue"></a>
+#### Staff's queue of open tickets
+
+```
+GET /v1/applications/staff/queue
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `listApplicationQueue`
+
+Live applications' open tickets across every account, oldest first, cursor-paged; assignee narrows it to one staff member's, and the other filters to one account, kind, network or state; a reference finds one ticket, open or closed. Sandbox applications never reach it. VASPRO staff only (AUTH-4025).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `assignee` | query | no | string (uuid) |  |
+| `reference` | query | no | string | One ticket by its reference, open or closed. |
+| `tenant_id` | query | no | string (uuid) |  |
+| `kind` | query | no | string: `sender_id`, `shortcode`, `ussd_code` |  |
+| `network` | query | no | string | Tickets with a network on this operator (in the state asked for, if one is). |
+| `state` | query | no | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | Tickets with a network in this state. |
+| `cursor` | query | no | string | The next_cursor of the page before. |
+| `limit` | query | no | integer |  |
+
+**Response `200`**: A page of tickets.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `tickets` | array of object | yes |  |
+| `tickets[].id` | string (uuid) | yes |  |
+| `tickets[].reference` | string | yes |  |
+| `tickets[].tenant_id` | string (uuid) | yes |  |
+| `tickets[].assignee_id` | string \| null (uuid) | yes |  |
+| `tickets[].opened_at` | string (date-time) | yes |  |
+| `tickets[].closed_at` | string \| null (date-time) | yes |  |
+| `tickets[].application` | object | yes |  |
+| `tickets[].application.id` | string | yes | The application's app_ ID. |
+| `tickets[].application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `tickets[].application.environment` | string: `live`, `sandbox` | yes |  |
+| `tickets[].application.country_code` | string | yes |  |
+| `tickets[].application.currency` | string | yes |  |
+| `tickets[].application.name` | string \| null | yes |  |
+| `tickets[].application.preference` | string \| null | yes |  |
+| `tickets[].application.purpose` | string | yes |  |
+| `tickets[].application.document_ids` | array of string (uuid) | yes |  |
+| `tickets[].application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `tickets[].application.status` | object | yes |  |
+| `tickets[].application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `tickets[].application.status.partly` | boolean | yes | Some networks are in another state. |
+| `tickets[].application.items` | array of object | yes | One per network, by network. |
+| `tickets[].application.items[].id` | string | yes | The network item's apn_ ID. |
+| `tickets[].application.items[].network` | string | yes |  |
+| `tickets[].application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `tickets[].application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `tickets[].application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `tickets[].application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `tickets[].application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `tickets[].application.items[].options[].id` | string (uuid) | yes |  |
+| `tickets[].application.items[].options[].round` | integer | yes |  |
+| `tickets[].application.items[].options[].code` | string | yes |  |
+| `tickets[].application.items[].options[].currency` | string | yes |  |
+| `tickets[].application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `tickets[].application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `tickets[].application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `tickets[].application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `tickets[].application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `tickets[].application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `tickets[].application.items[].state_changed_at` | string (date-time) | yes |  |
+| `tickets[].application.created_at` | string (date-time) | yes |  |
+| `tickets[].application.submitted_at` | string \| null (date-time) | yes |  |
+| `tickets[].checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `tickets[].checklist[].document_type` | string | yes |  |
+| `tickets[].checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `tickets[].checklist[].note` | string \| null | yes |  |
+| `tickets[].checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `tickets[].checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `tickets[].expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `tickets[].expiries[].network` | string | yes |  |
+| `tickets[].expiries[].operator_expires_on` | string (date) | yes |  |
+| `tickets[].expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `tickets[].notes` | array of object | yes |  |
+| `tickets[].notes[].network` | string \| null | yes |  |
+| `tickets[].notes[].author_id` | string (uuid) | yes |  |
+| `tickets[].notes[].body` | string | yes |  |
+| `tickets[].notes[].visible_to_client` | boolean | yes |  |
+| `tickets[].notes[].created_at` | string (date-time) | yes |  |
+| `tickets[].history` | array of object | yes |  |
+| `tickets[].history[].network` | string | yes |  |
+| `tickets[].history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `tickets[].history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `tickets[].history[].event` | string | yes |  |
+| `tickets[].history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `tickets[].history[].actor_id` | string \| null (uuid) | yes |  |
+| `tickets[].history[].reason` | string \| null | yes |  |
+| `tickets[].history[].at` | string (date-time) | yes |  |
+| `tickets[].timers` | array of object | yes |  |
+| `tickets[].timers[].network` | string | yes |  |
+| `tickets[].timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `tickets[].timers[].started_at` | string (date-time) | yes |  |
+| `tickets[].timers[].warn_at` | string (date-time) | yes |  |
+| `tickets[].timers[].breach_at` | string (date-time) | yes |  |
+| `tickets[].timers[].warned_at` | string \| null (date-time) | yes |  |
+| `tickets[].timers[].breached_at` | string \| null (date-time) | yes |  |
+| `tickets[].timers[].stopped_at` | string \| null (date-time) | yes |  |
+| `next_cursor` | string \| null | yes |  |
+
+```json
+{
+  "tickets": [
+    {
+      "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+      "reference": "APP-000042",
+      "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+      "assignee_id": null,
+      "opened_at": "2026-12-09T08:05:00Z",
+      "closed_at": null,
+      "application": {
+        "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+        "kind": "shortcode",
+        "environment": "live",
+        "country_code": "KE",
+        "currency": "KES",
+        "name": null,
+        "preference": "Something short and easy to remember",
+        "purpose": "Customers text us their meter numbers.",
+        "document_ids": [
+          "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+        ],
+        "reference": "APP-000042",
+        "status": {
+          "state": "submitted",
+          "partly": false
+        },
+        "items": [
+          {
+            "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+            "network": "SAFARICOM",
+            "state": "submitted",
+            "label": null,
+            "reason": null,
+            "mno_reference": null,
+            "state_changed_at": "2026-12-10T11:30:00Z",
+            "options": []
+          }
+        ],
+        "created_at": "2026-12-09T08:00:00Z",
+        "submitted_at": "2026-12-09T08:05:00Z"
+      },
+      "expiries": [],
+      "checklist": [],
+      "notes": [],
+      "history": [],
+      "timers": []
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-getapplicationticket"></a>
+#### One application's ticket
+
+```
+GET /v1/applications/staff/applications/{applicationId}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `getApplicationTicket`
+
+The application with each network's options and the operator's references, the notes, every move and the SLA timers. VASPRO staff only (AUTH-4025).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `applicationId` | path | yes | string | The application's app_ ID. |
+
+**Response `200`**: The ticket.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reference` | string | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `assignee_id` | string \| null (uuid) | yes |  |
+| `opened_at` | string (date-time) | yes |  |
+| `closed_at` | string \| null (date-time) | yes |  |
+| `application` | object | yes |  |
+| `application.id` | string | yes | The application's app_ ID. |
+| `application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `application.environment` | string: `live`, `sandbox` | yes |  |
+| `application.country_code` | string | yes |  |
+| `application.currency` | string | yes |  |
+| `application.name` | string \| null | yes |  |
+| `application.preference` | string \| null | yes |  |
+| `application.purpose` | string | yes |  |
+| `application.document_ids` | array of string (uuid) | yes |  |
+| `application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `application.status` | object | yes |  |
+| `application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.status.partly` | boolean | yes | Some networks are in another state. |
+| `application.items` | array of object | yes | One per network, by network. |
+| `application.items[].id` | string | yes | The network item's apn_ ID. |
+| `application.items[].network` | string | yes |  |
+| `application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `application.items[].options[].id` | string (uuid) | yes |  |
+| `application.items[].options[].round` | integer | yes |  |
+| `application.items[].options[].code` | string | yes |  |
+| `application.items[].options[].currency` | string | yes |  |
+| `application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `application.items[].state_changed_at` | string (date-time) | yes |  |
+| `application.created_at` | string (date-time) | yes |  |
+| `application.submitted_at` | string \| null (date-time) | yes |  |
+| `checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `checklist[].document_type` | string | yes |  |
+| `checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `checklist[].note` | string \| null | yes |  |
+| `checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `expiries[].network` | string | yes |  |
+| `expiries[].operator_expires_on` | string (date) | yes |  |
+| `expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `notes` | array of object | yes |  |
+| `notes[].network` | string \| null | yes |  |
+| `notes[].author_id` | string (uuid) | yes |  |
+| `notes[].body` | string | yes |  |
+| `notes[].visible_to_client` | boolean | yes |  |
+| `notes[].created_at` | string (date-time) | yes |  |
+| `history` | array of object | yes |  |
+| `history[].network` | string | yes |  |
+| `history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].event` | string | yes |  |
+| `history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `history[].actor_id` | string \| null (uuid) | yes |  |
+| `history[].reason` | string \| null | yes |  |
+| `history[].at` | string (date-time) | yes |  |
+| `timers` | array of object | yes |  |
+| `timers[].network` | string | yes |  |
+| `timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `timers[].started_at` | string (date-time) | yes |  |
+| `timers[].warn_at` | string (date-time) | yes |  |
+| `timers[].breach_at` | string (date-time) | yes |  |
+| `timers[].warned_at` | string \| null (date-time) | yes |  |
+| `timers[].breached_at` | string \| null (date-time) | yes |  |
+| `timers[].stopped_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+  "reference": "APP-000042",
+  "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "opened_at": "2026-12-09T08:05:00Z",
+  "closed_at": null,
+  "application": {
+    "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+    "kind": "shortcode",
+    "environment": "live",
+    "country_code": "KE",
+    "currency": "KES",
+    "name": null,
+    "preference": "Something short and easy to remember",
+    "purpose": "Customers text us their meter numbers.",
+    "document_ids": [
+      "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+    ],
+    "reference": "APP-000042",
+    "status": {
+      "state": "client_choosing",
+      "partly": false
+    },
+    "items": [
+      {
+        "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+        "network": "SAFARICOM",
+        "state": "client_choosing",
+        "label": null,
+        "reason": null,
+        "mno_reference": null,
+        "state_changed_at": "2026-12-10T11:30:00Z",
+        "options": [
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+            "round": 1,
+            "code": "29001",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          },
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802",
+            "round": 1,
+            "code": "29002",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          }
+        ]
+      }
+    ],
+    "created_at": "2026-12-09T08:00:00Z",
+    "submitted_at": "2026-12-09T08:05:00Z"
+  },
+  "expiries": [],
+  "checklist": [],
+  "notes": [
+    {
+      "network": "SAFARICOM",
+      "author_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "body": "Safaricom offered two 5-digit codes.",
+      "visible_to_client": false,
+      "created_at": "2026-12-10T11:29:00Z"
+    }
+  ],
+  "history": [
+    {
+      "network": "SAFARICOM",
+      "from_state": "submitted",
+      "to_state": "sourcing_options",
+      "event": "start_sourcing",
+      "actor": "staff",
+      "actor_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "reason": null,
+      "at": "2026-12-09T09:00:00Z"
+    }
+  ],
+  "timers": [
+    {
+      "network": "SAFARICOM",
+      "phase": "sourcing",
+      "started_at": "2026-12-09T08:05:00Z",
+      "warn_at": "2026-12-11T08:05:00Z",
+      "breach_at": "2026-12-14T08:05:00Z",
+      "warned_at": null,
+      "breached_at": null,
+      "stopped_at": "2026-12-10T11:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-assignapplicationticket"></a>
+#### Assign the ticket
+
+```
+PUT /v1/applications/staff/applications/{applicationId}/assignee
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `assignApplicationTicket`
+
+Gives the ticket to a staff member, or nobody (null). VASPRO staff only (AUTH-4025).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assignee_id` | string \| null (uuid) | yes |  |
+
+Example:
+
+```json
+{
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002"
+}
+```
+
+**Response `200`**: The ticket as it now is.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reference` | string | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `assignee_id` | string \| null (uuid) | yes |  |
+| `opened_at` | string (date-time) | yes |  |
+| `closed_at` | string \| null (date-time) | yes |  |
+| `application` | object | yes |  |
+| `application.id` | string | yes | The application's app_ ID. |
+| `application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `application.environment` | string: `live`, `sandbox` | yes |  |
+| `application.country_code` | string | yes |  |
+| `application.currency` | string | yes |  |
+| `application.name` | string \| null | yes |  |
+| `application.preference` | string \| null | yes |  |
+| `application.purpose` | string | yes |  |
+| `application.document_ids` | array of string (uuid) | yes |  |
+| `application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `application.status` | object | yes |  |
+| `application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.status.partly` | boolean | yes | Some networks are in another state. |
+| `application.items` | array of object | yes | One per network, by network. |
+| `application.items[].id` | string | yes | The network item's apn_ ID. |
+| `application.items[].network` | string | yes |  |
+| `application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `application.items[].options[].id` | string (uuid) | yes |  |
+| `application.items[].options[].round` | integer | yes |  |
+| `application.items[].options[].code` | string | yes |  |
+| `application.items[].options[].currency` | string | yes |  |
+| `application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `application.items[].state_changed_at` | string (date-time) | yes |  |
+| `application.created_at` | string (date-time) | yes |  |
+| `application.submitted_at` | string \| null (date-time) | yes |  |
+| `checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `checklist[].document_type` | string | yes |  |
+| `checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `checklist[].note` | string \| null | yes |  |
+| `checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `expiries[].network` | string | yes |  |
+| `expiries[].operator_expires_on` | string (date) | yes |  |
+| `expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `notes` | array of object | yes |  |
+| `notes[].network` | string \| null | yes |  |
+| `notes[].author_id` | string (uuid) | yes |  |
+| `notes[].body` | string | yes |  |
+| `notes[].visible_to_client` | boolean | yes |  |
+| `notes[].created_at` | string (date-time) | yes |  |
+| `history` | array of object | yes |  |
+| `history[].network` | string | yes |  |
+| `history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].event` | string | yes |  |
+| `history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `history[].actor_id` | string \| null (uuid) | yes |  |
+| `history[].reason` | string \| null | yes |  |
+| `history[].at` | string (date-time) | yes |  |
+| `timers` | array of object | yes |  |
+| `timers[].network` | string | yes |  |
+| `timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `timers[].started_at` | string (date-time) | yes |  |
+| `timers[].warn_at` | string (date-time) | yes |  |
+| `timers[].breach_at` | string (date-time) | yes |  |
+| `timers[].warned_at` | string \| null (date-time) | yes |  |
+| `timers[].breached_at` | string \| null (date-time) | yes |  |
+| `timers[].stopped_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+  "reference": "APP-000042",
+  "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "opened_at": "2026-12-09T08:05:00Z",
+  "closed_at": null,
+  "application": {
+    "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+    "kind": "shortcode",
+    "environment": "live",
+    "country_code": "KE",
+    "currency": "KES",
+    "name": null,
+    "preference": "Something short and easy to remember",
+    "purpose": "Customers text us their meter numbers.",
+    "document_ids": [
+      "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+    ],
+    "reference": "APP-000042",
+    "status": {
+      "state": "client_choosing",
+      "partly": false
+    },
+    "items": [
+      {
+        "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+        "network": "SAFARICOM",
+        "state": "client_choosing",
+        "label": null,
+        "reason": null,
+        "mno_reference": null,
+        "state_changed_at": "2026-12-10T11:30:00Z",
+        "options": [
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+            "round": 1,
+            "code": "29001",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          },
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802",
+            "round": 1,
+            "code": "29002",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          }
+        ]
+      }
+    ],
+    "created_at": "2026-12-09T08:00:00Z",
+    "submitted_at": "2026-12-09T08:05:00Z"
+  },
+  "expiries": [],
+  "checklist": [],
+  "notes": [
+    {
+      "network": "SAFARICOM",
+      "author_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "body": "Safaricom offered two 5-digit codes.",
+      "visible_to_client": false,
+      "created_at": "2026-12-10T11:29:00Z"
+    }
+  ],
+  "history": [
+    {
+      "network": "SAFARICOM",
+      "from_state": "submitted",
+      "to_state": "sourcing_options",
+      "event": "start_sourcing",
+      "actor": "staff",
+      "actor_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "reason": null,
+      "at": "2026-12-09T09:00:00Z"
+    }
+  ],
+  "timers": [
+    {
+      "network": "SAFARICOM",
+      "phase": "sourcing",
+      "started_at": "2026-12-09T08:05:00Z",
+      "warn_at": "2026-12-11T08:05:00Z",
+      "breach_at": "2026-12-14T08:05:00Z",
+      "warned_at": null,
+      "breached_at": null,
+      "stopped_at": "2026-12-10T11:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-addapplicationticketnote"></a>
+#### Write a note
+
+```
+POST /v1/applications/staff/applications/{applicationId}/notes
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `addApplicationTicketNote`
+
+A note on the ticket, about one network or all; staff only unless visible_to_client. VASPRO staff only (AUTH-4025).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `network` | string | no |  |
+| `body` | string | yes |  |
+| `visible_to_client` | boolean | no |  |
+
+Example:
+
+```json
+{
+  "network": "SAFARICOM",
+  "body": "Safaricom offered two 5-digit codes.",
+  "visible_to_client": false
+}
+```
+
+**Response `200`**: The ticket as it now is.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reference` | string | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `assignee_id` | string \| null (uuid) | yes |  |
+| `opened_at` | string (date-time) | yes |  |
+| `closed_at` | string \| null (date-time) | yes |  |
+| `application` | object | yes |  |
+| `application.id` | string | yes | The application's app_ ID. |
+| `application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `application.environment` | string: `live`, `sandbox` | yes |  |
+| `application.country_code` | string | yes |  |
+| `application.currency` | string | yes |  |
+| `application.name` | string \| null | yes |  |
+| `application.preference` | string \| null | yes |  |
+| `application.purpose` | string | yes |  |
+| `application.document_ids` | array of string (uuid) | yes |  |
+| `application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `application.status` | object | yes |  |
+| `application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.status.partly` | boolean | yes | Some networks are in another state. |
+| `application.items` | array of object | yes | One per network, by network. |
+| `application.items[].id` | string | yes | The network item's apn_ ID. |
+| `application.items[].network` | string | yes |  |
+| `application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `application.items[].options[].id` | string (uuid) | yes |  |
+| `application.items[].options[].round` | integer | yes |  |
+| `application.items[].options[].code` | string | yes |  |
+| `application.items[].options[].currency` | string | yes |  |
+| `application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `application.items[].state_changed_at` | string (date-time) | yes |  |
+| `application.created_at` | string (date-time) | yes |  |
+| `application.submitted_at` | string \| null (date-time) | yes |  |
+| `checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `checklist[].document_type` | string | yes |  |
+| `checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `checklist[].note` | string \| null | yes |  |
+| `checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `expiries[].network` | string | yes |  |
+| `expiries[].operator_expires_on` | string (date) | yes |  |
+| `expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `notes` | array of object | yes |  |
+| `notes[].network` | string \| null | yes |  |
+| `notes[].author_id` | string (uuid) | yes |  |
+| `notes[].body` | string | yes |  |
+| `notes[].visible_to_client` | boolean | yes |  |
+| `notes[].created_at` | string (date-time) | yes |  |
+| `history` | array of object | yes |  |
+| `history[].network` | string | yes |  |
+| `history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].event` | string | yes |  |
+| `history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `history[].actor_id` | string \| null (uuid) | yes |  |
+| `history[].reason` | string \| null | yes |  |
+| `history[].at` | string (date-time) | yes |  |
+| `timers` | array of object | yes |  |
+| `timers[].network` | string | yes |  |
+| `timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `timers[].started_at` | string (date-time) | yes |  |
+| `timers[].warn_at` | string (date-time) | yes |  |
+| `timers[].breach_at` | string (date-time) | yes |  |
+| `timers[].warned_at` | string \| null (date-time) | yes |  |
+| `timers[].breached_at` | string \| null (date-time) | yes |  |
+| `timers[].stopped_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+  "reference": "APP-000042",
+  "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "opened_at": "2026-12-09T08:05:00Z",
+  "closed_at": null,
+  "application": {
+    "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+    "kind": "shortcode",
+    "environment": "live",
+    "country_code": "KE",
+    "currency": "KES",
+    "name": null,
+    "preference": "Something short and easy to remember",
+    "purpose": "Customers text us their meter numbers.",
+    "document_ids": [
+      "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+    ],
+    "reference": "APP-000042",
+    "status": {
+      "state": "client_choosing",
+      "partly": false
+    },
+    "items": [
+      {
+        "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+        "network": "SAFARICOM",
+        "state": "client_choosing",
+        "label": null,
+        "reason": null,
+        "mno_reference": null,
+        "state_changed_at": "2026-12-10T11:30:00Z",
+        "options": [
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+            "round": 1,
+            "code": "29001",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          },
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802",
+            "round": 1,
+            "code": "29002",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          }
+        ]
+      }
+    ],
+    "created_at": "2026-12-09T08:00:00Z",
+    "submitted_at": "2026-12-09T08:05:00Z"
+  },
+  "expiries": [],
+  "checklist": [],
+  "notes": [
+    {
+      "network": "SAFARICOM",
+      "author_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "body": "Safaricom offered two 5-digit codes.",
+      "visible_to_client": false,
+      "created_at": "2026-12-10T11:29:00Z"
+    }
+  ],
+  "history": [
+    {
+      "network": "SAFARICOM",
+      "from_state": "submitted",
+      "to_state": "sourcing_options",
+      "event": "start_sourcing",
+      "actor": "staff",
+      "actor_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "reason": null,
+      "at": "2026-12-09T09:00:00Z"
+    }
+  ],
+  "timers": [
+    {
+      "network": "SAFARICOM",
+      "phase": "sourcing",
+      "started_at": "2026-12-09T08:05:00Z",
+      "warn_at": "2026-12-11T08:05:00Z",
+      "breach_at": "2026-12-14T08:05:00Z",
+      "warned_at": null,
+      "breached_at": null,
+      "stopped_at": "2026-12-10T11:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-startapplicationsourcing"></a>
+#### Start sourcing a network's options
+
+```
+POST /v1/applications/staff/applications/{applicationId}/networks/{network}/sourcing
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `startApplicationSourcing`
+
+Staff are asking the operator which codes are free (shortcodes and USSD codes). VASPRO staff only (AUTH-4025); VAL-4035 if the network isn't submitted or is a sender ID's.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `network` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The ticket as it now is.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reference` | string | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `assignee_id` | string \| null (uuid) | yes |  |
+| `opened_at` | string (date-time) | yes |  |
+| `closed_at` | string \| null (date-time) | yes |  |
+| `application` | object | yes |  |
+| `application.id` | string | yes | The application's app_ ID. |
+| `application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `application.environment` | string: `live`, `sandbox` | yes |  |
+| `application.country_code` | string | yes |  |
+| `application.currency` | string | yes |  |
+| `application.name` | string \| null | yes |  |
+| `application.preference` | string \| null | yes |  |
+| `application.purpose` | string | yes |  |
+| `application.document_ids` | array of string (uuid) | yes |  |
+| `application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `application.status` | object | yes |  |
+| `application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.status.partly` | boolean | yes | Some networks are in another state. |
+| `application.items` | array of object | yes | One per network, by network. |
+| `application.items[].id` | string | yes | The network item's apn_ ID. |
+| `application.items[].network` | string | yes |  |
+| `application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `application.items[].options[].id` | string (uuid) | yes |  |
+| `application.items[].options[].round` | integer | yes |  |
+| `application.items[].options[].code` | string | yes |  |
+| `application.items[].options[].currency` | string | yes |  |
+| `application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `application.items[].state_changed_at` | string (date-time) | yes |  |
+| `application.created_at` | string (date-time) | yes |  |
+| `application.submitted_at` | string \| null (date-time) | yes |  |
+| `checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `checklist[].document_type` | string | yes |  |
+| `checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `checklist[].note` | string \| null | yes |  |
+| `checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `expiries[].network` | string | yes |  |
+| `expiries[].operator_expires_on` | string (date) | yes |  |
+| `expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `notes` | array of object | yes |  |
+| `notes[].network` | string \| null | yes |  |
+| `notes[].author_id` | string (uuid) | yes |  |
+| `notes[].body` | string | yes |  |
+| `notes[].visible_to_client` | boolean | yes |  |
+| `notes[].created_at` | string (date-time) | yes |  |
+| `history` | array of object | yes |  |
+| `history[].network` | string | yes |  |
+| `history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].event` | string | yes |  |
+| `history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `history[].actor_id` | string \| null (uuid) | yes |  |
+| `history[].reason` | string \| null | yes |  |
+| `history[].at` | string (date-time) | yes |  |
+| `timers` | array of object | yes |  |
+| `timers[].network` | string | yes |  |
+| `timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `timers[].started_at` | string (date-time) | yes |  |
+| `timers[].warn_at` | string (date-time) | yes |  |
+| `timers[].breach_at` | string (date-time) | yes |  |
+| `timers[].warned_at` | string \| null (date-time) | yes |  |
+| `timers[].breached_at` | string \| null (date-time) | yes |  |
+| `timers[].stopped_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+  "reference": "APP-000042",
+  "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "opened_at": "2026-12-09T08:05:00Z",
+  "closed_at": null,
+  "application": {
+    "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+    "kind": "shortcode",
+    "environment": "live",
+    "country_code": "KE",
+    "currency": "KES",
+    "name": null,
+    "preference": "Something short and easy to remember",
+    "purpose": "Customers text us their meter numbers.",
+    "document_ids": [
+      "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+    ],
+    "reference": "APP-000042",
+    "status": {
+      "state": "client_choosing",
+      "partly": false
+    },
+    "items": [
+      {
+        "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+        "network": "SAFARICOM",
+        "state": "client_choosing",
+        "label": null,
+        "reason": null,
+        "mno_reference": null,
+        "state_changed_at": "2026-12-10T11:30:00Z",
+        "options": [
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+            "round": 1,
+            "code": "29001",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          },
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802",
+            "round": 1,
+            "code": "29002",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          }
+        ]
+      }
+    ],
+    "created_at": "2026-12-09T08:00:00Z",
+    "submitted_at": "2026-12-09T08:05:00Z"
+  },
+  "expiries": [],
+  "checklist": [],
+  "notes": [
+    {
+      "network": "SAFARICOM",
+      "author_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "body": "Safaricom offered two 5-digit codes.",
+      "visible_to_client": false,
+      "created_at": "2026-12-10T11:29:00Z"
+    }
+  ],
+  "history": [
+    {
+      "network": "SAFARICOM",
+      "from_state": "submitted",
+      "to_state": "sourcing_options",
+      "event": "start_sourcing",
+      "actor": "staff",
+      "actor_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "reason": null,
+      "at": "2026-12-09T09:00:00Z"
+    }
+  ],
+  "timers": [
+    {
+      "network": "SAFARICOM",
+      "phase": "sourcing",
+      "started_at": "2026-12-09T08:05:00Z",
+      "warn_at": "2026-12-11T08:05:00Z",
+      "breach_at": "2026-12-14T08:05:00Z",
+      "warned_at": null,
+      "breached_at": null,
+      "stopped_at": "2026-12-10T11:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-offerapplicationoptions"></a>
+#### Offer the operator's options
+
+```
+POST /v1/applications/staff/applications/{applicationId}/networks/{network}/options
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `offerApplicationOptions`
+
+A round of 1 to 10 options for the client to choose from, each with its setup and recurring fees in the account's currency. VASPRO staff only (AUTH-4025); VAL-4035 unless the network is being sourced.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `network` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `options` | array of object | yes |  |
+| `options[].code` | string | yes |  |
+| `options[].setup_fee_minor` | integer (int64) | yes |  |
+| `options[].recurring_fee_minor` | integer (int64) | yes |  |
+| `options[].interval` | string: `month`, `year` | yes |  |
+| `options[].prices_include_tax` | boolean | yes |  |
+| `options[].held_until` | string (date-time) | no |  |
+
+Example:
+
+```json
+{
+  "options": [
+    {
+      "code": "29001",
+      "setup_fee_minor": 500000,
+      "recurring_fee_minor": 100000,
+      "interval": "month",
+      "prices_include_tax": true
+    },
+    {
+      "code": "29002",
+      "setup_fee_minor": 500000,
+      "recurring_fee_minor": 100000,
+      "interval": "month",
+      "prices_include_tax": true
+    }
+  ]
+}
+```
+
+**Response `200`**: The ticket as it now is.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reference` | string | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `assignee_id` | string \| null (uuid) | yes |  |
+| `opened_at` | string (date-time) | yes |  |
+| `closed_at` | string \| null (date-time) | yes |  |
+| `application` | object | yes |  |
+| `application.id` | string | yes | The application's app_ ID. |
+| `application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `application.environment` | string: `live`, `sandbox` | yes |  |
+| `application.country_code` | string | yes |  |
+| `application.currency` | string | yes |  |
+| `application.name` | string \| null | yes |  |
+| `application.preference` | string \| null | yes |  |
+| `application.purpose` | string | yes |  |
+| `application.document_ids` | array of string (uuid) | yes |  |
+| `application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `application.status` | object | yes |  |
+| `application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.status.partly` | boolean | yes | Some networks are in another state. |
+| `application.items` | array of object | yes | One per network, by network. |
+| `application.items[].id` | string | yes | The network item's apn_ ID. |
+| `application.items[].network` | string | yes |  |
+| `application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `application.items[].options[].id` | string (uuid) | yes |  |
+| `application.items[].options[].round` | integer | yes |  |
+| `application.items[].options[].code` | string | yes |  |
+| `application.items[].options[].currency` | string | yes |  |
+| `application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `application.items[].state_changed_at` | string (date-time) | yes |  |
+| `application.created_at` | string (date-time) | yes |  |
+| `application.submitted_at` | string \| null (date-time) | yes |  |
+| `checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `checklist[].document_type` | string | yes |  |
+| `checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `checklist[].note` | string \| null | yes |  |
+| `checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `expiries[].network` | string | yes |  |
+| `expiries[].operator_expires_on` | string (date) | yes |  |
+| `expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `notes` | array of object | yes |  |
+| `notes[].network` | string \| null | yes |  |
+| `notes[].author_id` | string (uuid) | yes |  |
+| `notes[].body` | string | yes |  |
+| `notes[].visible_to_client` | boolean | yes |  |
+| `notes[].created_at` | string (date-time) | yes |  |
+| `history` | array of object | yes |  |
+| `history[].network` | string | yes |  |
+| `history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].event` | string | yes |  |
+| `history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `history[].actor_id` | string \| null (uuid) | yes |  |
+| `history[].reason` | string \| null | yes |  |
+| `history[].at` | string (date-time) | yes |  |
+| `timers` | array of object | yes |  |
+| `timers[].network` | string | yes |  |
+| `timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `timers[].started_at` | string (date-time) | yes |  |
+| `timers[].warn_at` | string (date-time) | yes |  |
+| `timers[].breach_at` | string (date-time) | yes |  |
+| `timers[].warned_at` | string \| null (date-time) | yes |  |
+| `timers[].breached_at` | string \| null (date-time) | yes |  |
+| `timers[].stopped_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+  "reference": "APP-000042",
+  "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "opened_at": "2026-12-09T08:05:00Z",
+  "closed_at": null,
+  "application": {
+    "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+    "kind": "shortcode",
+    "environment": "live",
+    "country_code": "KE",
+    "currency": "KES",
+    "name": null,
+    "preference": "Something short and easy to remember",
+    "purpose": "Customers text us their meter numbers.",
+    "document_ids": [
+      "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+    ],
+    "reference": "APP-000042",
+    "status": {
+      "state": "client_choosing",
+      "partly": false
+    },
+    "items": [
+      {
+        "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+        "network": "SAFARICOM",
+        "state": "client_choosing",
+        "label": null,
+        "reason": null,
+        "mno_reference": null,
+        "state_changed_at": "2026-12-10T11:30:00Z",
+        "options": [
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+            "round": 1,
+            "code": "29001",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          },
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802",
+            "round": 1,
+            "code": "29002",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          }
+        ]
+      }
+    ],
+    "created_at": "2026-12-09T08:00:00Z",
+    "submitted_at": "2026-12-09T08:05:00Z"
+  },
+  "expiries": [],
+  "checklist": [],
+  "notes": [
+    {
+      "network": "SAFARICOM",
+      "author_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "body": "Safaricom offered two 5-digit codes.",
+      "visible_to_client": false,
+      "created_at": "2026-12-10T11:29:00Z"
+    }
+  ],
+  "history": [
+    {
+      "network": "SAFARICOM",
+      "from_state": "submitted",
+      "to_state": "sourcing_options",
+      "event": "start_sourcing",
+      "actor": "staff",
+      "actor_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "reason": null,
+      "at": "2026-12-09T09:00:00Z"
+    }
+  ],
+  "timers": [
+    {
+      "network": "SAFARICOM",
+      "phase": "sourcing",
+      "started_at": "2026-12-09T08:05:00Z",
+      "warn_at": "2026-12-11T08:05:00Z",
+      "breach_at": "2026-12-14T08:05:00Z",
+      "warned_at": null,
+      "breached_at": null,
+      "stopped_at": "2026-12-10T11:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-startapplicationapplying"></a>
+#### Apply for a sender ID
+
+```
+POST /v1/applications/staff/applications/{applicationId}/networks/{network}/applying
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `startApplicationApplying`
+
+Files a sender ID with the operator, recording its name and fees as the chosen option. VASPRO staff only (AUTH-4025); VAL-4035 unless it's a submitted sender ID.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `network` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `code` | string | yes |  |
+| `setup_fee_minor` | integer (int64) | yes |  |
+| `recurring_fee_minor` | integer (int64) | yes |  |
+| `interval` | string: `month`, `year` | yes |  |
+| `prices_include_tax` | boolean | yes |  |
+| `held_until` | string (date-time) | no |  |
+
+Example:
+
+```json
+{
+  "code": "ACME",
+  "setup_fee_minor": 0,
+  "recurring_fee_minor": 300000,
+  "interval": "year",
+  "prices_include_tax": true
+}
+```
+
+**Response `200`**: The ticket as it now is.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reference` | string | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `assignee_id` | string \| null (uuid) | yes |  |
+| `opened_at` | string (date-time) | yes |  |
+| `closed_at` | string \| null (date-time) | yes |  |
+| `application` | object | yes |  |
+| `application.id` | string | yes | The application's app_ ID. |
+| `application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `application.environment` | string: `live`, `sandbox` | yes |  |
+| `application.country_code` | string | yes |  |
+| `application.currency` | string | yes |  |
+| `application.name` | string \| null | yes |  |
+| `application.preference` | string \| null | yes |  |
+| `application.purpose` | string | yes |  |
+| `application.document_ids` | array of string (uuid) | yes |  |
+| `application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `application.status` | object | yes |  |
+| `application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.status.partly` | boolean | yes | Some networks are in another state. |
+| `application.items` | array of object | yes | One per network, by network. |
+| `application.items[].id` | string | yes | The network item's apn_ ID. |
+| `application.items[].network` | string | yes |  |
+| `application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `application.items[].options[].id` | string (uuid) | yes |  |
+| `application.items[].options[].round` | integer | yes |  |
+| `application.items[].options[].code` | string | yes |  |
+| `application.items[].options[].currency` | string | yes |  |
+| `application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `application.items[].state_changed_at` | string (date-time) | yes |  |
+| `application.created_at` | string (date-time) | yes |  |
+| `application.submitted_at` | string \| null (date-time) | yes |  |
+| `checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `checklist[].document_type` | string | yes |  |
+| `checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `checklist[].note` | string \| null | yes |  |
+| `checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `expiries[].network` | string | yes |  |
+| `expiries[].operator_expires_on` | string (date) | yes |  |
+| `expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `notes` | array of object | yes |  |
+| `notes[].network` | string \| null | yes |  |
+| `notes[].author_id` | string (uuid) | yes |  |
+| `notes[].body` | string | yes |  |
+| `notes[].visible_to_client` | boolean | yes |  |
+| `notes[].created_at` | string (date-time) | yes |  |
+| `history` | array of object | yes |  |
+| `history[].network` | string | yes |  |
+| `history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].event` | string | yes |  |
+| `history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `history[].actor_id` | string \| null (uuid) | yes |  |
+| `history[].reason` | string \| null | yes |  |
+| `history[].at` | string (date-time) | yes |  |
+| `timers` | array of object | yes |  |
+| `timers[].network` | string | yes |  |
+| `timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `timers[].started_at` | string (date-time) | yes |  |
+| `timers[].warn_at` | string (date-time) | yes |  |
+| `timers[].breach_at` | string (date-time) | yes |  |
+| `timers[].warned_at` | string \| null (date-time) | yes |  |
+| `timers[].breached_at` | string \| null (date-time) | yes |  |
+| `timers[].stopped_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+  "reference": "APP-000042",
+  "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "opened_at": "2026-12-09T08:05:00Z",
+  "closed_at": null,
+  "application": {
+    "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+    "kind": "shortcode",
+    "environment": "live",
+    "country_code": "KE",
+    "currency": "KES",
+    "name": null,
+    "preference": "Something short and easy to remember",
+    "purpose": "Customers text us their meter numbers.",
+    "document_ids": [
+      "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+    ],
+    "reference": "APP-000042",
+    "status": {
+      "state": "client_choosing",
+      "partly": false
+    },
+    "items": [
+      {
+        "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+        "network": "SAFARICOM",
+        "state": "client_choosing",
+        "label": null,
+        "reason": null,
+        "mno_reference": null,
+        "state_changed_at": "2026-12-10T11:30:00Z",
+        "options": [
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+            "round": 1,
+            "code": "29001",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          },
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802",
+            "round": 1,
+            "code": "29002",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          }
+        ]
+      }
+    ],
+    "created_at": "2026-12-09T08:00:00Z",
+    "submitted_at": "2026-12-09T08:05:00Z"
+  },
+  "expiries": [],
+  "checklist": [],
+  "notes": [
+    {
+      "network": "SAFARICOM",
+      "author_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "body": "Safaricom offered two 5-digit codes.",
+      "visible_to_client": false,
+      "created_at": "2026-12-10T11:29:00Z"
+    }
+  ],
+  "history": [
+    {
+      "network": "SAFARICOM",
+      "from_state": "submitted",
+      "to_state": "sourcing_options",
+      "event": "start_sourcing",
+      "actor": "staff",
+      "actor_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "reason": null,
+      "at": "2026-12-09T09:00:00Z"
+    }
+  ],
+  "timers": [
+    {
+      "network": "SAFARICOM",
+      "phase": "sourcing",
+      "started_at": "2026-12-09T08:05:00Z",
+      "warn_at": "2026-12-11T08:05:00Z",
+      "breach_at": "2026-12-14T08:05:00Z",
+      "warned_at": null,
+      "breached_at": null,
+      "stopped_at": "2026-12-10T11:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-setapplicationmnoreference"></a>
+#### Record the operator's reference
+
+```
+PUT /v1/applications/staff/applications/{applicationId}/networks/{network}/mno-reference
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `setApplicationMnoReference`
+
+The operator's reference for this network's application. VASPRO staff only (AUTH-4025).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `network` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `mno_reference` | string | yes |  |
+
+Example:
+
+```json
+{
+  "mno_reference": "SAF-2026-0042"
+}
+```
+
+**Response `200`**: The ticket as it now is.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reference` | string | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `assignee_id` | string \| null (uuid) | yes |  |
+| `opened_at` | string (date-time) | yes |  |
+| `closed_at` | string \| null (date-time) | yes |  |
+| `application` | object | yes |  |
+| `application.id` | string | yes | The application's app_ ID. |
+| `application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `application.environment` | string: `live`, `sandbox` | yes |  |
+| `application.country_code` | string | yes |  |
+| `application.currency` | string | yes |  |
+| `application.name` | string \| null | yes |  |
+| `application.preference` | string \| null | yes |  |
+| `application.purpose` | string | yes |  |
+| `application.document_ids` | array of string (uuid) | yes |  |
+| `application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `application.status` | object | yes |  |
+| `application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.status.partly` | boolean | yes | Some networks are in another state. |
+| `application.items` | array of object | yes | One per network, by network. |
+| `application.items[].id` | string | yes | The network item's apn_ ID. |
+| `application.items[].network` | string | yes |  |
+| `application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `application.items[].options[].id` | string (uuid) | yes |  |
+| `application.items[].options[].round` | integer | yes |  |
+| `application.items[].options[].code` | string | yes |  |
+| `application.items[].options[].currency` | string | yes |  |
+| `application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `application.items[].state_changed_at` | string (date-time) | yes |  |
+| `application.created_at` | string (date-time) | yes |  |
+| `application.submitted_at` | string \| null (date-time) | yes |  |
+| `checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `checklist[].document_type` | string | yes |  |
+| `checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `checklist[].note` | string \| null | yes |  |
+| `checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `expiries[].network` | string | yes |  |
+| `expiries[].operator_expires_on` | string (date) | yes |  |
+| `expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `notes` | array of object | yes |  |
+| `notes[].network` | string \| null | yes |  |
+| `notes[].author_id` | string (uuid) | yes |  |
+| `notes[].body` | string | yes |  |
+| `notes[].visible_to_client` | boolean | yes |  |
+| `notes[].created_at` | string (date-time) | yes |  |
+| `history` | array of object | yes |  |
+| `history[].network` | string | yes |  |
+| `history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].event` | string | yes |  |
+| `history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `history[].actor_id` | string \| null (uuid) | yes |  |
+| `history[].reason` | string \| null | yes |  |
+| `history[].at` | string (date-time) | yes |  |
+| `timers` | array of object | yes |  |
+| `timers[].network` | string | yes |  |
+| `timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `timers[].started_at` | string (date-time) | yes |  |
+| `timers[].warn_at` | string (date-time) | yes |  |
+| `timers[].breach_at` | string (date-time) | yes |  |
+| `timers[].warned_at` | string \| null (date-time) | yes |  |
+| `timers[].breached_at` | string \| null (date-time) | yes |  |
+| `timers[].stopped_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+  "reference": "APP-000042",
+  "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "opened_at": "2026-12-09T08:05:00Z",
+  "closed_at": null,
+  "application": {
+    "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+    "kind": "shortcode",
+    "environment": "live",
+    "country_code": "KE",
+    "currency": "KES",
+    "name": null,
+    "preference": "Something short and easy to remember",
+    "purpose": "Customers text us their meter numbers.",
+    "document_ids": [
+      "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+    ],
+    "reference": "APP-000042",
+    "status": {
+      "state": "client_choosing",
+      "partly": false
+    },
+    "items": [
+      {
+        "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+        "network": "SAFARICOM",
+        "state": "client_choosing",
+        "label": null,
+        "reason": null,
+        "mno_reference": null,
+        "state_changed_at": "2026-12-10T11:30:00Z",
+        "options": [
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+            "round": 1,
+            "code": "29001",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          },
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802",
+            "round": 1,
+            "code": "29002",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          }
+        ]
+      }
+    ],
+    "created_at": "2026-12-09T08:00:00Z",
+    "submitted_at": "2026-12-09T08:05:00Z"
+  },
+  "expiries": [],
+  "checklist": [],
+  "notes": [
+    {
+      "network": "SAFARICOM",
+      "author_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "body": "Safaricom offered two 5-digit codes.",
+      "visible_to_client": false,
+      "created_at": "2026-12-10T11:29:00Z"
+    }
+  ],
+  "history": [
+    {
+      "network": "SAFARICOM",
+      "from_state": "submitted",
+      "to_state": "sourcing_options",
+      "event": "start_sourcing",
+      "actor": "staff",
+      "actor_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "reason": null,
+      "at": "2026-12-09T09:00:00Z"
+    }
+  ],
+  "timers": [
+    {
+      "network": "SAFARICOM",
+      "phase": "sourcing",
+      "started_at": "2026-12-09T08:05:00Z",
+      "warn_at": "2026-12-11T08:05:00Z",
+      "breach_at": "2026-12-14T08:05:00Z",
+      "warned_at": null,
+      "breached_at": null,
+      "stopped_at": "2026-12-10T11:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-approveapplicationnetwork"></a>
+#### Record the operator's approval
+
+```
+POST /v1/applications/staff/applications/{applicationId}/networks/{network}/approval
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `approveApplicationNetwork`
+
+The operator approved it; the client is invoiced and has the payment window to pay. VASPRO staff only (AUTH-4025); VAL-4035 unless it's being applied for.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `network` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The ticket as it now is.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reference` | string | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `assignee_id` | string \| null (uuid) | yes |  |
+| `opened_at` | string (date-time) | yes |  |
+| `closed_at` | string \| null (date-time) | yes |  |
+| `application` | object | yes |  |
+| `application.id` | string | yes | The application's app_ ID. |
+| `application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `application.environment` | string: `live`, `sandbox` | yes |  |
+| `application.country_code` | string | yes |  |
+| `application.currency` | string | yes |  |
+| `application.name` | string \| null | yes |  |
+| `application.preference` | string \| null | yes |  |
+| `application.purpose` | string | yes |  |
+| `application.document_ids` | array of string (uuid) | yes |  |
+| `application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `application.status` | object | yes |  |
+| `application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.status.partly` | boolean | yes | Some networks are in another state. |
+| `application.items` | array of object | yes | One per network, by network. |
+| `application.items[].id` | string | yes | The network item's apn_ ID. |
+| `application.items[].network` | string | yes |  |
+| `application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `application.items[].options[].id` | string (uuid) | yes |  |
+| `application.items[].options[].round` | integer | yes |  |
+| `application.items[].options[].code` | string | yes |  |
+| `application.items[].options[].currency` | string | yes |  |
+| `application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `application.items[].state_changed_at` | string (date-time) | yes |  |
+| `application.created_at` | string (date-time) | yes |  |
+| `application.submitted_at` | string \| null (date-time) | yes |  |
+| `checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `checklist[].document_type` | string | yes |  |
+| `checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `checklist[].note` | string \| null | yes |  |
+| `checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `expiries[].network` | string | yes |  |
+| `expiries[].operator_expires_on` | string (date) | yes |  |
+| `expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `notes` | array of object | yes |  |
+| `notes[].network` | string \| null | yes |  |
+| `notes[].author_id` | string (uuid) | yes |  |
+| `notes[].body` | string | yes |  |
+| `notes[].visible_to_client` | boolean | yes |  |
+| `notes[].created_at` | string (date-time) | yes |  |
+| `history` | array of object | yes |  |
+| `history[].network` | string | yes |  |
+| `history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].event` | string | yes |  |
+| `history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `history[].actor_id` | string \| null (uuid) | yes |  |
+| `history[].reason` | string \| null | yes |  |
+| `history[].at` | string (date-time) | yes |  |
+| `timers` | array of object | yes |  |
+| `timers[].network` | string | yes |  |
+| `timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `timers[].started_at` | string (date-time) | yes |  |
+| `timers[].warn_at` | string (date-time) | yes |  |
+| `timers[].breach_at` | string (date-time) | yes |  |
+| `timers[].warned_at` | string \| null (date-time) | yes |  |
+| `timers[].breached_at` | string \| null (date-time) | yes |  |
+| `timers[].stopped_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+  "reference": "APP-000042",
+  "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "opened_at": "2026-12-09T08:05:00Z",
+  "closed_at": null,
+  "application": {
+    "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+    "kind": "shortcode",
+    "environment": "live",
+    "country_code": "KE",
+    "currency": "KES",
+    "name": null,
+    "preference": "Something short and easy to remember",
+    "purpose": "Customers text us their meter numbers.",
+    "document_ids": [
+      "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+    ],
+    "reference": "APP-000042",
+    "status": {
+      "state": "client_choosing",
+      "partly": false
+    },
+    "items": [
+      {
+        "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+        "network": "SAFARICOM",
+        "state": "client_choosing",
+        "label": null,
+        "reason": null,
+        "mno_reference": null,
+        "state_changed_at": "2026-12-10T11:30:00Z",
+        "options": [
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+            "round": 1,
+            "code": "29001",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          },
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802",
+            "round": 1,
+            "code": "29002",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          }
+        ]
+      }
+    ],
+    "created_at": "2026-12-09T08:00:00Z",
+    "submitted_at": "2026-12-09T08:05:00Z"
+  },
+  "expiries": [],
+  "checklist": [],
+  "notes": [
+    {
+      "network": "SAFARICOM",
+      "author_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "body": "Safaricom offered two 5-digit codes.",
+      "visible_to_client": false,
+      "created_at": "2026-12-10T11:29:00Z"
+    }
+  ],
+  "history": [
+    {
+      "network": "SAFARICOM",
+      "from_state": "submitted",
+      "to_state": "sourcing_options",
+      "event": "start_sourcing",
+      "actor": "staff",
+      "actor_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "reason": null,
+      "at": "2026-12-09T09:00:00Z"
+    }
+  ],
+  "timers": [
+    {
+      "network": "SAFARICOM",
+      "phase": "sourcing",
+      "started_at": "2026-12-09T08:05:00Z",
+      "warn_at": "2026-12-11T08:05:00Z",
+      "breach_at": "2026-12-14T08:05:00Z",
+      "warned_at": null,
+      "breached_at": null,
+      "stopped_at": "2026-12-10T11:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-rejectapplicationnetwork"></a>
+#### Reject a network
+
+```
+POST /v1/applications/staff/applications/{applicationId}/networks/{network}/rejection
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up + VASPRO staff only  
+**Operation ID:** `rejectApplicationNetwork`
+
+The operator or VASPRO refused it, for a reason the client is told; its options go back. Needs a fresh step-up (AUTH-4012). VASPRO staff only (AUTH-4025); VAL-4035 once it's approved or ended.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `network` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reason` | string | yes |  |
+
+Example:
+
+```json
+{
+  "reason": "Airtel has no 5-digit codes free."
+}
+```
+
+**Response `200`**: The ticket as it now is.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reference` | string | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `assignee_id` | string \| null (uuid) | yes |  |
+| `opened_at` | string (date-time) | yes |  |
+| `closed_at` | string \| null (date-time) | yes |  |
+| `application` | object | yes |  |
+| `application.id` | string | yes | The application's app_ ID. |
+| `application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `application.environment` | string: `live`, `sandbox` | yes |  |
+| `application.country_code` | string | yes |  |
+| `application.currency` | string | yes |  |
+| `application.name` | string \| null | yes |  |
+| `application.preference` | string \| null | yes |  |
+| `application.purpose` | string | yes |  |
+| `application.document_ids` | array of string (uuid) | yes |  |
+| `application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `application.status` | object | yes |  |
+| `application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.status.partly` | boolean | yes | Some networks are in another state. |
+| `application.items` | array of object | yes | One per network, by network. |
+| `application.items[].id` | string | yes | The network item's apn_ ID. |
+| `application.items[].network` | string | yes |  |
+| `application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `application.items[].options[].id` | string (uuid) | yes |  |
+| `application.items[].options[].round` | integer | yes |  |
+| `application.items[].options[].code` | string | yes |  |
+| `application.items[].options[].currency` | string | yes |  |
+| `application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `application.items[].state_changed_at` | string (date-time) | yes |  |
+| `application.created_at` | string (date-time) | yes |  |
+| `application.submitted_at` | string \| null (date-time) | yes |  |
+| `checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `checklist[].document_type` | string | yes |  |
+| `checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `checklist[].note` | string \| null | yes |  |
+| `checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `expiries[].network` | string | yes |  |
+| `expiries[].operator_expires_on` | string (date) | yes |  |
+| `expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `notes` | array of object | yes |  |
+| `notes[].network` | string \| null | yes |  |
+| `notes[].author_id` | string (uuid) | yes |  |
+| `notes[].body` | string | yes |  |
+| `notes[].visible_to_client` | boolean | yes |  |
+| `notes[].created_at` | string (date-time) | yes |  |
+| `history` | array of object | yes |  |
+| `history[].network` | string | yes |  |
+| `history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].event` | string | yes |  |
+| `history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `history[].actor_id` | string \| null (uuid) | yes |  |
+| `history[].reason` | string \| null | yes |  |
+| `history[].at` | string (date-time) | yes |  |
+| `timers` | array of object | yes |  |
+| `timers[].network` | string | yes |  |
+| `timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `timers[].started_at` | string (date-time) | yes |  |
+| `timers[].warn_at` | string (date-time) | yes |  |
+| `timers[].breach_at` | string (date-time) | yes |  |
+| `timers[].warned_at` | string \| null (date-time) | yes |  |
+| `timers[].breached_at` | string \| null (date-time) | yes |  |
+| `timers[].stopped_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+  "reference": "APP-000042",
+  "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "opened_at": "2026-12-09T08:05:00Z",
+  "closed_at": null,
+  "application": {
+    "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+    "kind": "shortcode",
+    "environment": "live",
+    "country_code": "KE",
+    "currency": "KES",
+    "name": null,
+    "preference": "Something short and easy to remember",
+    "purpose": "Customers text us their meter numbers.",
+    "document_ids": [
+      "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+    ],
+    "reference": "APP-000042",
+    "status": {
+      "state": "client_choosing",
+      "partly": false
+    },
+    "items": [
+      {
+        "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+        "network": "SAFARICOM",
+        "state": "client_choosing",
+        "label": null,
+        "reason": null,
+        "mno_reference": null,
+        "state_changed_at": "2026-12-10T11:30:00Z",
+        "options": [
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+            "round": 1,
+            "code": "29001",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          },
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a802",
+            "round": 1,
+            "code": "29002",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "offered"
+          }
+        ]
+      }
+    ],
+    "created_at": "2026-12-09T08:00:00Z",
+    "submitted_at": "2026-12-09T08:05:00Z"
+  },
+  "expiries": [],
+  "checklist": [],
+  "notes": [
+    {
+      "network": "SAFARICOM",
+      "author_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "body": "Safaricom offered two 5-digit codes.",
+      "visible_to_client": false,
+      "created_at": "2026-12-10T11:29:00Z"
+    }
+  ],
+  "history": [
+    {
+      "network": "SAFARICOM",
+      "from_state": "submitted",
+      "to_state": "sourcing_options",
+      "event": "start_sourcing",
+      "actor": "staff",
+      "actor_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "reason": null,
+      "at": "2026-12-09T09:00:00Z"
+    }
+  ],
+  "timers": [
+    {
+      "network": "SAFARICOM",
+      "phase": "sourcing",
+      "started_at": "2026-12-09T08:05:00Z",
+      "warn_at": "2026-12-11T08:05:00Z",
+      "breach_at": "2026-12-14T08:05:00Z",
+      "warned_at": null,
+      "breached_at": null,
+      "stopped_at": "2026-12-10T11:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-suspendapplicationnetwork"></a>
+#### Suspend a network
+
+```
+POST /v1/applications/staff/applications/{applicationId}/networks/{network}/suspension
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up + VASPRO staff only  
+**Operation ID:** `suspendApplicationNetwork`
+
+Suspends a live code or sender ID for misuse, with a reason the client is told; billing still bills it. Needs a fresh step-up (AUTH-4012). VASPRO staff only (AUTH-4025); VAL-4035 unless it's active.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `network` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reason` | string | yes |  |
+
+Example:
+
+```json
+{
+  "reason": "Messages sent to people who never opted in."
+}
+```
+
+**Response `200`**: The ticket as it now is.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reference` | string | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `assignee_id` | string \| null (uuid) | yes |  |
+| `opened_at` | string (date-time) | yes |  |
+| `closed_at` | string \| null (date-time) | yes |  |
+| `application` | object | yes |  |
+| `application.id` | string | yes | The application's app_ ID. |
+| `application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `application.environment` | string: `live`, `sandbox` | yes |  |
+| `application.country_code` | string | yes |  |
+| `application.currency` | string | yes |  |
+| `application.name` | string \| null | yes |  |
+| `application.preference` | string \| null | yes |  |
+| `application.purpose` | string | yes |  |
+| `application.document_ids` | array of string (uuid) | yes |  |
+| `application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `application.status` | object | yes |  |
+| `application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.status.partly` | boolean | yes | Some networks are in another state. |
+| `application.items` | array of object | yes | One per network, by network. |
+| `application.items[].id` | string | yes | The network item's apn_ ID. |
+| `application.items[].network` | string | yes |  |
+| `application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `application.items[].options[].id` | string (uuid) | yes |  |
+| `application.items[].options[].round` | integer | yes |  |
+| `application.items[].options[].code` | string | yes |  |
+| `application.items[].options[].currency` | string | yes |  |
+| `application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `application.items[].state_changed_at` | string (date-time) | yes |  |
+| `application.created_at` | string (date-time) | yes |  |
+| `application.submitted_at` | string \| null (date-time) | yes |  |
+| `checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `checklist[].document_type` | string | yes |  |
+| `checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `checklist[].note` | string \| null | yes |  |
+| `checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `expiries[].network` | string | yes |  |
+| `expiries[].operator_expires_on` | string (date) | yes |  |
+| `expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `notes` | array of object | yes |  |
+| `notes[].network` | string \| null | yes |  |
+| `notes[].author_id` | string (uuid) | yes |  |
+| `notes[].body` | string | yes |  |
+| `notes[].visible_to_client` | boolean | yes |  |
+| `notes[].created_at` | string (date-time) | yes |  |
+| `history` | array of object | yes |  |
+| `history[].network` | string | yes |  |
+| `history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].event` | string | yes |  |
+| `history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `history[].actor_id` | string \| null (uuid) | yes |  |
+| `history[].reason` | string \| null | yes |  |
+| `history[].at` | string (date-time) | yes |  |
+| `timers` | array of object | yes |  |
+| `timers[].network` | string | yes |  |
+| `timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `timers[].started_at` | string (date-time) | yes |  |
+| `timers[].warn_at` | string (date-time) | yes |  |
+| `timers[].breach_at` | string (date-time) | yes |  |
+| `timers[].warned_at` | string \| null (date-time) | yes |  |
+| `timers[].breached_at` | string \| null (date-time) | yes |  |
+| `timers[].stopped_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+  "reference": "APP-000042",
+  "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "opened_at": "2026-12-09T08:05:00Z",
+  "closed_at": "2026-12-11T10:00:00Z",
+  "application": {
+    "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+    "kind": "shortcode",
+    "environment": "live",
+    "country_code": "KE",
+    "currency": "KES",
+    "name": null,
+    "preference": "Something short and easy to remember",
+    "purpose": "Customers text us their meter numbers.",
+    "document_ids": [
+      "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+    ],
+    "reference": "APP-000042",
+    "status": {
+      "state": "suspended",
+      "partly": false
+    },
+    "items": [
+      {
+        "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+        "network": "SAFARICOM",
+        "state": "suspended",
+        "label": "29001",
+        "reason": "Messages sent to people who never opted in.",
+        "mno_reference": "SAF-2026-00042",
+        "state_changed_at": "2026-12-20T09:00:00Z",
+        "options": [
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+            "round": 1,
+            "code": "29001",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "chosen"
+          }
+        ]
+      }
+    ],
+    "created_at": "2026-12-09T08:00:00Z",
+    "submitted_at": "2026-12-09T08:05:00Z"
+  },
+  "expiries": [
+    {
+      "network": "SAFARICOM",
+      "operator_expires_on": "2027-12-11",
+      "renewal_notified_at": null
+    }
+  ],
+  "checklist": [],
+  "notes": [],
+  "history": [
+    {
+      "network": "SAFARICOM",
+      "from_state": "active",
+      "to_state": "suspended",
+      "event": "suspend",
+      "actor": "staff",
+      "actor_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "reason": "Messages sent to people who never opted in.",
+      "at": "2026-12-20T09:00:00Z"
+    }
+  ],
+  "timers": []
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-reactivateapplicationnetwork"></a>
+#### Reactivate a network
+
+```
+POST /v1/applications/staff/applications/{applicationId}/networks/{network}/reactivation
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `reactivateApplicationNetwork`
+
+Reactivates a network staff suspended; one billing suspended for an unpaid invoice is reactivated by billing once it's paid (VAL-4035). VASPRO staff only (AUTH-4025).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `network` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The ticket as it now is.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reference` | string | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `assignee_id` | string \| null (uuid) | yes |  |
+| `opened_at` | string (date-time) | yes |  |
+| `closed_at` | string \| null (date-time) | yes |  |
+| `application` | object | yes |  |
+| `application.id` | string | yes | The application's app_ ID. |
+| `application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `application.environment` | string: `live`, `sandbox` | yes |  |
+| `application.country_code` | string | yes |  |
+| `application.currency` | string | yes |  |
+| `application.name` | string \| null | yes |  |
+| `application.preference` | string \| null | yes |  |
+| `application.purpose` | string | yes |  |
+| `application.document_ids` | array of string (uuid) | yes |  |
+| `application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `application.status` | object | yes |  |
+| `application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.status.partly` | boolean | yes | Some networks are in another state. |
+| `application.items` | array of object | yes | One per network, by network. |
+| `application.items[].id` | string | yes | The network item's apn_ ID. |
+| `application.items[].network` | string | yes |  |
+| `application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `application.items[].options[].id` | string (uuid) | yes |  |
+| `application.items[].options[].round` | integer | yes |  |
+| `application.items[].options[].code` | string | yes |  |
+| `application.items[].options[].currency` | string | yes |  |
+| `application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `application.items[].state_changed_at` | string (date-time) | yes |  |
+| `application.created_at` | string (date-time) | yes |  |
+| `application.submitted_at` | string \| null (date-time) | yes |  |
+| `checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `checklist[].document_type` | string | yes |  |
+| `checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `checklist[].note` | string \| null | yes |  |
+| `checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `expiries[].network` | string | yes |  |
+| `expiries[].operator_expires_on` | string (date) | yes |  |
+| `expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `notes` | array of object | yes |  |
+| `notes[].network` | string \| null | yes |  |
+| `notes[].author_id` | string (uuid) | yes |  |
+| `notes[].body` | string | yes |  |
+| `notes[].visible_to_client` | boolean | yes |  |
+| `notes[].created_at` | string (date-time) | yes |  |
+| `history` | array of object | yes |  |
+| `history[].network` | string | yes |  |
+| `history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].event` | string | yes |  |
+| `history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `history[].actor_id` | string \| null (uuid) | yes |  |
+| `history[].reason` | string \| null | yes |  |
+| `history[].at` | string (date-time) | yes |  |
+| `timers` | array of object | yes |  |
+| `timers[].network` | string | yes |  |
+| `timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `timers[].started_at` | string (date-time) | yes |  |
+| `timers[].warn_at` | string (date-time) | yes |  |
+| `timers[].breach_at` | string (date-time) | yes |  |
+| `timers[].warned_at` | string \| null (date-time) | yes |  |
+| `timers[].breached_at` | string \| null (date-time) | yes |  |
+| `timers[].stopped_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+  "reference": "APP-000042",
+  "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "opened_at": "2026-12-09T08:05:00Z",
+  "closed_at": "2026-12-11T10:00:00Z",
+  "application": {
+    "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+    "kind": "shortcode",
+    "environment": "live",
+    "country_code": "KE",
+    "currency": "KES",
+    "name": null,
+    "preference": "Something short and easy to remember",
+    "purpose": "Customers text us their meter numbers.",
+    "document_ids": [
+      "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+    ],
+    "reference": "APP-000042",
+    "status": {
+      "state": "active",
+      "partly": false
+    },
+    "items": [
+      {
+        "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+        "network": "SAFARICOM",
+        "state": "active",
+        "label": "29001",
+        "reason": null,
+        "mno_reference": "SAF-2026-00042",
+        "state_changed_at": "2026-12-20T09:00:00Z",
+        "options": [
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+            "round": 1,
+            "code": "29001",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "chosen"
+          }
+        ]
+      }
+    ],
+    "created_at": "2026-12-09T08:00:00Z",
+    "submitted_at": "2026-12-09T08:05:00Z"
+  },
+  "expiries": [
+    {
+      "network": "SAFARICOM",
+      "operator_expires_on": "2027-12-11",
+      "renewal_notified_at": null
+    }
+  ],
+  "checklist": [],
+  "notes": [],
+  "history": [
+    {
+      "network": "SAFARICOM",
+      "from_state": "suspended",
+      "to_state": "active",
+      "event": "reactivate",
+      "actor": "staff",
+      "actor_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "reason": null,
+      "at": "2026-12-20T09:00:00Z"
+    }
+  ],
+  "timers": []
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-expireapplicationnetwork"></a>
+#### Expire a network
+
+```
+POST /v1/applications/staff/applications/{applicationId}/networks/{network}/expiration
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up + VASPRO staff only  
+**Operation ID:** `expireApplicationNetwork`
+
+Ends a live or suspended code or sender ID that won't be renewed, with a reason the client is told; billing stops billing it after today. Needs a fresh step-up (AUTH-4012). VASPRO staff only (AUTH-4025); VAL-4035 unless it's active or suspended.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `network` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reason` | string | yes |  |
+
+Example:
+
+```json
+{
+  "reason": "The client asked not to renew it."
+}
+```
+
+**Response `200`**: The ticket as it now is.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reference` | string | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `assignee_id` | string \| null (uuid) | yes |  |
+| `opened_at` | string (date-time) | yes |  |
+| `closed_at` | string \| null (date-time) | yes |  |
+| `application` | object | yes |  |
+| `application.id` | string | yes | The application's app_ ID. |
+| `application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `application.environment` | string: `live`, `sandbox` | yes |  |
+| `application.country_code` | string | yes |  |
+| `application.currency` | string | yes |  |
+| `application.name` | string \| null | yes |  |
+| `application.preference` | string \| null | yes |  |
+| `application.purpose` | string | yes |  |
+| `application.document_ids` | array of string (uuid) | yes |  |
+| `application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `application.status` | object | yes |  |
+| `application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.status.partly` | boolean | yes | Some networks are in another state. |
+| `application.items` | array of object | yes | One per network, by network. |
+| `application.items[].id` | string | yes | The network item's apn_ ID. |
+| `application.items[].network` | string | yes |  |
+| `application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `application.items[].options[].id` | string (uuid) | yes |  |
+| `application.items[].options[].round` | integer | yes |  |
+| `application.items[].options[].code` | string | yes |  |
+| `application.items[].options[].currency` | string | yes |  |
+| `application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `application.items[].state_changed_at` | string (date-time) | yes |  |
+| `application.created_at` | string (date-time) | yes |  |
+| `application.submitted_at` | string \| null (date-time) | yes |  |
+| `checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `checklist[].document_type` | string | yes |  |
+| `checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `checklist[].note` | string \| null | yes |  |
+| `checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `expiries[].network` | string | yes |  |
+| `expiries[].operator_expires_on` | string (date) | yes |  |
+| `expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `notes` | array of object | yes |  |
+| `notes[].network` | string \| null | yes |  |
+| `notes[].author_id` | string (uuid) | yes |  |
+| `notes[].body` | string | yes |  |
+| `notes[].visible_to_client` | boolean | yes |  |
+| `notes[].created_at` | string (date-time) | yes |  |
+| `history` | array of object | yes |  |
+| `history[].network` | string | yes |  |
+| `history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].event` | string | yes |  |
+| `history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `history[].actor_id` | string \| null (uuid) | yes |  |
+| `history[].reason` | string \| null | yes |  |
+| `history[].at` | string (date-time) | yes |  |
+| `timers` | array of object | yes |  |
+| `timers[].network` | string | yes |  |
+| `timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `timers[].started_at` | string (date-time) | yes |  |
+| `timers[].warn_at` | string (date-time) | yes |  |
+| `timers[].breach_at` | string (date-time) | yes |  |
+| `timers[].warned_at` | string \| null (date-time) | yes |  |
+| `timers[].breached_at` | string \| null (date-time) | yes |  |
+| `timers[].stopped_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+  "reference": "APP-000042",
+  "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "opened_at": "2026-12-09T08:05:00Z",
+  "closed_at": "2026-12-11T10:00:00Z",
+  "application": {
+    "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+    "kind": "shortcode",
+    "environment": "live",
+    "country_code": "KE",
+    "currency": "KES",
+    "name": null,
+    "preference": "Something short and easy to remember",
+    "purpose": "Customers text us their meter numbers.",
+    "document_ids": [
+      "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+    ],
+    "reference": "APP-000042",
+    "status": {
+      "state": "expired",
+      "partly": false
+    },
+    "items": [
+      {
+        "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+        "network": "SAFARICOM",
+        "state": "expired",
+        "label": "29001",
+        "reason": "The client asked not to renew it.",
+        "mno_reference": "SAF-2026-00042",
+        "state_changed_at": "2026-12-20T09:00:00Z",
+        "options": [
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+            "round": 1,
+            "code": "29001",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "chosen"
+          }
+        ]
+      }
+    ],
+    "created_at": "2026-12-09T08:00:00Z",
+    "submitted_at": "2026-12-09T08:05:00Z"
+  },
+  "expiries": [
+    {
+      "network": "SAFARICOM",
+      "operator_expires_on": "2027-12-11",
+      "renewal_notified_at": null
+    }
+  ],
+  "checklist": [],
+  "notes": [],
+  "history": [
+    {
+      "network": "SAFARICOM",
+      "from_state": "active",
+      "to_state": "expired",
+      "event": "expire",
+      "actor": "staff",
+      "actor_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "reason": "The client asked not to renew it.",
+      "at": "2026-12-20T09:00:00Z"
+    }
+  ],
+  "timers": []
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-setapplicationoperatorexpiry"></a>
+#### Record the operator's expiry date
+
+```
+PUT /v1/applications/staff/applications/{applicationId}/networks/{network}/operator-expiry
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `setApplicationOperatorExpiry`
+
+Records when the operator's registration of a live or suspended code or sender ID ends; a new date is a renewal. The renewal falls due the country's renewal notice before it, and on the date, unless renewed, it expires on its own. A date before today is VAL-4000. VASPRO staff only (AUTH-4025); VAL-4035 unless it's active or suspended.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `network` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `expires_on` | string (date) | yes |  |
+
+Example:
+
+```json
+{
+  "expires_on": "2027-12-11"
+}
+```
+
+**Response `200`**: The ticket as it now is.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reference` | string | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `assignee_id` | string \| null (uuid) | yes |  |
+| `opened_at` | string (date-time) | yes |  |
+| `closed_at` | string \| null (date-time) | yes |  |
+| `application` | object | yes |  |
+| `application.id` | string | yes | The application's app_ ID. |
+| `application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `application.environment` | string: `live`, `sandbox` | yes |  |
+| `application.country_code` | string | yes |  |
+| `application.currency` | string | yes |  |
+| `application.name` | string \| null | yes |  |
+| `application.preference` | string \| null | yes |  |
+| `application.purpose` | string | yes |  |
+| `application.document_ids` | array of string (uuid) | yes |  |
+| `application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `application.status` | object | yes |  |
+| `application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.status.partly` | boolean | yes | Some networks are in another state. |
+| `application.items` | array of object | yes | One per network, by network. |
+| `application.items[].id` | string | yes | The network item's apn_ ID. |
+| `application.items[].network` | string | yes |  |
+| `application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `application.items[].options[].id` | string (uuid) | yes |  |
+| `application.items[].options[].round` | integer | yes |  |
+| `application.items[].options[].code` | string | yes |  |
+| `application.items[].options[].currency` | string | yes |  |
+| `application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `application.items[].state_changed_at` | string (date-time) | yes |  |
+| `application.created_at` | string (date-time) | yes |  |
+| `application.submitted_at` | string \| null (date-time) | yes |  |
+| `checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `checklist[].document_type` | string | yes |  |
+| `checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `checklist[].note` | string \| null | yes |  |
+| `checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `expiries[].network` | string | yes |  |
+| `expiries[].operator_expires_on` | string (date) | yes |  |
+| `expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `notes` | array of object | yes |  |
+| `notes[].network` | string \| null | yes |  |
+| `notes[].author_id` | string (uuid) | yes |  |
+| `notes[].body` | string | yes |  |
+| `notes[].visible_to_client` | boolean | yes |  |
+| `notes[].created_at` | string (date-time) | yes |  |
+| `history` | array of object | yes |  |
+| `history[].network` | string | yes |  |
+| `history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].event` | string | yes |  |
+| `history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `history[].actor_id` | string \| null (uuid) | yes |  |
+| `history[].reason` | string \| null | yes |  |
+| `history[].at` | string (date-time) | yes |  |
+| `timers` | array of object | yes |  |
+| `timers[].network` | string | yes |  |
+| `timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `timers[].started_at` | string (date-time) | yes |  |
+| `timers[].warn_at` | string (date-time) | yes |  |
+| `timers[].breach_at` | string (date-time) | yes |  |
+| `timers[].warned_at` | string \| null (date-time) | yes |  |
+| `timers[].breached_at` | string \| null (date-time) | yes |  |
+| `timers[].stopped_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+  "reference": "APP-000042",
+  "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "opened_at": "2026-12-09T08:05:00Z",
+  "closed_at": "2026-12-11T10:00:00Z",
+  "application": {
+    "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+    "kind": "shortcode",
+    "environment": "live",
+    "country_code": "KE",
+    "currency": "KES",
+    "name": null,
+    "preference": "Something short and easy to remember",
+    "purpose": "Customers text us their meter numbers.",
+    "document_ids": [
+      "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+    ],
+    "reference": "APP-000042",
+    "status": {
+      "state": "active",
+      "partly": false
+    },
+    "items": [
+      {
+        "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+        "network": "SAFARICOM",
+        "state": "active",
+        "label": "29001",
+        "reason": null,
+        "mno_reference": "SAF-2026-00042",
+        "state_changed_at": "2026-12-20T09:00:00Z",
+        "options": [
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+            "round": 1,
+            "code": "29001",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "chosen"
+          }
+        ]
+      }
+    ],
+    "created_at": "2026-12-09T08:00:00Z",
+    "submitted_at": "2026-12-09T08:05:00Z"
+  },
+  "expiries": [
+    {
+      "network": "SAFARICOM",
+      "operator_expires_on": "2027-12-11",
+      "renewal_notified_at": null
+    }
+  ],
+  "checklist": [],
+  "notes": [],
+  "history": [
+    {
+      "network": "SAFARICOM",
+      "from_state": "approved_awaiting_payment",
+      "to_state": "active",
+      "event": "pay",
+      "actor": "system",
+      "actor_id": null,
+      "reason": null,
+      "at": "2026-12-20T09:00:00Z"
+    }
+  ],
+  "timers": []
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-listapplicationrenewals"></a>
+#### Networks due for renewal
+
+```
+GET /v1/applications/staff/renewals
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `listApplicationRenewals`
+
+Live networks whose renewal with the operator is due (the country's renewal notice before their expiry date) and not yet renewed or expired, soonest expiry first, cursor-paged. Renew one by recording the operator's new expiry date. VASPRO staff only (AUTH-4025).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `cursor` | query | no | string | The next_cursor of the page before. |
+| `limit` | query | no | integer |  |
+
+**Response `200`**: A page of renewals.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `renewals` | array of object | yes |  |
+| `renewals[].application_id` | string | yes |  |
+| `renewals[].reference` | string | yes |  |
+| `renewals[].tenant_id` | string (uuid) | yes |  |
+| `renewals[].kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `renewals[].network` | string | yes |  |
+| `renewals[].label` | string | yes |  |
+| `renewals[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `renewals[].operator_expires_on` | string (date) | yes |  |
+| `renewals[].renewal_due_at` | string (date-time) | yes |  |
+| `next_cursor` | string \| null | yes |  |
+
+```json
+{
+  "renewals": [
+    {
+      "application_id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+      "reference": "APP-000042",
+      "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+      "kind": "shortcode",
+      "network": "SAFARICOM",
+      "label": "29001",
+      "state": "active",
+      "operator_expires_on": "2027-12-11",
+      "renewal_due_at": "2027-11-10T21:00:00Z"
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-bulkupdateapplicationnetworks"></a>
+#### One step on many networks
+
+```
+POST /v1/applications/staff/bulk-updates
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up + VASPRO staff only  
+**Operation ID:** `bulkUpdateApplicationNetworks`
+
+One of staff's steps on up to 100 networks, across applications and accounts, all or nothing: any refusal moves none, and VAL-4035 (or VAL-4000) names every refused network. start_applying needs each network's option; set_mno_reference each one's reference; reject, suspend and expire a reason and a fresh step-up (AUTH-4012). VASPRO staff only (AUTH-4025).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `action` | string: `start_sourcing`, `start_applying`, `approve`, `reject`, `suspend`, `reactivate`, `expire`, `set_mno_reference` | yes |  |
+| `reason` | string | no | For reject, suspend and expire. |
+| `items` | array of object | yes |  |
+| `items[].application_id` | string | yes | The application's app_ ID. |
+| `items[].network` | string | yes |  |
+| `items[].option` | object | no |  |
+| `items[].option.code` | string | yes |  |
+| `items[].option.setup_fee_minor` | integer (int64) | yes |  |
+| `items[].option.recurring_fee_minor` | integer (int64) | yes |  |
+| `items[].option.interval` | string: `month`, `year` | yes |  |
+| `items[].option.prices_include_tax` | boolean | yes |  |
+| `items[].option.held_until` | string (date-time) | no |  |
+| `items[].mno_reference` | string | no | For set_mno_reference. |
+
+Example:
+
+```json
+{
+  "action": "approve",
+  "items": [
+    {
+      "application_id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+      "network": "SAFARICOM"
+    },
+    {
+      "application_id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a711",
+      "network": "SAFARICOM"
+    }
+  ]
+}
+```
+
+**Response `200`**: Every network moved, as they now are.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of object | yes |  |
+| `items[].application_id` | string | yes |  |
+| `items[].reference` | string | yes |  |
+| `items[].network` | string | yes |  |
+| `items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+
+```json
+{
+  "items": [
+    {
+      "application_id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+      "reference": "APP-000042",
+      "network": "SAFARICOM",
+      "state": "approved_awaiting_payment"
+    },
+    {
+      "application_id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a711",
+      "reference": "APP-000043",
+      "network": "SAFARICOM",
+      "state": "active"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-setapplicationchecklistline"></a>
+#### Check one of the documents
+
+```
+PUT /v1/applications/staff/applications/{applicationId}/checklist/{documentType}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `setApplicationChecklistLine`
+
+Records whether a document the country's rules require for the kind was verified, or not and why (a note). Approving any of the application's networks needs every line verified (VAL-4035 naming what's left). A type the rules don't require is VAL-4000. VASPRO staff only (AUTH-4025).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `applicationId` | path | yes | string | The application's app_ ID. |
+| `documentType` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `verified` | boolean | yes |  |
+| `note` | string | no | Why it isn't verified (required then), or anything else. |
+
+Example:
+
+```json
+{
+  "verified": true
+}
+```
+
+**Response `200`**: The ticket as it now is.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reference` | string | yes |  |
+| `tenant_id` | string (uuid) | yes |  |
+| `assignee_id` | string \| null (uuid) | yes |  |
+| `opened_at` | string (date-time) | yes |  |
+| `closed_at` | string \| null (date-time) | yes |  |
+| `application` | object | yes |  |
+| `application.id` | string | yes | The application's app_ ID. |
+| `application.kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `application.environment` | string: `live`, `sandbox` | yes |  |
+| `application.country_code` | string | yes |  |
+| `application.currency` | string | yes |  |
+| `application.name` | string \| null | yes |  |
+| `application.preference` | string \| null | yes |  |
+| `application.purpose` | string | yes |  |
+| `application.document_ids` | array of string (uuid) | yes |  |
+| `application.reference` | string \| null | yes | The ticket's reference (APP- and six digits) once submitted. |
+| `application.status` | object | yes |  |
+| `application.status.state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.status.partly` | boolean | yes | Some networks are in another state. |
+| `application.items` | array of object | yes | One per network, by network. |
+| `application.items[].id` | string | yes | The network item's apn_ ID. |
+| `application.items[].network` | string | yes |  |
+| `application.items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `application.items[].label` | string \| null | yes | The sender ID's name, or the code, once chosen. |
+| `application.items[].reason` | string \| null | yes | Why it was withdrawn, rejected, suspended or expired. |
+| `application.items[].mno_reference` | string \| null | yes | The operator's reference, once VASPRO has applied. |
+| `application.items[].options` | array of object | yes | The operator's options offered for you to choose from, or the one chosen. |
+| `application.items[].options[].id` | string (uuid) | yes |  |
+| `application.items[].options[].round` | integer | yes |  |
+| `application.items[].options[].code` | string | yes |  |
+| `application.items[].options[].currency` | string | yes |  |
+| `application.items[].options[].setup_fee_minor` | integer (int64) | yes | Paid once it's approved, in minor units. |
+| `application.items[].options[].recurring_fee_minor` | integer (int64) | yes | Billed every interval once it's live, in minor units. |
+| `application.items[].options[].interval` | string: `month`, `year` | yes |  |
+| `application.items[].options[].prices_include_tax` | boolean | yes |  |
+| `application.items[].options[].held_until` | string \| null (date-time) | yes | How long the operator holds it, if it said. |
+| `application.items[].options[].status` | string: `offered`, `chosen` | yes |  |
+| `application.items[].state_changed_at` | string (date-time) | yes |  |
+| `application.created_at` | string (date-time) | yes |  |
+| `application.submitted_at` | string \| null (date-time) | yes |  |
+| `checklist` | array of object | yes | One line per document the country's rules require for the kind; approving a network needs every line verified. |
+| `checklist[].document_type` | string | yes |  |
+| `checklist[].verified` | boolean \| null | yes | Null until checked. |
+| `checklist[].note` | string \| null | yes |  |
+| `checklist[].checked_by` | string \| null (uuid) | yes |  |
+| `checklist[].checked_at` | string \| null (date-time) | yes |  |
+| `expiries` | array of object | yes | Each active or suspended network's operator expiry date, once recorded. |
+| `expiries[].network` | string | yes |  |
+| `expiries[].operator_expires_on` | string (date) | yes |  |
+| `expiries[].renewal_notified_at` | string \| null (date-time) | yes | When the renewal fell due, once it has. |
+| `notes` | array of object | yes |  |
+| `notes[].network` | string \| null | yes |  |
+| `notes[].author_id` | string (uuid) | yes |  |
+| `notes[].body` | string | yes |  |
+| `notes[].visible_to_client` | boolean | yes |  |
+| `notes[].created_at` | string (date-time) | yes |  |
+| `history` | array of object | yes |  |
+| `history[].network` | string | yes |  |
+| `history[].from_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].to_state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+| `history[].event` | string | yes |  |
+| `history[].actor` | string: `client`, `staff`, `system` | yes |  |
+| `history[].actor_id` | string \| null (uuid) | yes |  |
+| `history[].reason` | string \| null | yes |  |
+| `history[].at` | string (date-time) | yes |  |
+| `timers` | array of object | yes |  |
+| `timers[].network` | string | yes |  |
+| `timers[].phase` | string: `sourcing`, `applying` | yes |  |
+| `timers[].started_at` | string (date-time) | yes |  |
+| `timers[].warn_at` | string (date-time) | yes |  |
+| `timers[].breach_at` | string (date-time) | yes |  |
+| `timers[].warned_at` | string \| null (date-time) | yes |  |
+| `timers[].breached_at` | string \| null (date-time) | yes |  |
+| `timers[].stopped_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a900",
+  "reference": "APP-000042",
+  "tenant_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a001",
+  "assignee_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "opened_at": "2026-12-09T08:05:00Z",
+  "closed_at": "2026-12-11T10:00:00Z",
+  "application": {
+    "id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+    "kind": "shortcode",
+    "environment": "live",
+    "country_code": "KE",
+    "currency": "KES",
+    "name": null,
+    "preference": "Something short and easy to remember",
+    "purpose": "Customers text us their meter numbers.",
+    "document_ids": [
+      "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a611"
+    ],
+    "reference": "APP-000042",
+    "status": {
+      "state": "active",
+      "partly": false
+    },
+    "items": [
+      {
+        "id": "apn_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a703",
+        "network": "SAFARICOM",
+        "state": "active",
+        "label": "29001",
+        "reason": null,
+        "mno_reference": "SAF-2026-00042",
+        "state_changed_at": "2026-12-20T09:00:00Z",
+        "options": [
+          {
+            "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+            "round": 1,
+            "code": "29001",
+            "currency": "KES",
+            "setup_fee_minor": 500000,
+            "recurring_fee_minor": 100000,
+            "interval": "month",
+            "prices_include_tax": true,
+            "held_until": null,
+            "status": "chosen"
+          }
+        ]
+      }
+    ],
+    "created_at": "2026-12-09T08:00:00Z",
+    "submitted_at": "2026-12-09T08:05:00Z"
+  },
+  "expiries": [
+    {
+      "network": "SAFARICOM",
+      "operator_expires_on": "2027-12-11",
+      "renewal_notified_at": null
+    }
+  ],
+  "checklist": [
+    {
+      "document_type": "incorporation_cert",
+      "verified": true,
+      "note": null,
+      "checked_by": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "checked_at": "2026-12-11T09:30:00Z"
+    }
+  ],
+  "notes": [],
+  "history": [
+    {
+      "network": "SAFARICOM",
+      "from_state": "suspended",
+      "to_state": "active",
+      "event": "reactivate",
+      "actor": "staff",
+      "actor_id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "reason": null,
+      "at": "2026-12-20T09:00:00Z"
+    }
+  ],
+  "timers": []
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-listoperatorbatches"></a>
+#### Staff's batches
+
+```
+GET /v1/applications/staff/batches
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `listOperatorBatches`
+
+Newest first, cursor-paged. VASPRO staff only (AUTH-4025).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `cursor` | query | no | string | The next_cursor of the page before. |
+| `limit` | query | no | integer |  |
+
+**Response `200`**: A page of batches.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `batches` | array of object | yes |  |
+| `batches[].id` | string (uuid) | yes |  |
+| `batches[].network` | string | yes |  |
+| `batches[].kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `batches[].created_by` | string (uuid) | yes |  |
+| `batches[].created_at` | string (date-time) | yes |  |
+| `batches[].results_applied_at` | string \| null (date-time) | yes |  |
+| `batches[].items` | integer | yes | How many networks it files. |
+| `next_cursor` | string \| null | yes |  |
+
+```json
+{
+  "batches": [
+    {
+      "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5ac01",
+      "network": "SAFARICOM",
+      "kind": "sender_id",
+      "created_by": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+      "created_at": "2026-12-11T09:00:00Z",
+      "results_applied_at": null,
+      "items": 12
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-createoperatorbatch"></a>
+#### Batch networks to file with an operator
+
+```
+POST /v1/applications/staff/batches
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `createOperatorBatch`
+
+Takes every live network of a kind on one operator that's in applying and in no batch yet (up to 500, longest waiting first) into a new batch, to file with the operator in one go. None to file is VAL-4035. VASPRO staff only (AUTH-4025).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `network` | string | yes |  |
+| `kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+
+Example:
+
+```json
+{
+  "network": "SAFARICOM",
+  "kind": "sender_id"
+}
+```
+
+**Response `201`**: The batch.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `network` | string | yes |  |
+| `kind` | string: `sender_id`, `shortcode`, `ussd_code` | yes |  |
+| `created_by` | string (uuid) | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `results_applied_at` | string \| null (date-time) | yes |  |
+| `items` | integer | yes | How many networks it files. |
+
+```json
+{
+  "id": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5ac01",
+  "network": "SAFARICOM",
+  "kind": "sender_id",
+  "created_by": "0193b1d2-4e5f-7a60-8b71-c2d3e4f5a002",
+  "created_at": "2026-12-11T09:00:00Z",
+  "results_applied_at": null,
+  "items": 12
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now (data model §13). It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-getoperatorbatchfiling"></a>
+#### A batch as a CSV for the operator
+
+```
+GET /v1/applications/staff/batches/{batchId}/filing
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + VASPRO staff only  
+**Operation ID:** `getOperatorBatchFiling`
+
+One row per network: reference, network, kind, name_or_code, purpose, account_id, operator_reference. The operator's own format is to be confirmed; until then these columns. VASPRO staff only (AUTH-4025).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `batchId` | path | yes | string (uuid) |  |
+
+**Response `200`**: The batch's CSV.
+
+Body: the raw file (`text/csv`).
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-applyoperatorbatchresults"></a>
+#### Apply the operator's results
+
+```
+POST /v1/applications/staff/batches/{batchId}/results
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`) + a fresh step-up + VASPRO staff only  
+**Operation ID:** `applyOperatorBatchResults`
+
+The operator's answers as a CSV with the header reference,network,result,operator_reference,reason: result approved or rejected, a reason for a rejection. Applied all or nothing, as a bulk update: each row's operator reference recorded, then the network approved or rejected. A row for a network not in the batch, or one twice, is VAL-4000; a rejection needs a fresh step-up (AUTH-4012). VASPRO staff only (AUTH-4025).
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `batchId` | path | yes | string (uuid) |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`text/csv`)
+
+**Response `200`**: Every network moved, as they now are.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of object | yes |  |
+| `items[].application_id` | string | yes |  |
+| `items[].reference` | string | yes |  |
+| `items[].network` | string | yes |  |
+| `items[].state` | string: `draft`, `submitted`, `sourcing_options`, `client_choosing`, `applying`, `approved_awaiting_payment`, `active`, `rejected`, `lapsed`, `suspended`, `expired`, `withdrawn` | yes | One network's state. sourcing_options and client_choosing are for codes only: VASPRO finds the operator's options, then you choose one. rejected, lapsed (not paid in time), expired and withdrawn are final. |
+
+```json
+{
+  "items": [
+    {
+      "application_id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a701",
+      "reference": "APP-000042",
+      "network": "SAFARICOM",
+      "state": "approved_awaiting_payment"
+    },
+    {
+      "application_id": "app_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a711",
+      "reference": "APP-000043",
+      "network": "SAFARICOM",
+      "state": "rejected"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `AUTH-4012` | 401 | Step-up verification required | The session is signed in but hasn't proved fresh MFA recently enough for this action (system design §3's step-up list). |
+| `AUTH-4025` | 403 | Staff only | This action is for VASPRO staff, and you aren't listed as staff. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+---
+
+## USSD API
+
+### Other
+
+<a id="op-listussdcodes"></a>
+#### The account's USSD codes
+
+```
+GET /v1/ussd/tenants/{tenantId}/codes
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listUssdCodes`
+
+Channels, ranges and dedicated codes not released, oldest first. A dedicated code appears here once its application goes live on a network. An API client sees its own environment's; a dashboard user names one. Needs ussd:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `environment` | query | no | string: `live`, `sandbox` | Required for a dashboard user; an API client sees only its own environment's. |
+
+**Response `200`**: The codes.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `codes` | array of object | yes |  |
+| `codes[].id` | string | yes |  |
+| `codes[].environment` | string: `live`, `sandbox` | yes |  |
+| `codes[].kind` | string: `ussd_code`, `ussd_shared_channel`, `ussd_extension_range` | yes |  |
+| `codes[].status` | string: `reserved`, `active`, `suspended`, `released` | yes |  |
+| `codes[].code` | string | yes | As dialled, e.g. *999*12#, or a range *999*20#-*999*29#. |
+| `codes[].parent` | string \| null | yes |  |
+| `codes[].extension_from` | integer \| null | yes |  |
+| `codes[].extension_to` | integer \| null | yes |  |
+| `codes[].network` | string \| null | yes | A dedicated code's network. |
+| `codes[].app_id` | string \| null | yes |  |
+| `codes[].reason` | string \| null | yes |  |
+| `codes[].allocated_at` | string (date-time) | yes |  |
+| `codes[].released_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "codes": [
+    {
+      "id": "ucd_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a901",
+      "environment": "sandbox",
+      "kind": "ussd_shared_channel",
+      "status": "active",
+      "code": "*999*12#",
+      "parent": "999",
+      "extension_from": 12,
+      "extension_to": 12,
+      "network": null,
+      "app_id": null,
+      "reason": null,
+      "allocated_at": "2026-12-14T08:00:00Z",
+      "released_at": null
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-claimussdcode"></a>
+#### Claim a channel or an extension range
+
+```
+POST /v1/ussd/tenants/{tenantId}/codes
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `claimUssdCode`
+
+Takes a free channel (one extension on one of VASPRO's shared codes, e.g. *999*12#) or an extension range (a block of consecutive extensions starting on a multiple of its size, e.g. *999*20# to *999*29#); it's yours at once. List what's free with listFreeUssdCodes. A live one is billed monthly from today. VAL-4036 when it's taken, kept for its previous owner, cooling off after a release (only the previous owner may reclaim it then, once nothing is owed on it), when the shared code isn't offered in the environment, when live self-service isn't open or its fee isn't set yet, and when a sandbox account already holds its most. VAL-4000 for a range not starting on a multiple of its size, or an extension outside the range offered. A dashboard user chooses the environment; an API client's is its token's. Needs ussd:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `kind` | string: `ussd_shared_channel`, `ussd_extension_range` | yes |  |
+| `parent` | string | yes | The shared code, e.g. 999. |
+| `extension` | integer | yes | The channel, or a range's first extension (a multiple of the range's size). |
+| `environment` | string: `live`, `sandbox` | no |  |
+
+Example:
+
+```json
+{
+  "kind": "ussd_shared_channel",
+  "parent": "999",
+  "extension": 12
+}
+```
+
+**Response `201`**: The code, yours.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `environment` | string: `live`, `sandbox` | yes |  |
+| `kind` | string: `ussd_code`, `ussd_shared_channel`, `ussd_extension_range` | yes |  |
+| `status` | string: `reserved`, `active`, `suspended`, `released` | yes |  |
+| `code` | string | yes | As dialled, e.g. *999*12#, or a range *999*20#-*999*29#. |
+| `parent` | string \| null | yes |  |
+| `extension_from` | integer \| null | yes |  |
+| `extension_to` | integer \| null | yes |  |
+| `network` | string \| null | yes | A dedicated code's network. |
+| `app_id` | string \| null | yes |  |
+| `reason` | string \| null | yes |  |
+| `allocated_at` | string (date-time) | yes |  |
+| `released_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "ucd_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a901",
+  "environment": "sandbox",
+  "kind": "ussd_shared_channel",
+  "status": "active",
+  "code": "*999*12#",
+  "parent": "999",
+  "extension_from": 12,
+  "extension_to": 12,
+  "network": null,
+  "app_id": null,
+  "reason": null,
+  "allocated_at": "2026-12-14T08:00:00Z",
+  "released_at": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4036` | 409 | USSD code not available | The USSD code, shared channel or extension range can't be taken (data model §14). Another account holds it, it's reserved for its owner from v3, it was released, the country's self-service isn't open yet, or its monthly fee isn't set. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-getussdcode"></a>
+#### A USSD code
+
+```
+GET /v1/ussd/tenants/{tenantId}/codes/{codeId}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getUssdCode`
+
+Needs ussd:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `codeId` | path | yes | string | The code's ucd_ ID. |
+
+**Response `200`**: The code.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `environment` | string: `live`, `sandbox` | yes |  |
+| `kind` | string: `ussd_code`, `ussd_shared_channel`, `ussd_extension_range` | yes |  |
+| `status` | string: `reserved`, `active`, `suspended`, `released` | yes |  |
+| `code` | string | yes | As dialled, e.g. *999*12#, or a range *999*20#-*999*29#. |
+| `parent` | string \| null | yes |  |
+| `extension_from` | integer \| null | yes |  |
+| `extension_to` | integer \| null | yes |  |
+| `network` | string \| null | yes | A dedicated code's network. |
+| `app_id` | string \| null | yes |  |
+| `reason` | string \| null | yes |  |
+| `allocated_at` | string (date-time) | yes |  |
+| `released_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "ucd_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a901",
+  "environment": "sandbox",
+  "kind": "ussd_shared_channel",
+  "status": "active",
+  "code": "*999*12#",
+  "parent": "999",
+  "extension_from": 12,
+  "extension_to": 12,
+  "network": null,
+  "app_id": null,
+  "reason": null,
+  "allocated_at": "2026-12-14T08:00:00Z",
+  "released_at": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-setussdcodeapp"></a>
+#### Choose the app a code's sessions reach
+
+```
+PUT /v1/ussd/tenants/{tenantId}/codes/{codeId}/app
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `setUssdCodeApp`
+
+One of the account's apps of the code's environment, or null for none (its sessions are then told the service isn't available). Sessions already running keep the app they started with. A released code takes no app (VAL-4036). Needs ussd:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `codeId` | path | yes | string | The code's ucd_ ID. |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `app_id` | string \| null | yes | An app's uap_ ID, or null for none. |
+
+Example:
+
+```json
+{
+  "app_id": "uap_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801"
+}
+```
+
+**Response `200`**: The code.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `environment` | string: `live`, `sandbox` | yes |  |
+| `kind` | string: `ussd_code`, `ussd_shared_channel`, `ussd_extension_range` | yes |  |
+| `status` | string: `reserved`, `active`, `suspended`, `released` | yes |  |
+| `code` | string | yes | As dialled, e.g. *999*12#, or a range *999*20#-*999*29#. |
+| `parent` | string \| null | yes |  |
+| `extension_from` | integer \| null | yes |  |
+| `extension_to` | integer \| null | yes |  |
+| `network` | string \| null | yes | A dedicated code's network. |
+| `app_id` | string \| null | yes |  |
+| `reason` | string \| null | yes |  |
+| `allocated_at` | string (date-time) | yes |  |
+| `released_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "ucd_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a901",
+  "environment": "sandbox",
+  "kind": "ussd_shared_channel",
+  "status": "active",
+  "code": "*999*12#",
+  "parent": "999",
+  "extension_from": 12,
+  "extension_to": 12,
+  "network": null,
+  "app_id": "uap_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+  "reason": null,
+  "allocated_at": "2026-12-14T08:00:00Z",
+  "released_at": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4036` | 409 | USSD code not available | The USSD code, shared channel or extension range can't be taken (data model §14). Another account holds it, it's reserved for its owner from v3, it was released, the country's self-service isn't open yet, or its monthly fee isn't set. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-releaseussdcode"></a>
+#### Release a channel or a range
+
+```
+POST /v1/ussd/tenants/{tenantId}/codes/{codeId}/release
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `releaseUssdCode`
+
+Gives it back: a live one stops being billed; sessions running on it end at their next step; for a while it's kept for you alone, and dialling it tells callers the service is no longer available. Released again, the answer is the same. A dedicated code is released through its application (VAL-4036). Needs ussd:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `codeId` | path | yes | string | The code's ucd_ ID. |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The code, released.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `environment` | string: `live`, `sandbox` | yes |  |
+| `kind` | string: `ussd_code`, `ussd_shared_channel`, `ussd_extension_range` | yes |  |
+| `status` | string: `reserved`, `active`, `suspended`, `released` | yes |  |
+| `code` | string | yes | As dialled, e.g. *999*12#, or a range *999*20#-*999*29#. |
+| `parent` | string \| null | yes |  |
+| `extension_from` | integer \| null | yes |  |
+| `extension_to` | integer \| null | yes |  |
+| `network` | string \| null | yes | A dedicated code's network. |
+| `app_id` | string \| null | yes |  |
+| `reason` | string \| null | yes |  |
+| `allocated_at` | string (date-time) | yes |  |
+| `released_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "id": "ucd_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a901",
+  "environment": "sandbox",
+  "kind": "ussd_shared_channel",
+  "status": "released",
+  "code": "*999*12#",
+  "parent": "999",
+  "extension_from": 12,
+  "extension_to": 12,
+  "network": null,
+  "app_id": null,
+  "reason": "Released by the account",
+  "allocated_at": "2026-12-14T08:00:00Z",
+  "released_at": "2026-12-14T10:00:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4036` | 409 | USSD code not available | The USSD code, shared channel or extension range can't be taken (data model §14). Another account holds it, it's reserved for its owner from v3, it was released, the country's self-service isn't open yet, or its monthly fee isn't set. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-listfreeussdcodes"></a>
+#### Free channels or ranges on a shared code
+
+```
+GET /v1/ussd/tenants/{tenantId}/shared-codes/{parent}/free
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listFreeUssdCodes`
+
+In order, after an extension: free channels, or free ranges (a whole block free). Never one kept for its previous owner or another account; one you released lately is offered back to you. A shared code not offered in the environment is VAL-4036. Needs ussd:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `parent` | path | yes | string | The shared code, e.g. 999 for the sandbox's. |
+| `kind` | query | yes | string: `ussd_shared_channel`, `ussd_extension_range` |  |
+| `environment` | query | no | string: `live`, `sandbox` | Required for a dashboard user; an API client's is its token's. |
+| `after` | query | no | integer | The last extension of the page before. |
+| `limit` | query | no | integer |  |
+
+**Response `200`**: A page of what's free.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `free` | array of object | yes |  |
+| `free[].code` | string | yes |  |
+| `free[].extension_from` | integer | yes |  |
+| `free[].extension_to` | integer | yes |  |
+| `next_after` | integer \| null | yes | The after of the next page; null on the last. |
+
+```json
+{
+  "free": [
+    {
+      "code": "*999*13#",
+      "extension_from": 13,
+      "extension_to": 13
+    },
+    {
+      "code": "*999*14#",
+      "extension_from": 14,
+      "extension_to": 14
+    }
+  ],
+  "next_after": 14
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4036` | 409 | USSD code not available | The USSD code, shared channel or extension range can't be taken (data model §14). Another account holds it, it's reserved for its owner from v3, it was released, the country's self-service isn't open yet, or its monthly fee isn't set. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-listussdapps"></a>
+#### The account's USSD apps
+
+```
+GET /v1/ussd/tenants/{tenantId}/apps
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listUssdApps`
+
+Oldest first. An API client sees its own environment's; a dashboard user names one. Needs ussd:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `environment` | query | no | string: `live`, `sandbox` | Required for a dashboard user; an API client sees only its own environment's. |
+
+**Response `200`**: The apps.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `apps` | array of object | yes |  |
+| `apps[].id` | string | yes |  |
+| `apps[].environment` | string: `live`, `sandbox` | yes |  |
+| `apps[].name` | string | yes |  |
+| `apps[].mode` | string: `menu`, `external`, `callback` | yes |  |
+| `apps[].url` | string \| null | yes |  |
+| `apps[].failover_url` | string \| null | yes |  |
+| `apps[].default_message` | string | yes |  |
+| `apps[].unavailable_message` | string \| null | yes |  |
+| `apps[].current_version` | integer \| null | yes | The published version new sessions run (a menu app), or none. |
+| `apps[].created_at` | string (date-time) | yes |  |
+| `apps[].updated_at` | string (date-time) | yes |  |
+
+```json
+{
+  "apps": [
+    {
+      "id": "uap_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+      "environment": "sandbox",
+      "name": "Balance enquiry",
+      "mode": "menu",
+      "url": null,
+      "failover_url": null,
+      "default_message": "Sorry, please try again later.",
+      "unavailable_message": null,
+      "current_version": 2,
+      "created_at": "2026-12-14T08:00:00Z",
+      "updated_at": "2026-12-14T09:00:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-createussdapp"></a>
+#### Create a USSD app
+
+```
+POST /v1/ussd/tenants/{tenantId}/apps
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `createUssdApp`
+
+An app answers the sessions of the codes it's attached to, in one of three modes. `menu`: a menu you build here, in versions (no URL). `external`: every step is posted to your URL in the USSD gateway's own format, unchanged and unsigned, and your `CON`/`END` answer relayed, so an existing USSD app works as it is. `callback`: every step is posted to your URL as a form (sessionId, phoneNumber, networkCode, serviceCode, text), signed with the app's secret (Vaspro-Ussd-Timestamp and Vaspro-Ussd-Signature: v1=HMAC-SHA256 of "timestamp.body"), and answered `CON <screen>` or `END <screen>`. URLs must be https and public. A URL that doesn't answer within its share of the network's time goes to the failover URL, then to the default message. The default and unavailable messages must fit one screen. A menu or callback app's signing secret (a menu signs its API calls) is in this answer only: keep it. A dashboard user chooses the environment; an API client's is its token's. A repeated Idempotency-Key returns the first answer, without the secret. Needs ussd:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes |  |
+| `mode` | string: `menu`, `external`, `callback` | yes |  |
+| `environment` | string: `live`, `sandbox` | no |  |
+| `url` | string | no | https, a public address, no user name, password or fragment. |
+| `failover_url` | string | no | https, a public address, no user name, password or fragment. |
+| `default_message` | string | yes | One screen at most (182 GSM-7 characters, or 80 with any other character). |
+| `unavailable_message` | string | no | One screen at most (182 GSM-7 characters, or 80 with any other character). |
+
+Example:
+
+```json
+{
+  "name": "Balance enquiry",
+  "mode": "menu",
+  "default_message": "Sorry, please try again later."
+}
+```
+
+**Response `201`**: The app, and its signing secret once.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `app` | object | yes |  |
+| `app.id` | string | yes |  |
+| `app.environment` | string: `live`, `sandbox` | yes |  |
+| `app.name` | string | yes |  |
+| `app.mode` | string: `menu`, `external`, `callback` | yes |  |
+| `app.url` | string \| null | yes |  |
+| `app.failover_url` | string \| null | yes |  |
+| `app.default_message` | string | yes |  |
+| `app.unavailable_message` | string \| null | yes |  |
+| `app.current_version` | integer \| null | yes | The published version new sessions run (a menu app), or none. |
+| `app.created_at` | string (date-time) | yes |  |
+| `app.updated_at` | string (date-time) | yes |  |
+| `secret` | string \| null | yes | The signing secret (base64url), shown once; none for an external app. |
+
+```json
+{
+  "app": {
+    "id": "uap_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+    "environment": "sandbox",
+    "name": "Balance enquiry",
+    "mode": "menu",
+    "url": null,
+    "failover_url": null,
+    "default_message": "Sorry, please try again later.",
+    "unavailable_message": null,
+    "current_version": null,
+    "created_at": "2026-12-14T08:00:00Z",
+    "updated_at": "2026-12-14T08:00:00Z"
+  },
+  "secret": "3q2-7wAAAAA3q2-7wAAAAA3q2-7wAAAAA3q2-7wAAAA"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-getussdapp"></a>
+#### A USSD app
+
+```
+GET /v1/ussd/tenants/{tenantId}/apps/{appId}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getUssdApp`
+
+Never its secret. Needs ussd:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `appId` | path | yes | string | The app's uap_ ID. |
+
+**Response `200`**: The app.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `environment` | string: `live`, `sandbox` | yes |  |
+| `name` | string | yes |  |
+| `mode` | string: `menu`, `external`, `callback` | yes |  |
+| `url` | string \| null | yes |  |
+| `failover_url` | string \| null | yes |  |
+| `default_message` | string | yes |  |
+| `unavailable_message` | string \| null | yes |  |
+| `current_version` | integer \| null | yes | The published version new sessions run (a menu app), or none. |
+| `created_at` | string (date-time) | yes |  |
+| `updated_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "uap_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+  "environment": "sandbox",
+  "name": "Balance enquiry",
+  "mode": "menu",
+  "url": null,
+  "failover_url": null,
+  "default_message": "Sorry, please try again later.",
+  "unavailable_message": null,
+  "current_version": 2,
+  "created_at": "2026-12-14T08:00:00Z",
+  "updated_at": "2026-12-14T09:00:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-updateussdapp"></a>
+#### Change a USSD app's settings
+
+```
+PATCH /v1/ussd/tenants/{tenantId}/apps/{appId}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `updateUssdApp`
+
+The fields given change; an empty string clears the failover URL or the unavailable message. The mode never changes. The same rules as at creation apply. Sessions already running keep the settings they started with. Needs ussd:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `appId` | path | yes | string | The app's uap_ ID. |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | no |  |
+| `url` | string | no |  |
+| `failover_url` | string | no | An empty string removes it. |
+| `default_message` | string | no | One screen at most (182 GSM-7 characters, or 80 with any other character). |
+| `unavailable_message` | string | no | An empty string removes it (the platform's message is shown). |
+
+Example:
+
+```json
+{
+  "name": "Balances and top-ups",
+  "unavailable_message": "Back soon."
+}
+```
+
+**Response `200`**: The app.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `environment` | string: `live`, `sandbox` | yes |  |
+| `name` | string | yes |  |
+| `mode` | string: `menu`, `external`, `callback` | yes |  |
+| `url` | string \| null | yes |  |
+| `failover_url` | string \| null | yes |  |
+| `default_message` | string | yes |  |
+| `unavailable_message` | string \| null | yes |  |
+| `current_version` | integer \| null | yes | The published version new sessions run (a menu app), or none. |
+| `created_at` | string (date-time) | yes |  |
+| `updated_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "uap_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+  "environment": "sandbox",
+  "name": "Balances and top-ups",
+  "mode": "menu",
+  "url": null,
+  "failover_url": null,
+  "default_message": "Sorry, please try again later.",
+  "unavailable_message": "Back soon.",
+  "current_version": 2,
+  "created_at": "2026-12-14T08:00:00Z",
+  "updated_at": "2026-12-14T10:00:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-rotateussdappsecret"></a>
+#### Replace a USSD app's signing secret
+
+```
+POST /v1/ussd/tenants/{tenantId}/apps/{appId}/secret
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `rotateUssdAppSecret`
+
+A menu or callback app's new signing secret, in this answer only; the old one stops at once. An external app has none (VAL-4000). A repeated Idempotency-Key returns the first answer, without the secret. Needs ussd:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `appId` | path | yes | string | The app's uap_ ID. |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The new secret.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `secret` | string \| null | yes | The new signing secret (base64url), shown once. |
+
+```json
+{
+  "secret": "3q2-7wAAAAA3q2-7wAAAAA3q2-7wAAAAA3q2-7wAAAA"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-listussdmenuversions"></a>
+#### A menu app's versions
+
+```
+GET /v1/ussd/tenants/{tenantId}/apps/{appId}/versions
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `listUssdMenuVersions`
+
+Newest first, the draft (if any) included. Needs ussd:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `appId` | path | yes | string | The app's uap_ ID. |
+
+**Response `200`**: The versions.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `versions` | array of object | yes |  |
+| `versions[].number` | integer | yes |  |
+| `versions[].status` | string: `draft`, `published` | yes |  |
+| `versions[].current` | boolean | yes |  |
+| `versions[].menu` | object | yes | A menu's nodes by ID (a lower-case letter, then lower-case letters, digits or _; at most 200), and the one it starts at. |
+| `versions[].menu.start` | string | yes |  |
+| `versions[].menu.nodes` | object | yes |  |
+| `versions[].created_at` | string (date-time) | yes |  |
+| `versions[].published_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "versions": [
+    {
+      "number": 1,
+      "status": "published",
+      "current": true,
+      "menu": {
+        "start": "main",
+        "nodes": {
+          "main": {
+            "kind": "menu",
+            "text": "Welcome",
+            "options": [
+              {
+                "label": "Balance",
+                "next": "bye"
+              }
+            ]
+          },
+          "bye": {
+            "kind": "end",
+            "text": "Your balance is 20"
+          }
+        }
+      },
+      "created_at": "2026-12-14T08:00:00Z",
+      "published_at": "2026-12-14T08:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-getussdmenuversion"></a>
+#### One of a menu app's versions
+
+```
+GET /v1/ussd/tenants/{tenantId}/apps/{appId}/versions/{number}
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getUssdMenuVersion`
+
+Needs ussd:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `appId` | path | yes | string | The app's uap_ ID. |
+| `number` | path | yes | integer |  |
+
+**Response `200`**: The version.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes |  |
+| `status` | string: `draft`, `published` | yes |  |
+| `current` | boolean | yes |  |
+| `menu` | object | yes | A menu's nodes by ID (a lower-case letter, then lower-case letters, digits or _; at most 200), and the one it starts at. |
+| `menu.start` | string | yes |  |
+| `menu.nodes` | object | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `published_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "number": 1,
+  "status": "published",
+  "current": true,
+  "menu": {
+    "start": "main",
+    "nodes": {
+      "main": {
+        "kind": "menu",
+        "text": "Welcome",
+        "options": [
+          {
+            "label": "Balance",
+            "next": "bye"
+          }
+        ]
+      },
+      "bye": {
+        "kind": "end",
+        "text": "Your balance is 20"
+      }
+    }
+  },
+  "created_at": "2026-12-14T08:00:00Z",
+  "published_at": "2026-12-14T08:30:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-saveussdmenudraft"></a>
+#### Save a menu app's draft
+
+```
+PUT /v1/ussd/tenants/{tenantId}/apps/{appId}/draft
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `saveUssdMenuDraft`
+
+Creates the draft or replaces it: the menu given, or (from_current) a copy of the current version to edit. Saving checks the menu: every node's fields for its kind, every reference a node, URLs https and public, and every screen within one screen's length (182 GSM-7 characters, an extension character such as € counting two; 80 characters for a screen with any other character). A menu node's screen is its text and its options, numbered. A refusal (VAL-4000) names each problem's node. Checkout, survey question and reward nodes can be saved but not yet published. A menu app only (VAL-4037). Needs ussd:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `appId` | path | yes | string | The app's uap_ ID. |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `menu` | object | no | A menu's nodes by ID (a lower-case letter, then lower-case letters, digits or _; at most 200), and the one it starts at. |
+| `menu.start` | string | yes |  |
+| `menu.nodes` | object | yes |  |
+| `from_current` | boolean | no |  |
+
+Example:
+
+```json
+{
+  "menu": {
+    "start": "main",
+    "nodes": {
+      "main": {
+        "kind": "menu",
+        "text": "Welcome",
+        "options": [
+          {
+            "label": "Balance",
+            "next": "bye"
+          }
+        ]
+      },
+      "bye": {
+        "kind": "end",
+        "text": "Your balance is 20"
+      }
+    }
+  }
+}
+```
+
+**Response `200`**: The draft.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes |  |
+| `status` | string: `draft`, `published` | yes |  |
+| `current` | boolean | yes |  |
+| `menu` | object | yes | A menu's nodes by ID (a lower-case letter, then lower-case letters, digits or _; at most 200), and the one it starts at. |
+| `menu.start` | string | yes |  |
+| `menu.nodes` | object | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `published_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "number": 1,
+  "status": "draft",
+  "current": false,
+  "menu": {
+    "start": "main",
+    "nodes": {
+      "main": {
+        "kind": "menu",
+        "text": "Welcome",
+        "options": [
+          {
+            "label": "Balance",
+            "next": "bye"
+          }
+        ]
+      },
+      "bye": {
+        "kind": "end",
+        "text": "Your balance is 20"
+      }
+    }
+  },
+  "created_at": "2026-12-14T08:00:00Z",
+  "published_at": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4037` | 409 | Menu version can't change this way | The menu version can't be edited, published or rolled back now (data model §14). A published version is read-only, a version using a node that isn't available yet (checkout, survey question, reward) can't be published, and a rollback needs an earlier published version. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-publishussdmenudraft"></a>
+#### Publish a menu app's draft
+
+```
+POST /v1/ussd/tenants/{tenantId}/apps/{appId}/draft/publication
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `publishUssdMenuDraft`
+
+The draft becomes a published version, never changed again, and the current one: sessions that start from now run it, and sessions already running keep the version they started on. Publishing checks the menu again, and also that every node can be reached from the start, and that an API call node's branches lead to a menu, input or end node. Checkout, survey question and reward nodes aren't available yet (VAL-4037). With no draft, VAL-4037. Needs ussd:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `appId` | path | yes | string | The app's uap_ ID. |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The published version.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes |  |
+| `status` | string: `draft`, `published` | yes |  |
+| `current` | boolean | yes |  |
+| `menu` | object | yes | A menu's nodes by ID (a lower-case letter, then lower-case letters, digits or _; at most 200), and the one it starts at. |
+| `menu.start` | string | yes |  |
+| `menu.nodes` | object | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `published_at` | string \| null (date-time) | yes |  |
+
+```json
+{
+  "number": 1,
+  "status": "published",
+  "current": true,
+  "menu": {
+    "start": "main",
+    "nodes": {
+      "main": {
+        "kind": "menu",
+        "text": "Welcome",
+        "options": [
+          {
+            "label": "Balance",
+            "next": "bye"
+          }
+        ]
+      },
+      "bye": {
+        "kind": "end",
+        "text": "Your balance is 20"
+      }
+    }
+  },
+  "created_at": "2026-12-14T08:00:00Z",
+  "published_at": "2026-12-14T08:30:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4037` | 409 | Menu version can't change this way | The menu version can't be edited, published or rolled back now (data model §14). A published version is read-only, a version using a node that isn't available yet (checkout, survey question, reward) can't be published, and a rollback needs an earlier published version. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-rollbackussdmenu"></a>
+#### Roll a menu app back to its previous version
+
+```
+POST /v1/ussd/tenants/{tenantId}/apps/{appId}/rollback
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `rollBackUssdMenu`
+
+The published version before the current one becomes current; again, the one before that. Sessions that start from now run it; sessions already running keep theirs. With no earlier published version, VAL-4037. Needs ussd:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `appId` | path | yes | string | The app's uap_ ID. |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The app, its current version the earlier one.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `environment` | string: `live`, `sandbox` | yes |  |
+| `name` | string | yes |  |
+| `mode` | string: `menu`, `external`, `callback` | yes |  |
+| `url` | string \| null | yes |  |
+| `failover_url` | string \| null | yes |  |
+| `default_message` | string | yes |  |
+| `unavailable_message` | string \| null | yes |  |
+| `current_version` | integer \| null | yes | The published version new sessions run (a menu app), or none. |
+| `created_at` | string (date-time) | yes |  |
+| `updated_at` | string (date-time) | yes |  |
+
+```json
+{
+  "id": "uap_0193b1d2-4e5f-7a60-8b71-c2d3e4f5a801",
+  "environment": "sandbox",
+  "name": "Balance enquiry",
+  "mode": "menu",
+  "url": null,
+  "failover_url": null,
+  "default_message": "Sorry, please try again later.",
+  "unavailable_message": null,
+  "current_version": 1,
+  "created_at": "2026-12-14T08:00:00Z",
+  "updated_at": "2026-12-14T10:00:00Z"
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4037` | 409 | Menu version can't change this way | The menu version can't be edited, published or rolled back now (data model §14). A published version is read-only, a version using a node that isn't available yet (checkout, survey question, reward) can't be published, and a rollback needs an earlier published version. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-getussdstatus"></a>
+#### The account's USSD status, for its setup and banner
+
+```
+GET /v1/ussd/tenants/{tenantId}/status
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `getUssdStatus`
+
+Each live session is charged the network's per-session rate from the account's USSD token wallet, held when it starts and captured once when it ends; a wallet that can't cover a session ends it at once with the app's unavailable message. This is the wallet's state for the dashboard's banner: its alert (none; low_balance once its tokens fall below its level, N days of the last 7 complete days' average use; empty once a session was refused), its tokens and level, the average, and whether a USSD auto-buy rule is on (set one with the ledger's auto-buy rules). The same alerts go out as wallet.low_balance and wallet.empty. Needs ussd:read.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+
+**Response `200`**: The status.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `alert` | string: `none`, `low_balance`, `empty` | yes |  |
+| `tokens_available` | string | yes | The USSD wallet's tokens beyond those held, a decimal. |
+| `low_balance_level` | string | no | The wallet's low-balance level, a decimal; absent when none is set (no use in the last 7 days). |
+| `daily_average_tokens` | string | yes | The last 7 complete days' average tokens a day, a decimal. |
+| `low_balance_days` | integer | yes | How many days of that average the level is. |
+| `auto_buy` | boolean | yes | Whether a USSD auto-buy rule is on; the setup offers one when it isn't. |
+
+```json
+{
+  "alert": "low_balance",
+  "tokens_available": "12.5",
+  "low_balance_level": "30",
+  "daily_average_tokens": "10",
+  "low_balance_days": 3,
+  "auto_buy": false
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-startussdsimulation"></a>
+#### Start a session on the handset simulator
+
+```
+POST /v1/ussd/tenants/{tenantId}/simulator/sessions
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `startUssdSimulation`
+
+Dials a sandbox code (code) or opens an app (app_id) as a handset would, and answers its first screen. Every simulator session is a sandbox session and is never charged. A sandbox app runs for real: its URLs are called with exactly what the USSD gateway would send. A live menu app can be previewed (a dashboard user only): no URL is ever called; at an api_call node the screen lists its branches and your input picks one (choices); a forward node, and a checkout, survey or reward node, ends on a placeholder screen; a preview leaves no record. A menu app runs its published version, or its current draft (version draft); every answer says which ran. The number must be one of the country's reserved test numbers (KE +254700000001 to +254700000099; VAL-4029). Limits per account: sessions a day (KE 200, previews included; LIM-4507) and steps a minute (KE 60; RATE-4290 with Retry-After). A live API client is refused (AUTH-4016). Needs ussd:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `code` | string | no | A sandbox code to dial, e.g. *999*12#. Give this or app_id. |
+| `app_id` | string | no | An app to open without a code (uap_...). A live app is a preview (menu apps only). |
+| `version` | string: `published`, `draft` | no | For a menu app, which version runs. |
+| `phone_number` | string | no | A reserved test number. |
+| `network` | string | no | One of the country's USSD networks (KE AIRTEL_KE, SAFARICOM, TELKOM_KE); the first of them in that order if left out. |
+
+Example:
+
+```json
+{
+  "code": "*999*12#",
+  "phone_number": "+254700000001",
+  "network": "SAFARICOM"
+}
+```
+
+**Response `201`**: The session's first screen.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `session_id` | string | yes |  |
+| `screen` | string | yes |  |
+| `continue` | boolean | yes | Whether the session waits for input. |
+| `version` | string \| null | no | "draft" or "published vN" for a menu app; null otherwise. |
+| `preview` | boolean | yes | A live menu previewed, calling no URL and leaving no record. |
+| `ended_reason` | string \| null | no | Why the session ended (app_end, user_cancel, app_failed, unavailable, timeout ...); null while it runs. |
+| `choices` | array of object \| null | no | At a preview's api_call node, the inputs that pick each branch. |
+| `choices[].input` | string | yes |  |
+| `choices[].branch` | string | yes | The api_call's branch this input takes, or on_error. |
+
+```json
+{
+  "session_id": "usim_0193b1d2-4e5f-7a60-8b71-c2d3e4f5ab01",
+  "screen": "Welcome\n1. Balance\n2. Pay",
+  "continue": true,
+  "version": "published v2",
+  "preview": false,
+  "ended_reason": null,
+  "choices": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4029` | 422 | Sandbox number not reserved | A sandbox credential sends only to the country's reserved test numbers (KE +254700000001 to +254700000099; packs/<cc>/sandbox.yaml), each of which scripts an outcome (task 7.13). |
+| `LIM-4507` | 429 | Daily simulator sessions reached | The account has started as many USSD simulator sessions today as its country allows (KE 200 a day, previews of live menus included). |
+| `RATE-4290` | 429 | Rate limit exceeded | This credential has made more requests than its configured rate limit allows in the current window. |
+| `AUTH-4016` | 403 | Credential environment mismatch | A sandbox credential's token was used to call a route that only live credentials may reach. |
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-sendussdsimulationinput"></a>
+#### Answer the simulator's screen
+
+```
+POST /v1/ussd/tenants/{tenantId}/simulator/sessions/{simulationId}/input
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `sendUssdSimulationInput`
+
+What the user types on the handset; the next screen. At a preview's api_call node, one of the choices' inputs. A session that has ended answers its last screen again. Counted against the steps a minute. Needs ussd:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `simulationId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Request body** (`application/json`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `text` | string | yes |  |
+
+Example:
+
+```json
+{
+  "text": "1"
+}
+```
+
+**Response `200`**: The next screen.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `session_id` | string | yes |  |
+| `screen` | string | yes |  |
+| `continue` | boolean | yes | Whether the session waits for input. |
+| `version` | string \| null | no | "draft" or "published vN" for a menu app; null otherwise. |
+| `preview` | boolean | yes | A live menu previewed, calling no URL and leaving no record. |
+| `ended_reason` | string \| null | no | Why the session ended (app_end, user_cancel, app_failed, unavailable, timeout ...); null while it runs. |
+| `choices` | array of object \| null | no | At a preview's api_call node, the inputs that pick each branch. |
+| `choices[].input` | string | yes |  |
+| `choices[].branch` | string | yes | The api_call's branch this input takes, or on_error. |
+
+```json
+{
+  "session_id": "usim_0193b1d2-4e5f-7a60-8b71-c2d3e4f5ab01",
+  "screen": "Your balance is KES 120.00",
+  "continue": false,
+  "version": "published v2",
+  "preview": false,
+  "ended_reason": "app_end",
+  "choices": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-cancelussdsimulation"></a>
+#### Cancel the simulator's session, as the user would
+
+```
+POST /v1/ussd/tenants/{tenantId}/simulator/sessions/{simulationId}/cancel
+```
+
+**Auth:** session token (`Authorization: Bearer <session_token>`)  
+**Operation ID:** `cancelUssdSimulation`
+
+Ends the session as if the user pressed cancel on the handset. Cancelling one that has ended answers it as it ended. Needs ussd:manage.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `tenantId` | path | yes | string |  |
+| `simulationId` | path | yes | string |  |
+| `Idempotency-Key` | header | yes | string | A fresh unique value (e.g. a UUID) per action; reuse it only to retry the same request. |
+
+**Response `200`**: The session, ended.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `session_id` | string | yes |  |
+| `screen` | string | yes |  |
+| `continue` | boolean | yes | Whether the session waits for input. |
+| `version` | string \| null | no | "draft" or "published vN" for a menu app; null otherwise. |
+| `preview` | boolean | yes | A live menu previewed, calling no URL and leaving no record. |
+| `ended_reason` | string \| null | no | Why the session ended (app_end, user_cancel, app_failed, unavailable, timeout ...); null while it runs. |
+| `choices` | array of object \| null | no | At a preview's api_call node, the inputs that pick each branch. |
+| `choices[].input` | string | yes |  |
+| `choices[].branch` | string | yes | The api_call's branch this input takes, or on_error. |
+
+```json
+{
+  "session_id": "usim_0193b1d2-4e5f-7a60-8b71-c2d3e4f5ab01",
+  "screen": "",
+  "continue": false,
+  "version": "published v2",
+  "preview": false,
+  "ended_reason": "user_cancel",
+  "choices": null
+}
+```
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4010` | 401 | Invalid or missing credentials | The request's bearer token or API credentials are missing, expired, or don't match any account. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+| `VAL-4001` | 409 | Idempotency key reused with a different request body | The Idempotency-Key header matches an earlier request whose body hashes differently. |
+
+
+<a id="op-receivegatewaystep"></a>
+#### Receive a USSD gateway's step (gateways only)
+
+```
+POST /v1/ussd/gateway/{gateway}
+```
+
+**Auth:** none  
+**Operation ID:** `receiveGatewayStep`
+
+Called by a USSD gateway, not by clients, so it carries no session and no Idempotency-Key. The gateway authenticates with its shared secret in the X-Vaspro-Gateway-Token header and/or by its source address, as configured for it; otherwise AUTH-4013 and nothing happens. The body is the gateway's own format. A step is answered with the next screen (`CON ...`) or the last one (`END ...`); an end notice with an empty 200. A repeated step gets the same answer. A network the country's pack doesn't map is answered `END` with the unavailable message, never an error.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `gateway` | path | yes | string | The gateway's name in the country's pack (`vaspro`). |
+
+**Request body** (`application/x-www-form-urlencoded`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `sessionId` | string | no |  |
+| `serviceCode` | string | no |  |
+| `phoneNumber` | string | no |  |
+| `networkCode` | string | no |  |
+| `text` | string | no |  |
+| `status` | string | no |  |
+
+Example:
+
+```
+sessionId=0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f&serviceCode=string&phoneNumber=+254700000000&networkCode=string&text=string&status=string
+```
+
+**Response `200`**: The screen for the step (`CON` continues, `END` ends), or empty for an end notice.
+
+Body: the raw file (`text/plain`).
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `AUTH-4013` | 401 | HMAC signature invalid or request expired | The request's X-Signature doesn't match its method, path, body and timestamp; the timestamp is outside the 5-minute validity window; or the nonce has already been used. Deliberately not distinguished in the response. |
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+<a id="op-receivegatewaystepwithtoken"></a>
+#### Receive a USSD gateway's step, its secret in the path (gateways only)
+
+```
+POST /v1/ussd/gateway/{gateway}/{token}
+```
+
+**Auth:** none  
+**Operation ID:** `receiveGatewayStepWithToken`
+
+The same as receiveGatewayStep, for a gateway that can be given a URL but can't send headers: its shared secret is the path's last segment. If it also sends the header, both must be valid.
+
+**Parameters**
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `gateway` | path | yes | string | The gateway's name in the country's pack (`vaspro`). |
+| `token` | path | yes | string |  |
+
+**Request body** (`application/x-www-form-urlencoded`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `sessionId` | string | no |  |
+| `serviceCode` | string | no |  |
+| `phoneNumber` | string | no |  |
+| `networkCode` | string | no |  |
+| `text` | string | no |  |
+| `status` | string | no |  |
+
+Example:
+
+```
+sessionId=0192f3e4-5b6c-7d8e-9f00-0a1b2c3d4e5f&serviceCode=string&phoneNumber=+254700000000&networkCode=string&text=string&status=string
+```
+
+**Response `200`**: The screen for the step (`CON` continues, `END` ends), or empty for an end notice.
+
+Body: the raw file (`text/plain`).
+
+**Errors**
+
+| Code | HTTP | Meaning | When |
+|---|---|---|---|
+| `VAL-4003` | 404 | Resource not found | The referenced resource doesn't exist, or doesn't belong to the caller. Deliberately not distinguished in the response. |
+| `VAL-4000` | 400 | Request failed validation | One or more fields in the request body don't satisfy the API's rules. |
+
+
+---
+
 ## Gateway API
 
 ### Other
@@ -15768,6 +22494,9 @@ Every code the platform defines. Codes from families that aren't live yet (messa
 | `VAL-4032` | 409 | Subscription can't change this way | The subscription is already cancelled, already paused or not paused, or is a plan, which can't be paused. | Read the subscription's status. Cancel a plan you no longer want; pause and resume only recurring top-ups. |
 | `VAL-4033` | 409 | Asset isn't due for suspension | The asset isn't in the due-for-suspension queue. It was suspended or dismissed already, its invoice was paid or voided, or it was released. | Read the queue again; only an asset listed there can be suspended or dismissed. |
 | `VAL-4034` | 409 | More than is left to credit | A credit note line credits nothing, or more of an invoice line than its issued and pending credit notes have left. | Read the invoice's credit notes and credit at most what's left of each line. |
+| `VAL-4035` | 409 | Application can't change this way | The step isn't open to this application now. It isn't a draft any more, a network is already past this step or ended, the step isn't part of this kind of application (a sender ID has no options to choose), or it's staff's or the system's step to take. | Read the application and each network's state; a draft can be edited and submitted, and anything before payment withdrawn. To change an ended application, apply again. |
+| `VAL-4036` | 409 | USSD code not available | The USSD code, shared channel or extension range can't be taken. Another account holds it, it's reserved for its owner from v3, it was released, the country's self-service isn't open yet, or its monthly fee isn't set. | List the free channels and ranges and pick another, or apply for a dedicated code. A reserved code is kept for the account that had it in v3. |
+| `VAL-4037` | 409 | Menu version can't change this way | The menu version can't be edited, published or rolled back now. A published version is read-only, a version using a node that isn't available yet (checkout, survey question, reward) can't be published, and a rollback needs an earlier published version. | Copy the published version into a new draft to change it; remove the unavailable nodes before publishing; publish a version before rolling back to it. |
 | `BAL-4001` | 402 | Insufficient balance | The wallet's available money doesn't cover the request (a token purchase from the main wallet, or a money hold). | Top up the wallet, or reduce the request. |
 | `BAL-4002` | 402 | No tokens left for this service | The service's token wallet doesn't have enough tokens left (beyond those already held) for this request. | Buy tokens for the service, or turn on auto-buy. |
 | `BAL-4003` | 409 | Hold can't change this way | The hold was already captured, released or expired, or the capture is larger than the hold. | Read the hold's status; capture at most its amount, and only while it's active. |
@@ -15793,6 +22522,7 @@ Every code the platform defines. Codes from families that aren't live yet (messa
 | `LIM-4504` | 429 | Daily token spend limit reached | The client's own daily limit on tokens spent has been reached. | Wait for the limit to reset, or raise it in the dashboard. |
 | `LIM-4505` | 429 | Monthly token spend limit reached | The client's own monthly limit on tokens spent has been reached. | Wait for the next month, or raise the limit in the dashboard. |
 | `LIM-4506` | 429 | Tier limit reached | The account has reached VASPRO's cap for its verification tier (for example 500 SMS a day on Starter in Kenya). | Wait for the period to reset, or complete business verification to move to a higher tier. |
+| `LIM-4507` | 429 | Daily simulator sessions reached | The account has started as many USSD simulator sessions today as its country allows (KE 200 a day, previews of live menus included). | Wait for the next day in the account's country, or test on a live code. |
 | `PAY-6501` | 422 | Recipient wallet not registered | The destination mobile money account isn't registered with the rail for this payout. | Confirm the recipient's number and that they're registered for this rail. |
 | `PAY-6502` | 504 | Rail timed out, status being checked | The payment rail didn't answer in time, so the outcome isn't known yet. | Don't resend. VASPRO asks the rail for the outcome and updates the payment; check its status. |
 | `PAY-6503` | 422 | Cancelled by the payer | The payer cancelled the payment prompt on their phone. | Start a new payment if the payer wants to try again. |

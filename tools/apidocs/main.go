@@ -20,6 +20,8 @@ var specs = []specFile{
 	{Path: "docs/api/contacts.yaml", Title: "Contacts API"},
 	{Path: "docs/api/messaging.yaml", Title: "Messaging API"},
 	{Path: "docs/api/billing.yaml", Title: "Billing API"},
+	{Path: "docs/api/applications.yaml", Title: "Applications API"},
+	{Path: "docs/api/ussd.yaml", Title: "USSD API"},
 	{Path: "docs/api/gateway.yaml", Title: "Gateway API"},
 }
 

@@ -204,6 +204,8 @@ services:
       BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}
       APPLICATIONS_OWNER_PASSWORD: ${APPLICATIONS_OWNER_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}
       APPLICATIONS_DB_PASSWORD: ${APPLICATIONS_DB_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}
+      USSD_OWNER_PASSWORD: ${USSD_OWNER_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}
+      USSD_DB_PASSWORD: ${USSD_DB_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}
       CLICKHOUSE_URL: clickhouse://${CLICKHOUSE_USER:-vaspro}:${CLICKHOUSE_PASSWORD:-vaspro}@clickhouse:9000/${CLICKHOUSE_DB:-vaspro}
     depends_on:
       postgres: { condition: service_healthy }
@@ -432,6 +434,9 @@ services:
       BILLING_PACKS_DIR: ${BILLING_PACKS_DIR:-packs}
       # Pay now links come back through the gateway's public URL.
       BILLING_PAY_BASE_URL: ${BILLING_PAY_BASE_URL:-${PAYMENTS_CALLBACK_BASE_URL:?set it to https://<API_DOMAIN> in deploy/compose/.env}}
+      # Wallet alerts' top-up link (Phase 11). https only; the dashboard isn't
+      # served here, so it defaults to the API's URL (the emails go to Mailpit).
+      BILLING_DASHBOARD_URL: ${BILLING_DASHBOARD_URL:-${PAYMENTS_CALLBACK_BASE_URL:?set it to https://<API_DOMAIN> in deploy/compose/.env}}
       BILLING_SMTP_ADDR: ${BILLING_SMTP_ADDR:-mailpit:1025}
       BILLING_EMAIL_FROM: ${BILLING_EMAIL_FROM:-billing@vaspro.io}
       BILLING_SELLER_NAME: ${BILLING_SELLER_NAME:-VASPRO}
@@ -444,8 +449,8 @@ services:
       BILLING_OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-vaspro-local-secret}
       BILLING_OBJECT_STORAGE_BUCKET: ${BILLING_OBJECT_STORAGE_BUCKET:-billing-documents}
       BILLING_DOCUMENTS_KMS_KEY: ${BILLING_DOCUMENTS_KMS_KEY:?run deploy/compose/dev-secrets.sh --add-missing}
-      # USSD's stream doesn't exist until Phase 11 (applications' does
-      # from Phase 10); billing retries it, once a minute here rather than every 5s.
+      # A producer's stream that doesn't exist yet is retried, once a minute
+      # here rather than every 5s.
       BILLING_STREAM_RETRY: ${BILLING_STREAM_RETRY:-1m}
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8088/readyz || exit 1"]
@@ -486,6 +491,37 @@ services:
       accounts: { condition: service_healthy }
       billing: { condition: service_healthy }
 
+  ussd:
+    <<: *service
+    image: vaspro-dev/ussd
+    build: { context: ../.., dockerfile: deploy/docker/ussd.Dockerfile }
+    environment:
+      USSD_DATABASE_URL: postgres://ussd_app:${USSD_DB_PASSWORD:?run deploy/compose/dev-secrets.sh --add-missing}@postgres:5432/${POSTGRES_DB:-vaspro}?sslmode=disable&search_path=ussd,public
+      USSD_HTTP_ADDR: ${USSD_HTTP_ADDR:-:8090}
+      USSD_NATS_URL: ${USSD_NATS_URL:-nats://nats:4222}
+      USSD_REDIS_URL: ${USSD_REDIS_URL:-redis://redis:6379/4}
+      USSD_ACCOUNTS_GRPC_ADDR: ${USSD_ACCOUNTS_GRPC_ADDR:-accounts:9091}
+      USSD_BILLING_GRPC_ADDR: ${USSD_BILLING_GRPC_ADDR:-billing:9095}
+      USSD_LEDGER_GRPC_ADDR: ${USSD_LEDGER_GRPC_ADDR:-ledger:9092}
+      USSD_PACKS_DIR: ${USSD_PACKS_DIR:-packs}
+      USSD_NUMBER_HASH_KEY: ${USSD_NUMBER_HASH_KEY:?run deploy/compose/dev-secrets.sh --add-missing}
+      USSD_SECRETS_KMS_KEY: ${USSD_SECRETS_KMS_KEY:?run deploy/compose/dev-secrets.sh --add-missing}
+      # The VASPRO USSD gateway's shared secret (no real gateway calls the
+      # dev environment; testers use the simulator).
+      USSD_GATEWAY_VASPRO_SECRETS: ${USSD_GATEWAY_VASPRO_SECRETS:?run deploy/compose/dev-secrets.sh --add-missing}
+      USSD_ALLOW_INSECURE_URLS: ${USSD_ALLOW_INSECURE_URLS:-false}
+      USSD_STREAM_RETRY: ${USSD_STREAM_RETRY:-1m}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8090/readyz || exit 1"]
+      <<: *readyz-timing
+    depends_on:
+      db-setup: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      nats: { condition: service_healthy }
+      accounts: { condition: service_healthy }
+      ledger: { condition: service_healthy }
+      billing: { condition: service_healthy }
+
   gateway:
     <<: *service
     image: vaspro-dev/gateway
@@ -502,6 +538,7 @@ services:
       GATEWAY_MESSAGING_BASE_URL: ${GATEWAY_MESSAGING_BASE_URL:-http://messaging:8087}
       GATEWAY_BILLING_BASE_URL: ${GATEWAY_BILLING_BASE_URL:-http://billing:8088}
       GATEWAY_APPLICATIONS_BASE_URL: ${GATEWAY_APPLICATIONS_BASE_URL:-http://applications:8089}
+      GATEWAY_USSD_BASE_URL: ${GATEWAY_USSD_BASE_URL:-http://ussd:8090}
       GATEWAY_NATS_URL: ${GATEWAY_NATS_URL:-nats://nats:4222}
       GATEWAY_REDIS_URL: ${GATEWAY_REDIS_URL:-redis://redis:6379/1}
       # The .env keeps its name from before Phase 8; the gateway reads it as GATEWAY_CORS_ORIGINS.
@@ -524,6 +561,7 @@ services:
       messaging: { condition: service_healthy }
       billing: { condition: service_healthy }
       applications: { condition: service_healthy }
+      ussd: { condition: service_healthy }
 
   # --- Fakes and tools -------------------------------------------------------
 

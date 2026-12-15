@@ -223,3 +223,12 @@ For testers and the frontend team, at your request. It's on branch `ops/dev-envi
   - **checked here:** the compose file validates; the whole stack built and came up healthy under a throwaway project and env file (billing and Gotenberg among 19 services, `db-setup` applying billing's migration); the gateway answers `/v1/billing/...` with 401 AUTH-4010 without a session; billing's log shows only the expected eTIMS and stream warnings. Torn down after;
   - **the merge's one conflict:** the Makefile's `.PHONY` (main's `check-fast` and this branch's `dev-*` targets); `docs/api/API.md` now includes the Billing API (`tools/apidocs`);
   - **on the server:** `git pull`, `deploy/compose/dev-secrets.sh --add-missing`, `make dev-up`.
+- **USSD on the dev environment** (15 Dec, `main` at `68b4344` merged in, Phase 11; PRs #14 and #15 with it):
+  - **the stack:** ussd (`deploy/docker/ussd.Dockerfile`, `ussd:8090` HTTP, not published), Redis database 4; `db-setup` creates `ussd_owner` and `ussd_app`, migrates ussd and grants `ussd_service`; the gateway routes `/v1/ussd` (`GATEWAY_USSD_BASE_URL`); `dev-secrets.sh --add-missing` adds the database passwords, `USSD_NUMBER_HASH_KEY`, `USSD_SECRETS_KMS_KEY` (32-byte keys) and `USSD_GATEWAY_VASPRO_SECRETS` (hex); `USSD_ALLOW_INSECURE_URLS` stays false unless set;
+  - **billing's new required `BILLING_DASHBOARD_URL`** (wallet alerts' top-up link, https only): defaults to `PAYMENTS_CALLBACK_BASE_URL` here, the dashboard not being served;
+  - **every dev image builds with Go 1.26.12** (#15's security fix; they were on 1.26.11, which a `go 1.26.12` module would have had to download a toolchain for);
+  - **`docs/api/API.md`** now includes the Applications and USSD APIs (`tools/apidocs`), and the ledger's Phase 11 changes;
+  - **the merge:** no conflicts (Makefile, STATUS and `gateway.go` combined cleanly);
+  - **checked here:** `go build`; `tools/apidocs`' tests; `gen-check`; `docker compose config` with a `.env` made by `dev-secrets.sh` from the new `env.example` (ussd's 13 settings filled, every required setting set); the ussd image builds and starts as far as its settings. **Not checked here:** the whole stack up (the server's `make dev-up` is the check);
+  - **on the server:** `git pull`, `deploy/compose/dev-secrets.sh --add-missing`, `make dev-up` (`db-setup` adds the ussd schema); nginx needs nothing.
+

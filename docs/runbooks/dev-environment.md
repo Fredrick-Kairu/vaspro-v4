@@ -1,6 +1,6 @@
 # Dev environment
 
-A shared environment where testers exercise the APIs and the frontend team builds against them. It runs what's built so far: **identity**, **accounts**, the **ledger**, **payments**, **webhooks**, **contacts**, **messaging**, **billing** and **applications** behind the **gateway**, with a fake KYC vendor, ClickHouse for webhooks' reports and an empty RabbitMQ standing in for the SMS engine's broker, on a private Docker network.
+A shared environment where testers exercise the APIs and the frontend team builds against them. It runs what's built so far: **identity**, **accounts**, the **ledger**, **payments**, **webhooks**, **contacts**, **messaging**, **billing**, **applications** and **ussd** behind the **gateway**, with a fake KYC vendor, ClickHouse for webhooks' reports and an empty RabbitMQ standing in for the SMS engine's broker, on a private Docker network.
 
 Only three ports are published, all on the host's loopback:
 
@@ -156,6 +156,7 @@ Nothing else is published. Everything else is reachable only on the `vaspro-dev`
 | messaging | `messaging:8087` HTTP | SMS sends, campaigns, the timeline, delivery reports (`/v1/messaging/dlr/`) |
 | billing | `billing:8088` HTTP, `billing:9095` gRPC | Billing profiles, plans, subscriptions, invoices, credit notes, dunning; Pay now links (payments asks it over gRPC) |
 | applications | `applications:8089` HTTP | Sender IDs, shortcodes and USSD codes: the client's wizard, staff's console APIs, notifications |
+| ussd | `ussd:8090` HTTP | USSD apps and menus, codes, the handset simulator, the USSD gateway's route; per-session charging from the USSD token wallet |
 | gotenberg | `gotenberg:3000` | Renders billing's invoice PDFs |
 | rabbitmq | `rabbitmq:5672` | Messaging's broker stand-in; none of the engine's exchanges (see "Messaging") |
 | clickhouse | `clickhouse:9000` | Every event, for webhooks' reports |
@@ -190,14 +191,14 @@ Compose enforces it with `depends_on`:
 
 1. postgres, redis, nats, rabbitmq, object-storage, clamav, clickhouse, mailpit and gotenberg become healthy;
 2. `db-setup` runs once and must exit 0;
-3. identity, accounts, ledger, payments, webhooks, contacts and messaging start; each waits for its own infrastructure and reports ready; billing starts once identity, accounts and the ledger are ready; applications once identity, accounts and billing are;
-4. the gateway starts once all nine are ready, and the kyc-vendor starts alongside it.
+3. identity, accounts, ledger, payments, webhooks, contacts and messaging start; each waits for its own infrastructure and reports ready; billing starts once identity, accounts and the ledger are ready; applications once identity, accounts and billing are; ussd once accounts, the ledger and billing are;
+4. the gateway starts once all ten are ready, and the kyc-vendor starts alongside it.
 
 Identity and accounts dial each other's gRPC lazily, so neither waits for the other; payments, webhooks, contacts and messaging dial theirs lazily too, and so does accounts' go-live checklist (the ledger and webhooks). Webhooks waits for each service's event stream to exist, retrying, so start order doesn't matter there. The host's nginx is independent and only needs the two loopback ports.
 
 ## Database
 
-`db-setup` runs as the PostgreSQL superuser and can be run again safely. For each of `identity`, `accounts`, `ledger`, `payments`, `webhooks`, `contacts`, `messaging`, `billing` and `applications`, it creates:
+`db-setup` runs as the PostgreSQL superuser and can be run again safely. For each of `identity`, `accounts`, `ledger`, `payments`, `webhooks`, `contacts`, `messaging`, `billing`, `applications` and `ussd`, it creates:
 
 - `<svc>_owner`: runs the goose migrations, so it owns the schema and its tables. It has `CREATEROLE`, because the migrations create their own narrow roles, and `BYPASSRLS`, because migrations seed rows no tenant may write (accounts' built-in roles). Nothing else connects as it.
 - `<svc>_app`: the service's login role. It owns nothing, so row-level security and the ledger's grants bind it.
@@ -400,6 +401,17 @@ Applications (Phase 10) is under `/v1/applications/` for clients (a dashboard se
 - **Sandbox applications** move through every state on their own in seconds, with no invoice.
 - **Emails** (status changes a client must act on) go to Mailpit, from `APPLICATIONS_EMAIL_FROM`; their links open `APPLICATIONS_DASHBOARD_URL` (`http://localhost:5173` unless set).
 - **Operator batches'** CSV columns are a placeholder until ops give each operator's format.
+
+## USSD (Phase 11)
+
+USSD is under `/v1/ussd/tenants/` for clients (a dashboard session or an API client with `ussd:read`/`ussd:manage`). No real USSD gateway calls the dev environment, so **testers use the handset simulator**:
+
+- **Build:** create an app (`menu`, `external` or `callback`), save and publish a menu, claim a sandbox channel on `*999*<ext>#` and point it at the app.
+- **Test:** `POST /v1/ussd/tenants/{t}/simulator/sessions` (`code` or `app_id`, `version` draft or published), then `.../input` and `.../cancel`. Sandbox sessions are never charged; a live menu app is previewed (no URL called, nothing recorded). Limits: 200 sessions a day and 60 steps a minute per account (KE's pack).
+- **Your own URL** (an external or callback app, a menu's `api_call` or `forward`) must be https and public: the SSRF guard applies. `USSD_ALLOW_INSECURE_URLS=true` in `.env` lets testers use plain http or a private address, for this environment only.
+- **Live codes:** KE's live parent codes and fees aren't set (ops and finance), so live channels can't be claimed; live sessions would be charged per session from the USSD token wallet (`GET /v1/ussd/tenants/{t}/status`).
+- **Wallet alerts** (`wallet.low_balance`, `wallet.empty`) are emailed to Mailpit by billing, with a top-up link to `BILLING_DASHBOARD_URL` (the API's URL here: the dashboard isn't served).
+- **The gateway's route** (`/v1/ussd/gateway/vaspro`) authenticates the gateway with `USSD_GATEWAY_VASPRO_SECRETS`; nothing calls it here.
 
 ## The developer portal's APIs (Phase 8)
 

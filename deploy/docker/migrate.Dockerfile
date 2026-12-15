@@ -1,7 +1,7 @@
 # migrate: the dev environment's one-shot database set-up
 # (deploy/compose/db-setup.sh): roles, goose migrations, grants.
 #   docker build -f deploy/docker/migrate.Dockerfile .
-FROM golang:1.26.11-alpine AS build
+FROM golang:1.26.12-alpine AS build
 # goose's version matches go.mod's; the tags leave out drivers we don't
 # use (PostgreSQL for the services, ClickHouse for webhooks' events).
 RUN CGO_ENABLED=0 go install -trimpath -ldflags="-s -w" \
