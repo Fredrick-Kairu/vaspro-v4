@@ -225,6 +225,9 @@ services:
       IDENTITY_ACCOUNTS_GRPC_ADDR: ${IDENTITY_ACCOUNTS_GRPC_ADDR:-accounts:9091}
       IDENTITY_SMTP_ADDR: ${IDENTITY_SMTP_ADDR:-mailpit:1025}
       IDENTITY_EMAIL_FROM: ${IDENTITY_EMAIL_FROM:-no-reply@vaspro.io}
+      IDENTITY_SMTP_TLS: ${IDENTITY_SMTP_TLS:-none}
+      IDENTITY_SMTP_USERNAME: ${IDENTITY_SMTP_USERNAME:-}
+      IDENTITY_SMTP_PASSWORD: ${IDENTITY_SMTP_PASSWORD:-}
       IDENTITY_TOTP_KMS_KEY: ${IDENTITY_TOTP_KMS_KEY:?run deploy/compose/dev-secrets.sh}
       IDENTITY_SIGNING_KEYS_KMS_KEY: ${IDENTITY_SIGNING_KEYS_KMS_KEY:?run deploy/compose/dev-secrets.sh}
       IDENTITY_CHALLENGE_SIGNING_KEY: ${IDENTITY_CHALLENGE_SIGNING_KEY:?run deploy/compose/dev-secrets.sh}
@@ -403,11 +406,13 @@ services:
       MESSAGING_LEDGER_GRPC_ADDR: ${MESSAGING_LEDGER_GRPC_ADDR:-ledger:9092}
       MESSAGING_IDENTITY_GRPC_ADDR: ${MESSAGING_IDENTITY_GRPC_ADDR:-identity:9090}
       MESSAGING_PACKS_DIR: ${MESSAGING_PACKS_DIR:-packs}
-      # The dev broker unless .env names another (never v3 production's).
+      # The dev broker unless .env names another. The production engine's
+      # only with MESSAGING_ENGINE_ALLOWLIST set (CLAUDE.md, 15 Dec 2026).
       MESSAGING_ENGINE_AMQP_URL: ${MESSAGING_ENGINE_AMQP_URL:-amqp://${RABBITMQ_USER:-vaspro}:${RABBITMQ_PASSWORD:-vaspro}@rabbitmq:5672/}
       # Delivery reports come back through the gateway's public URL.
       MESSAGING_PUBLIC_BASE_URL: ${MESSAGING_PUBLIC_BASE_URL:-${PAYMENTS_CALLBACK_BASE_URL:?set it to https://<API_DOMAIN> in deploy/compose/.env}}
       MESSAGING_DLR_SOURCE_CIDRS: ${MESSAGING_DLR_SOURCE_CIDRS:-}
+      MESSAGING_ENGINE_ALLOWLIST: ${MESSAGING_ENGINE_ALLOWLIST:-}
       MESSAGING_RECIPIENT_HASH_KEY: ${MESSAGING_RECIPIENT_HASH_KEY:?run deploy/compose/dev-secrets.sh --add-missing}
       MESSAGING_DLR_TOKEN_KEY: ${MESSAGING_DLR_TOKEN_KEY:?run deploy/compose/dev-secrets.sh --add-missing}
     healthcheck:
@@ -439,6 +444,9 @@ services:
       BILLING_DASHBOARD_URL: ${BILLING_DASHBOARD_URL:-${PAYMENTS_CALLBACK_BASE_URL:?set it to https://<API_DOMAIN> in deploy/compose/.env}}
       BILLING_SMTP_ADDR: ${BILLING_SMTP_ADDR:-mailpit:1025}
       BILLING_EMAIL_FROM: ${BILLING_EMAIL_FROM:-billing@vaspro.io}
+      BILLING_SMTP_TLS: ${BILLING_SMTP_TLS:-none}
+      BILLING_SMTP_USERNAME: ${BILLING_SMTP_USERNAME:-}
+      BILLING_SMTP_PASSWORD: ${BILLING_SMTP_PASSWORD:-}
       BILLING_SELLER_NAME: ${BILLING_SELLER_NAME:-VASPRO}
       # KRA's eTIMS sandbox: empty until its credentials exist (env.example).
       BILLING_ETIMS_BASE_URL: ${BILLING_ETIMS_BASE_URL:-}
@@ -479,6 +487,9 @@ services:
       APPLICATIONS_PACKS_DIR: ${APPLICATIONS_PACKS_DIR:-packs}
       APPLICATIONS_SMTP_ADDR: ${APPLICATIONS_SMTP_ADDR:-mailpit:1025}
       APPLICATIONS_EMAIL_FROM: ${APPLICATIONS_EMAIL_FROM:-applications@vaspro.io}
+      APPLICATIONS_SMTP_TLS: ${APPLICATIONS_SMTP_TLS:-none}
+      APPLICATIONS_SMTP_USERNAME: ${APPLICATIONS_SMTP_USERNAME:-}
+      APPLICATIONS_SMTP_PASSWORD: ${APPLICATIONS_SMTP_PASSWORD:-}
       APPLICATIONS_DASHBOARD_URL: ${APPLICATIONS_DASHBOARD_URL:-http://localhost:5173}
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8089/readyz || exit 1"]

@@ -39,6 +39,7 @@ password() { openssl rand -hex 24; }  # URL-safe: they go in connection URLs
 fill() {
 	line=$1
 	case "$line" in
+	*_SMTP_PASSWORD=) ;; # a relay's own password, from its provider; empty is Mailpit
 	*_PASSWORD=) [ "${line#POSTGRES_}" = "$line" ] && line="$line$(password)" ;;
 	IDENTITY_TOTP_KMS_KEY= | IDENTITY_SIGNING_KEYS_KMS_KEY= | IDENTITY_CHALLENGE_SIGNING_KEY= | ACCOUNTS_DOCUMENTS_KMS_KEY= | ACCOUNTS_KYC_WEBHOOK_SECRET= | \
 		PAYMENTS_CREDENTIALS_KMS_KEY= | PAYMENTS_CALLBACK_SECRET= | PAYMENTS_CHECKOUT_SECRET= | PAYMENTS_CREDENTIAL_FINGERPRINT_KEY= | \

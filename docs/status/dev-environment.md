@@ -232,3 +232,9 @@ For testers and the frontend team, at your request. It's on branch `ops/dev-envi
   - **checked here:** `go build`; `tools/apidocs`' tests; `gen-check`; `docker compose config` with a `.env` made by `dev-secrets.sh` from the new `env.example` (ussd's 13 settings filled, every required setting set); the ussd image builds and starts as far as its settings. **Not checked here:** the whole stack up (the server's `make dev-up` is the check);
   - **on the server:** `git pull`, `deploy/compose/dev-secrets.sh --add-missing`, `make dev-up` (`db-setup` adds the ussd schema); nginx needs nothing.
 
+- **Real email and SMS on the dev environment** (15 Dec, your request; `ops/dev-real-providers` merged in, ahead of `main`):
+  - **the rule changed** (CLAUDE.md): the dev environment may hand SMS to the production SMS engine, only to `MESSAGING_ENGINE_ALLOWLIST`'s numbers; tests and CI never do;
+  - **the code** (`ops/dev-real-providers`, for its own PR to `main`): `internal/platform/mail` sends over plain SMTP, STARTTLS or implicit TLS with a login; identity, billing and applications use it (`*_SMTP_TLS`, `*_SMTP_USERNAME`, `*_SMTP_PASSWORD`); messaging's `MESSAGING_ENGINE_ALLOWLIST` refuses any other number before the engine;
+  - **this branch:** the new settings in `env.example` and `docker-compose.dev.yml` (empty: Mailpit and no restriction until `.env` says otherwise); `dev-secrets.sh` leaves `*_SMTP_PASSWORD` empty instead of generating one; the runbook's "Real email and SMS" says what goes in `.env`;
+  - **checked here:** `dev-secrets.sh` on the new `env.example` (SMTP passwords empty, other secrets filled); `docker compose config` with every setting filled. **Not checked here:** a real email or SMS (the server's `.env` has the credentials);
+  - **on the server:** `git pull`, `deploy/compose/dev-secrets.sh --add-missing`, the `.env` lines in the runbook's "Real email and SMS", `make dev-up`.

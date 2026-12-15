@@ -372,8 +372,43 @@ Contacts, attributes, groups, segments, consent and suppressions are under `/v1/
 SMS sends, batches, campaigns and each message's timeline are under `/v1/messaging/tenants/{tenantId}/` (a dashboard session, or an API client's token with `sms:send` or `sms:read`).
 
 - **Sandbox** (a sandbox API client, or the developer portal's explorer token) works in full: send to the reserved numbers `+254700000001`–`099`, and the simulator delivers, fails or delays each as `packs/ke/sandbox.yaml` scripts, charging the account's monthly sandbox credit ("KES (test)"). The developer site's sandbox guide has the table.
-- **Live sends** are accepted and held, but stay `accepted`: the dev RabbitMQ has none of the SMS engine's exchanges, so messaging logs `alert=sms_engine_topology_missing` every `MESSAGING_ENGINE_RETRY` and never hands off. They expire at 48 hours and their holds are released. This environment never connects to the real engine.
+- **Live sends**, by default, are accepted and held, but stay `accepted`: the dev RabbitMQ has none of the SMS engine's exchanges, so messaging logs `alert=sms_engine_topology_missing` every `MESSAGING_ENGINE_RETRY` and never hands off. They expire at 48 hours and their holds are released. To send real SMS, see "Real email and SMS" below.
 - **Delivery reports** come back to `https://<API_DOMAIN>/v1/messaging/dlr/…`. With `MESSAGING_DLR_SOURCE_CIDRS` empty, every live report is refused; sandbox reports don't use that route.
+
+## Real email and SMS
+
+Decided 15 Dec 2026 (CLAUDE.md): the dev environment may send real email through v3's mail relay and real SMS through the production SMS engine, **SMS only to the numbers on `MESSAGING_ENGINE_ALLOWLIST`**. Tests and CI never do. Every value below goes in `deploy/compose/.env` on the dev host only, never in git.
+
+**1. Get the new settings.** After pulling this branch, `deploy/compose/dev-secrets.sh --add-missing` appends `*_SMTP_TLS`, `*_SMTP_USERNAME`, `*_SMTP_PASSWORD` (identity, billing, applications) and `MESSAGING_ENGINE_ALLOWLIST`, empty (Mailpit, and no SMS restriction).
+
+**2. Email.** For each of `IDENTITY`, `BILLING` and `APPLICATIONS`, edit these lines in `.env` (v3 sends through Amazon SES in us-east-2, implicit TLS on 465; the SMTP username and password are v3's, from `app/utils/Mailer.php`'s `SendEmailWithoutAttachments`):
+
+```
+<SVC>_SMTP_ADDR=email-smtp.us-east-2.amazonaws.com:465
+<SVC>_SMTP_TLS=implicit
+<SVC>_SMTP_USERNAME=<SES SMTP username>
+<SVC>_SMTP_PASSWORD=<SES SMTP password>
+<SVC>_EMAIL_FROM=no-reply@vaspro.co
+```
+
+The From address must be one SES has verified: `no-reply@vaspro.co` is what v3 sends from. A service refuses to start on a login with `none`, or a username without a password. Mailpit stops receiving mail once these are set.
+
+**3. SMS.** Edit these in `.env`:
+
+```
+MESSAGING_ENGINE_AMQP_URL=amqp://<user>:<password>@<engine broker host>:5672/
+MESSAGING_ENGINE_ALLOWLIST=2547XXXXXXXX,2547YYYYYYYY
+MESSAGING_DLR_SOURCE_CIDRS=<the engine's report addresses>
+```
+
+- The broker is v3's `mQueue.rabbitServer` (user `rabbitUser`, password `rabbitPass`, vhost `/`). v4 only checks its exchanges and queues exist (passively) and publishes to `VASPRO_QUICK*` and `VASPRO_OUTBOX_API`.
+- **The allowlist** is your own test numbers, E.164 without `+`, comma-separated. **Only Safaricom numbers work for now:** Airtel, Telkom and Equitel are placeholders in `internal/routing/data/ke-networks.json` and are refused `RTE-6001`. A message to any other number fails `RTE-6002` before the engine, and its hold is released; a campaign batch with one is refused whole. Messaging logs `MESSAGING_ENGINE_ALLOWLIST is set` at start.
+- **The sender ID** on a live send must be one the engine and Safaricom know under v3's accounts (v3's default is `Vaspro_Info`), active on the dev account.
+- **Delivery reports** come back to `https://<API_DOMAIN>/v1/messaging/dlr/kannel_v3/<token>`, only from `MESSAGING_DLR_SOURCE_CIDRS`. The engine's addresses aren't known yet: until they are, messages are sent but stay `sent` (no report), and the gateway logs every request to that route with its caller's `ip` (`docker compose logs gateway | grep dlr`): add the engine's address here, then `make dev-up`.
+
+**4. Apply:** `make dev-up`. Then sign up with a real address (the verification code arrives by email) and send one SMS to an allowlisted number from the dashboard or the API.
+
+**To go back:** empty those lines (and set `*_SMTP_ADDR=mailpit:1025`, `*_SMTP_TLS=none`) and `make dev-up`.
 
 ## Billing
 
