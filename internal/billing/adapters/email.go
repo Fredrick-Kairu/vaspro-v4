@@ -5,8 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
-	"net/smtp"
 	"strings"
+
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/mail"
 )
 
 // Reminder is one dunning email (task 9.8): what's owed on an invoice,
@@ -88,26 +89,28 @@ func WalletAlertMessage(from string, a WalletAlert) (string, error) {
 }
 
 // SendWalletAlert sends one wallet alert.
-func (m *SMTPMailer) SendWalletAlert(_ context.Context, a WalletAlert) error {
+func (m *SMTPMailer) SendWalletAlert(ctx context.Context, a WalletAlert) error {
 	msg, err := WalletAlertMessage(m.from, a)
 	if err != nil {
 		return err
 	}
-	if err := smtp.SendMail(m.addr, nil, m.from, a.To, []byte(msg)); err != nil {
+	if err := m.sender.Send(ctx, m.from, a.To, []byte(msg)); err != nil {
 		return fmt.Errorf("adapters: sending a wallet alert: %w", err)
 	}
 	return nil
 }
 
-// SMTPMailer sends over plain SMTP, as identity's sender does: Mailpit
-// locally; a production relay (auth, STARTTLS) is its own decision.
+// SMTPMailer sends through platform/mail, as identity's sender does:
+// Mailpit locally, or TLS with a login to a real relay.
 type SMTPMailer struct {
-	addr string
-	from string
+	sender *mail.Sender
+	from   string
 }
 
-// NewSMTPMailer dials addr (host:port) for each message, From: from.
-func NewSMTPMailer(addr, from string) *SMTPMailer { return &SMTPMailer{addr: addr, from: from} }
+// NewSMTPMailer sends through sender, From: from.
+func NewSMTPMailer(sender *mail.Sender, from string) *SMTPMailer {
+	return &SMTPMailer{sender: sender, from: from}
+}
 
 // reminderSubjects are each step's subject line.
 var reminderSubjects = map[string]string{
@@ -154,12 +157,12 @@ func ReminderMessage(from string, r Reminder) (string, error) {
 }
 
 // SendReminder sends one reminder.
-func (m *SMTPMailer) SendReminder(_ context.Context, r Reminder) error {
+func (m *SMTPMailer) SendReminder(ctx context.Context, r Reminder) error {
 	msg, err := ReminderMessage(m.from, r)
 	if err != nil {
 		return err
 	}
-	if err := smtp.SendMail(m.addr, nil, m.from, []string{r.To}, []byte(msg)); err != nil {
+	if err := m.sender.Send(ctx, m.from, []string{r.To}, []byte(msg)); err != nil {
 		return fmt.Errorf("adapters: sending a reminder: %w", err)
 	}
 	return nil
@@ -222,12 +225,12 @@ func DeliveryMessage(from string, d Delivery) (string, error) {
 }
 
 // SendDocument sends one document's email.
-func (m *SMTPMailer) SendDocument(_ context.Context, d Delivery) error {
+func (m *SMTPMailer) SendDocument(ctx context.Context, d Delivery) error {
 	msg, err := DeliveryMessage(m.from, d)
 	if err != nil {
 		return err
 	}
-	if err := smtp.SendMail(m.addr, nil, m.from, []string{d.To}, []byte(msg)); err != nil {
+	if err := m.sender.Send(ctx, m.from, []string{d.To}, []byte(msg)); err != nil {
 		return fmt.Errorf("adapters: sending a document: %w", err)
 	}
 	return nil

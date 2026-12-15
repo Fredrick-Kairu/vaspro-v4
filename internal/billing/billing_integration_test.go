@@ -440,6 +440,8 @@ func TestService_RefusesBadSettings(t *testing.T) {
 			map[string]*packs.Pack{"KE": e.ke}, "BILLING_DASHBOARD_URL"},
 		"no SMTP for reminders": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", DashboardURL: "https://dashboard.example.test"},
 			map[string]*packs.Pack{"KE": e.ke}, "BILLING_SMTP_ADDR"},
+		"an SMTP login with no TLS": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", DashboardURL: "https://dashboard.example.test", SMTPAddr: "127.0.0.1:1",
+			EmailFrom: "b@example.test", SMTPUsername: "u", SMTPPassword: "p"}, map[string]*packs.Pack{"KE": e.ke}, "BILLING_SMTP_*"},
 		"eTIMS with no key": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", DashboardURL: "https://dashboard.example.test", SMTPAddr: "127.0.0.1:1",
 			EmailFrom: "b@example.test", ETIMSBaseURL: "https://etims.example.test"}, map[string]*packs.Pack{"KE": e.ke}, "BILLING_ETIMS_KMS_KEY"},
 		"eTIMS at a URL that isn't one": {billing.Config{HTTPAddr: freeAddr(t), PayBaseURL: "https://pay.example.test", DashboardURL: "https://dashboard.example.test", SMTPAddr: "127.0.0.1:1",

@@ -10,3 +10,6 @@ dist/
 
 # Postman environments with personal test credentials
 docs/postman/*.local.*
+
+# v3 source dropped in locally for reference: holds production credentials; never commit
+v3code/

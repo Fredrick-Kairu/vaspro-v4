@@ -8,6 +8,7 @@ import (
 
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/applications/adapters"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/environment"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/mail"
 )
 
 func status(to string) adapters.StatusEmail {
@@ -103,7 +104,11 @@ func TestStatusEmail_LiveOnly(t *testing.T) {
 		if _, err := adapters.StatusMessage("no-reply@vaspro.example", e); !errors.Is(err, environment.ErrWrong) {
 			t.Errorf("%q: %v", env, err)
 		}
-		m := adapters.NewSMTPMailer("127.0.0.1:1", "no-reply@vaspro.example")
+		sender, err := mail.New(mail.Config{Addr: "127.0.0.1:1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := adapters.NewSMTPMailer(sender, "no-reply@vaspro.example")
 		if err := m.SendStatus(context.Background(), e); !errors.Is(err, environment.ErrWrong) {
 			t.Errorf("%q sent: %v", env, err)
 		}

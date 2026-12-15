@@ -26,6 +26,7 @@ import (
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/db"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/httpx"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/idempotency"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/mail"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/objectstore"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/outbox"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/packs"
@@ -72,6 +73,12 @@ type Config struct {
 	// reminders (task 9.8), invoices from 9.10. Plain SMTP, as identity's.
 	SMTPAddr  string `env:"BILLING_SMTP_ADDR,required"`
 	EmailFrom string `env:"BILLING_EMAIL_FROM,required"`
+	// SMTPUsername and SMTPPassword log in to the relay, both or
+	// neither; SMTPTLS is none (Mailpit), starttls (port 587) or
+	// implicit (port 465), and a login needs one of the last two.
+	SMTPUsername string `env:"BILLING_SMTP_USERNAME"`
+	SMTPPassword string `env:"BILLING_SMTP_PASSWORD"`
+	SMTPTLS      string `env:"BILLING_SMTP_TLS" envDefault:"none"`
 	// ETIMSBaseURL is KRA's eTIMS OSCU API (task 9.10a), its sandbox on
 	// staging; empty submits nothing, so a country whose pack says etims
 	// has its invoices wait (and never delivered). ETIMSKMSKey seals the
@@ -138,6 +145,7 @@ type Service struct {
 	mailer   adapters.Mailer
 	etims    adapters.ETIMS
 	etimsErr error
+	mailErr  error // a BILLING_SMTP_* that mail.New refused; Run fails on it
 	// docs keeps the PDFs (task 9.10b); nil when delivery is off.
 	docs        *objectstore.Store
 	deliveryOn  bool
@@ -160,9 +168,14 @@ type Clients struct {
 
 // New builds the service from its parts.
 func New(cfg Config, pool *db.Pool, b *bus.Bus, c Clients, loaded map[string]*packs.Pack) *Service {
-	mailer := c.Mailer
+	mailer, mailErr := c.Mailer, error(nil)
 	if mailer == nil && cfg.SMTPAddr != "" {
-		mailer = adapters.NewSMTPMailer(cfg.SMTPAddr, cfg.EmailFrom)
+		var smtpSender *mail.Sender
+		if smtpSender, mailErr = mail.New(cfg.smtp()); mailErr == nil {
+			mailer = adapters.NewSMTPMailer(smtpSender, cfg.EmailFrom)
+		} else {
+			mailErr = fmt.Errorf("billing: BILLING_SMTP_*: %w", mailErr)
+		}
 	}
 	etims, kms, etimsErr := c.ETIMS, vascrypto.KMS(nil), error(nil)
 	if cfg.ETIMSBaseURL != "" || c.ETIMS != nil {
@@ -170,7 +183,7 @@ func New(cfg Config, pool *db.Pool, b *bus.Bus, c Clients, loaded map[string]*pa
 			etims, etimsErr = ETIMSAdapter(cfg.ETIMSBaseURL, cfg.ETIMSTimeout, loaded)
 		}
 	}
-	svc := &Service{cfg: cfg, pool: pool, bus: b, packs: loaded, mailer: mailer, etims: etims, etimsErr: etimsErr}
+	svc := &Service{cfg: cfg, pool: pool, bus: b, packs: loaded, mailer: mailer, mailErr: mailErr, etims: etims, etimsErr: etimsErr}
 	deps := app.Deps{Pool: pool, Clock: clock.Real{}, Packs: loaded, Accounts: c.Accounts, Identity: c.Identity, Ledger: c.Ledger,
 		PayBaseURL: cfg.PayBaseURL, DashboardURL: cfg.DashboardURL, Mailer: mailer, ETIMS: etims, KMS: kms, SellerName: cfg.SellerName, Logger: slog.Default()}
 	if cfg.GotenbergURL != "" || c.PDF != nil {
@@ -311,6 +324,9 @@ func (s *Service) Run(ctx context.Context) error {
 	}
 	if len(s.packs) == 0 {
 		return errors.New("billing: no packs loaded; BILLING_PACKS_DIR must hold packs/<cc>/pack.yaml")
+	}
+	if s.mailErr != nil {
+		return s.mailErr
 	}
 	if s.mailer == nil {
 		return errors.New("billing: BILLING_SMTP_ADDR and BILLING_EMAIL_FROM are required for dunning's reminders")
@@ -587,4 +603,9 @@ func (s *Service) billDaily(ctx context.Context, at domain.RunAt) {
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+// smtp is the relay that SMTP* configure.
+func (c Config) smtp() mail.Config {
+	return mail.Config{Addr: c.SMTPAddr, Username: c.SMTPUsername, Password: c.SMTPPassword, TLS: mail.TLSMode(c.SMTPTLS)}
 }
