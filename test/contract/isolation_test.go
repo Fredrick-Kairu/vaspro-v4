@@ -118,6 +118,7 @@ var adapters = map[string]map[string]adapterRow{
 	},
 	"messaging": {
 		"accounts.go":        {kind: internal},
+		"allowlist.go":       {kind: split, refusals: []string{"engine_test.go:TestEngine_RefusesSandboxMessages"}, note: "wraps only the live engine (dev); a sandbox message it passes on is refused there"},
 		"contacts.go":        {kind: internal},
 		"identity.go":        {kind: internal},
 		"ledger.go":          {kind: internal},

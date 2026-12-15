@@ -23,6 +23,7 @@ import (
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/db"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/httpx"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/idempotency"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/mail"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/outbox"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/server"
 
@@ -65,6 +66,12 @@ type Config struct {
 	AccountsGRPCAddr string `env:"IDENTITY_ACCOUNTS_GRPC_ADDR,required"`
 	SMTPAddr         string `env:"IDENTITY_SMTP_ADDR" envDefault:"localhost:1025"`
 	EmailFrom        string `env:"IDENTITY_EMAIL_FROM" envDefault:"no-reply@vaspro.io"`
+	// SMTPUsername and SMTPPassword log in to the relay, both or
+	// neither; SMTPTLS is none (Mailpit), starttls (port 587) or
+	// implicit (port 465), and a login needs one of the last two.
+	SMTPUsername string `env:"IDENTITY_SMTP_USERNAME"`
+	SMTPPassword string `env:"IDENTITY_SMTP_PASSWORD"`
+	SMTPTLS      string `env:"IDENTITY_SMTP_TLS" envDefault:"none"`
 
 	// TOTPKMSKey is LocalKMS's master key, base64-encoded, exactly 32
 	// bytes once decoded (AES-256) — encrypts user_totp.secret_ciphertext.
@@ -210,7 +217,11 @@ func Bootstrap(ctx context.Context) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("identity: connecting to nats: %w", err)
 	}
-	email := adapters.NewSMTPSender(cfg.SMTPAddr, cfg.EmailFrom)
+	smtpSender, err := mail.New(cfg.smtp())
+	if err != nil {
+		return nil, fmt.Errorf("identity: IDENTITY_SMTP_*: %w", err)
+	}
+	email := adapters.NewSMTPSender(smtpSender, cfg.EmailFrom)
 	access, err := adapters.DialTenantAccess(cfg.AccountsGRPCAddr)
 	if err != nil {
 		return nil, fmt.Errorf("identity: %w", err)
@@ -288,4 +299,9 @@ func (s *Service) Run(ctx context.Context) error {
 	<-grpcDone
 	<-relayDone
 	return err
+}
+
+// smtp is the relay that SMTP* configure.
+func (c Config) smtp() mail.Config {
+	return mail.Config{Addr: c.SMTPAddr, Username: c.SMTPUsername, Password: c.SMTPPassword, TLS: mail.TLSMode(c.SMTPTLS)}
 }

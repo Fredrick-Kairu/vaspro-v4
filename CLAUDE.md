@@ -27,7 +27,8 @@ VASPRO v4 is a multi-country communications and payments platform (SMS, USSD, Wh
 ## Never
 
 - Put secrets, tokens, real phone numbers or customer data in code, tests, fixtures or logs.
-- Connect to v3 production, the v3 database or the production SMS engine.
+- Connect to v3 production or the v3 database.
+- Hand SMS to the production SMS engine from anywhere but the dev environment, and there only to numbers on messaging's dev allowlist (decided 15 Dec 2026). Tests, CI and fixtures never reach the production engine.
 - Import one service's package from another (internal/<a> must not import internal/<b>); share code only through internal/platform.
 - Read another service's database schema.
 - Use floats for money. Money is int64 minor units plus a currency code.

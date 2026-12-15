@@ -87,6 +87,11 @@ type Config struct {
 	// DLRSourceCIDRs are the engine's addresses, comma-separated, from its
 	// owners. Empty refuses every report.
 	DLRSourceCIDRs string `env:"MESSAGING_DLR_SOURCE_CIDRS"`
+	// EngineAllowlist limits live hand-offs to these numbers (E.164,
+	// comma-separated): set in the dev environment, which hands off to
+	// the production SMS engine (CLAUDE.md, decided 15 Dec 2026). Empty
+	// hands off to every number, as production does.
+	EngineAllowlist string `env:"MESSAGING_ENGINE_ALLOWLIST"`
 	// SettleInterval is how often each replica expires messages past their
 	// deadline and captures or releases holds not yet settled.
 	SettleInterval       time.Duration `env:"MESSAGING_SETTLE_INTERVAL" envDefault:"30s"`
@@ -158,6 +163,8 @@ type Service struct {
 	app       *app.Service
 	rtr       http.Handler
 	engineCfg adapters.EngineConfig
+	// allowlist is EngineAllowlist's numbers; nil hands off to every one.
+	allowlist []string
 	handOff   app.HandOffConfig
 	// simulator stands in for the engine for sandbox messages; nil when
 	// no country has reserved numbers.
@@ -199,6 +206,13 @@ func New(cfg Config, pool *db.Pool, rdb *cache.Cache, b *bus.Bus, c Clients) (*S
 	}
 	if len(cidrs) == 0 {
 		slog.Warn("messaging: MESSAGING_DLR_SOURCE_CIDRS is empty; every delivery report is refused")
+	}
+	allowlist, err := adapters.ParseAllowlist(cfg.EngineAllowlist)
+	if err != nil {
+		return nil, fmt.Errorf("messaging: MESSAGING_ENGINE_ALLOWLIST: %w", err)
+	}
+	if len(allowlist) > 0 {
+		slog.Warn("messaging: MESSAGING_ENGINE_ALLOWLIST is set; live messages to any other number are refused", "numbers", len(allowlist))
 	}
 	rules, err := reportRules(ke)
 	if err != nil {
@@ -246,7 +260,7 @@ func New(cfg Config, pool *db.Pool, rdb *cache.Cache, b *bus.Bus, c Clients) (*S
 		func(ctx context.Context) error { return rdb.Ping(ctx).Err() },
 	}, idempotency.NewPostgresStore(pool))
 	svc := &Service{
-		cfg: cfg, app: a, rtr: rtr, engineCfg: engineCfg, pool: pool, bus: b,
+		cfg: cfg, app: a, rtr: rtr, engineCfg: engineCfg, allowlist: allowlist, pool: pool, bus: b,
 		handOff: app.HandOffConfig{BatchSize: cfg.HandOffBatch, MaxAttempts: ke.SMS.HandoffAttempts},
 	}
 	if store != nil {
@@ -445,11 +459,20 @@ func (s *Service) handOffLoop(ctx context.Context) {
 		return
 	}
 	defer func() { _ = engine.Close() }()
+	var sms adapters.SMSEngine = engine
+	if len(s.allowlist) > 0 {
+		a, err := adapters.NewAllowlisted(engine, s.allowlist)
+		if err != nil {
+			slog.ErrorContext(ctx, "messaging: MESSAGING_ENGINE_ALLOWLIST", "error", err)
+			return
+		}
+		sms = a
+	}
 	ticker := time.NewTicker(s.cfg.HandOffPoll)
 	defer ticker.Stop()
 	for {
 		for ctx.Err() == nil {
-			r, err := s.app.HandOff(ctx, engine, s.handOff)
+			r, err := s.app.HandOff(ctx, sms, s.handOff)
 			if err != nil {
 				if ctx.Err() == nil {
 					slog.ErrorContext(ctx, "messaging: handing off", "error", err)
@@ -461,7 +484,7 @@ func (s *Service) handOffLoop(ctx context.Context) {
 			}
 		}
 		for ctx.Err() == nil {
-			r, err := s.app.HandOffBatches(ctx, engine, app.EnvLive, batchesPerPass, s.handOff.MaxAttempts)
+			r, err := s.app.HandOffBatches(ctx, sms, app.EnvLive, batchesPerPass, s.handOff.MaxAttempts)
 			if err != nil {
 				if ctx.Err() == nil {
 					slog.ErrorContext(ctx, "messaging: handing off campaigns' batches", "error", err)

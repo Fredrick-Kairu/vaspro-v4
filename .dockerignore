@@ -3,3 +3,4 @@ dist
 **/node_modules
 **/*.log
 .claude
+v3code

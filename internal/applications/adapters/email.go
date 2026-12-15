@@ -3,10 +3,10 @@ package adapters
 import (
 	"context"
 	"fmt"
-	"net/smtp"
 	"strings"
 
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/environment"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/mail"
 )
 
 // StatusEmail is the email a client gets when one network of its
@@ -32,15 +32,17 @@ type Mailer interface {
 	SendStatus(ctx context.Context, e StatusEmail) error
 }
 
-// SMTPMailer sends over plain SMTP, as billing's does: Mailpit locally; a
-// production relay (auth, STARTTLS) is its own decision.
+// SMTPMailer sends through platform/mail, as identity's sender does:
+// Mailpit locally, or TLS with a login to a real relay.
 type SMTPMailer struct {
-	addr string
-	from string
+	sender *mail.Sender
+	from   string
 }
 
-// NewSMTPMailer dials addr (host:port) for each message, From: from.
-func NewSMTPMailer(addr, from string) *SMTPMailer { return &SMTPMailer{addr: addr, from: from} }
+// NewSMTPMailer sends through sender, From: from.
+func NewSMTPMailer(sender *mail.Sender, from string) *SMTPMailer {
+	return &SMTPMailer{sender: sender, from: from}
+}
 
 // statusLines are each emailed state's subject (after "your <kind>
 // [<label>] on <network>") and first line of text.
@@ -107,12 +109,12 @@ func StatusMessage(from string, e StatusEmail) (string, error) {
 }
 
 // SendStatus sends one status email.
-func (m *SMTPMailer) SendStatus(_ context.Context, e StatusEmail) error {
+func (m *SMTPMailer) SendStatus(ctx context.Context, e StatusEmail) error {
 	msg, err := StatusMessage(m.from, e)
 	if err != nil {
 		return err
 	}
-	if err := smtp.SendMail(m.addr, nil, m.from, []string{e.To}, []byte(msg)); err != nil {
+	if err := m.sender.Send(ctx, m.from, []string{e.To}, []byte(msg)); err != nil {
 		return fmt.Errorf("adapters: sending a status email: %w", err)
 	}
 	return nil

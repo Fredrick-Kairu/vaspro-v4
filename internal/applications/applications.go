@@ -23,6 +23,7 @@ import (
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/db"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/httpx"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/idempotency"
+	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/mail"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/outbox"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/packs"
 	"github.com/Fredrick-Kairu/vaspro-v4/internal/platform/server"
@@ -69,8 +70,14 @@ type Config struct {
 	// links to the application at DashboardURL (the dashboard's base URL,
 	// no trailing slash). NotifyInterval is how often each replica sends
 	// the emails that are due.
-	SMTPAddr       string        `env:"APPLICATIONS_SMTP_ADDR,required"`
-	EmailFrom      string        `env:"APPLICATIONS_EMAIL_FROM,required"`
+	SMTPAddr  string `env:"APPLICATIONS_SMTP_ADDR,required"`
+	EmailFrom string `env:"APPLICATIONS_EMAIL_FROM,required"`
+	// SMTPUsername and SMTPPassword log in to the relay, both or
+	// neither; SMTPTLS is none (Mailpit), starttls (port 587) or
+	// implicit (port 465), and a login needs one of the last two.
+	SMTPUsername   string        `env:"APPLICATIONS_SMTP_USERNAME"`
+	SMTPPassword   string        `env:"APPLICATIONS_SMTP_PASSWORD"`
+	SMTPTLS        string        `env:"APPLICATIONS_SMTP_TLS" envDefault:"none"`
 	DashboardURL   string        `env:"APPLICATIONS_DASHBOARD_URL,required"`
 	NotifyInterval time.Duration `env:"APPLICATIONS_NOTIFY_INTERVAL" envDefault:"30s"`
 	// RenewalInterval is how often each replica gives renewal notices and
@@ -193,8 +200,12 @@ func Bootstrap(ctx context.Context) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("applications: %w", err)
 	}
+	smtpSender, err := mail.New(cfg.smtp())
+	if err != nil {
+		return nil, fmt.Errorf("applications: APPLICATIONS_SMTP_*: %w", err)
+	}
 	return New(cfg, pool, b, Clients{Accounts: accounts, Identity: identity, Billing: billing,
-		Mailer: adapters.NewSMTPMailer(cfg.SMTPAddr, cfg.EmailFrom)})
+		Mailer: adapters.NewSMTPMailer(smtpSender, cfg.EmailFrom)})
 }
 
 func loadPacks(dir string) (map[string]*packs.Pack, error) {
@@ -335,4 +346,9 @@ func every(ctx context.Context, interval time.Duration, fn func(context.Context)
 		}
 	}()
 	return done
+}
+
+// smtp is the relay that SMTP* configure.
+func (c Config) smtp() mail.Config {
+	return mail.Config{Addr: c.SMTPAddr, Username: c.SMTPUsername, Password: c.SMTPPassword, TLS: mail.TLSMode(c.SMTPTLS)}
 }
