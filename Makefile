@@ -4,7 +4,7 @@ SHELL := /bin/bash
 COMPOSE := docker compose -f deploy/compose/docker-compose.yml
 GO_PKGS := $(shell go list ./... 2>/dev/null)
 
-.PHONY: up down reset gen gen-check status-size migrate lint test test-int test-contract test-contract-provisional test-perf test-e2e check check-fast load run new-service docs sdks gen-ts postman images staging-env staging-check test-staging
+.PHONY: up down reset gen gen-check status-size migrate lint test test-int test-contract test-contract-provisional test-perf test-e2e check check-fast load run new-service docs sdks gen-ts postman images staging-env staging-secrets staging-check test-staging
 
 up:
 	$(COMPOSE) up -d --wait
@@ -86,6 +86,11 @@ staging-check:
 # test that starts it from the images and signs a person up through it.
 staging-env:
 	@./deploy/compose/staging-env.sh
+
+# Staging's Kubernetes Secrets, freshly generated into dist/staging-secrets
+# (docs/runbooks/staging.md). Never committed; refuses to overwrite a run.
+staging-secrets:
+	@./deploy/k8s/staging-secrets.sh
 
 test-staging:
 	go test -tags=staging -count=1 -timeout 30m -v ./test/staging/

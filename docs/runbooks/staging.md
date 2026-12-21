@@ -16,12 +16,17 @@ The first staging environment (task 8.7, ADR 0016, OQ-44): every service from it
 ## Before the first deploy
 
 1. **The host.** The overlay uses the stand-in `api.staging.example.invalid` (and `portal.`, `s3.`). Replace it in `deploy/k8s/overlays/staging/kustomization.yaml` and `ingress.yaml` with staging's real host, and put its certificate in the Secret `vaspro-tls`.
-2. **The Secrets.** Create each below in `vaspro-staging` from the secrets manager. Never commit a value, and never paste one into a ticket or chat:
+2. **The Secrets.** Generate them once, in your own environment, with `make staging-secrets` (`deploy/k8s/staging-secrets.sh [folder]`; it needs `openssl`). It writes `dist/staging-secrets/`, readable only by you: one `<secret>.env` per Secret below, with fresh random keys and passwords and the database, ClickHouse and object-storage values built to match them, plus `vaspro-object-storage/s3.json`. It never prints a value, and it refuses to overwrite an earlier run. It leaves empty the values that come from their owners, and lists them when it finishes: `PAYMENTS_DARAJA_CALLBACK_CIDRS`, `MESSAGING_ENGINE_AMQP_URL` (messaging can't start without it), `MESSAGING_DLR_SOURCE_CIDRS`, and the certificate in `vaspro-tls`. Fill those in, load the files into the secrets manager, then create the Secrets in `vaspro-staging`:
 
    ```sh
-   kubectl -n vaspro-staging create secret generic vaspro-identity \
-     --from-literal=IDENTITY_DATABASE_URL="$FROM_THE_SECRETS_MANAGER" ...
+   for f in dist/staging-secrets/vaspro-*.env; do
+     kubectl -n vaspro-staging create secret generic "$(basename "$f" .env)" --from-env-file="$f"
+   done
+   kubectl -n vaspro-staging create secret generic vaspro-object-storage --from-file=dist/staging-secrets/vaspro-object-storage/s3.json
+   kubectl -n vaspro-staging create secret tls vaspro-tls --cert=<the host's certificate> --key=<its key>
    ```
+
+   Then delete `dist/staging-secrets/`: the secrets manager is the copy that's kept. Never commit a value, and never paste one into a ticket or chat. **Run it once per environment, never to "refresh" the values:** see "Changing a key later" below.
 
    Every key is 32 random bytes, base64, unless it says otherwise. A database URL is `postgres://vaspro_<schema>:<its password>@postgres:5432/<db>?sslmode=disable&search_path=<schema>,public`, with the same password as the migrations' Secret gives that role.
 
